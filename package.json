@@ -1,0 +1,9 @@
+{
+  "name": "espbuddy-tests",
+  "private": true,
+  "type": "module",
+  "description": "Image tests only. The firmware needs none of this.",
+  "devDependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

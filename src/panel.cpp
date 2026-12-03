@@ -20,6 +20,7 @@ constexpr gpio_num_t kBacklight = GPIO_NUM_38;
 esp_lcd_panel_handle_t handle;
 void *buffers[kBuffers];
 std::atomic<uint32_t> refreshes{0};
+TaskHandle_t waiting_task;
 
 // The panel takes 9-bit words at startup only: a command/data bit, then 8 bits.
 void write_word(bool is_data, uint8_t value) {
@@ -97,9 +98,12 @@ void start_controller() {
   vTaskDelay(pdMS_TO_TICKS(20));
 }
 
-IRAM_ATTR bool on_vsync(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
+// Runs when the driver has read a whole frame and picks the buffer for the next one.
+IRAM_ATTR bool on_frame_read(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_event_data_t *, void *) {
   refreshes.fetch_add(1, std::memory_order_relaxed);
-  return false;
+  BaseType_t woken = pdFALSE;
+  if (waiting_task) vTaskNotifyGiveFromISR(waiting_task, &woken);
+  return woken == pdTRUE;
 }
 
 }  // namespace
@@ -137,7 +141,7 @@ void init(uint32_t pclk_hz) {
   ESP_ERROR_CHECK(esp_lcd_new_rgb_panel(&config, &handle));
 
   esp_lcd_rgb_panel_event_callbacks_t callbacks = {};
-  callbacks.on_vsync = on_vsync;
+  callbacks.on_frame_buf_complete = on_frame_read;
   ESP_ERROR_CHECK(esp_lcd_rgb_panel_register_event_callbacks(handle, &callbacks, nullptr));
   ESP_ERROR_CHECK(esp_lcd_panel_reset(handle));
   ESP_ERROR_CHECK(esp_lcd_panel_init(handle));
@@ -147,7 +151,15 @@ void init(uint32_t pclk_hz) {
 
 uint16_t *buffer(int index) { return static_cast<uint16_t *>(buffers[index]); }
 
-void show(int index) { ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(handle, 0, 0, kWidth, kHeight, buffers[index])); }
+void show(int index, int refreshes_apart) {
+  static uint32_t last = 0;
+  waiting_task = xTaskGetCurrentTaskHandle();
+  const uint32_t requested = refresh_count();
+  ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(handle, 0, 0, kWidth, kHeight, buffers[index]));
+  while (refresh_count() == requested || refresh_count() - last < static_cast<uint32_t>(refreshes_apart))
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
+  last = refresh_count();
+}
 
 void set_pixel_clock(uint32_t pclk_hz) { ESP_ERROR_CHECK(esp_lcd_rgb_panel_set_pclk(handle, pclk_hz)); }
 

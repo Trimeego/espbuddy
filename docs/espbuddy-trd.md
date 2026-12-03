@@ -37,7 +37,8 @@ A character emotion platform on a small display: a web-based character builder s
 8. As a caller, I want to create characters through the API, so that software can design its own faces.
 9. As a caller, I want to request a change over time once, so that I need no timers.
 10. As a caller, I want to read back what is showing and who set it, so that I know whether I still have the display.
-11. As the owner, I want to set up Wi-Fi from my phone and update over Wi-Fi, so that the device never has to leave its place.
+11. As a caller, I want a picture of any character, so that I can show my users the character and not only its name.
+12. As the owner, I want to set up Wi-Fi from my phone and update over Wi-Fi, so that the device never has to leave its place.
 
 ## 2. Scope
 
@@ -134,6 +135,7 @@ All bodies are JSON. The device answers at its IP address and at `http://<device
 | `GET /api/state` | What is showing now | |
 | `GET /api/characters` | Character summaries; `?full=1` returns whole recipes | |
 | `GET /api/characters/{id}` | One recipe | |
+| `GET /api/characters/{id}/image` | A picture of the character, neutral by default | |
 | `PUT /api/characters/{id}` | Create or replace a saved character | |
 | `DELETE /api/characters/{id}` | Delete a saved character | |
 | `GET`, `PATCH /api/settings` | Default character, brightness, idle minutes, orientation, device name | |
@@ -143,6 +145,12 @@ All bodies are JSON. The device answers at its IP address and at `http://<device
 | `POST /api/factory-reset` | Erase characters and settings | Yes |
 
 Errors return `{"error": {"code", "message", "field"}}`. `GET` and `PUT` on a character return an `ETag`. A `PUT` may send `If-None-Match: *` (create only) or `If-Match` (replace only if unchanged), and gets 412 if the condition fails. The Lab always sends one of these, so two open tabs cannot silently overwrite each other.
+
+#### Character pictures
+
+`GET /api/characters/{id}/image` returns a 480 × 480 PNG of a built-in or saved character. `?state=happy` picks another state, by name or alias. An unknown state returns 422. Lists and the catalog never include pictures, so callers that do not want them pay nothing.
+
+The picture comes from the same renderer as the panel and does not change what is showing. It carries an `ETag`, so callers download it again only when the character or firmware changes. A web page can use the address directly in an `<img>` tag.
 
 #### Express
 
@@ -324,7 +332,8 @@ Any program that can send HTTP is a caller. Callers on the network find devices 
 7. Edits in the Lab with live follow on appear on the panel within 200 ms.
 8. A page on another website cannot change the display or characters.
 9. Firmware that fails to start returns to the previous version without USB.
-10. The device runs for 7 days with a message every 5 seconds, without a restart or shrinking free memory.
+10. Every character returns a picture that matches the panel, and requesting pictures causes no visible stutter.
+11. The device runs for 7 days with a message every 5 seconds, without a restart or shrinking free memory.
 
 ## 7. Decision Log
 
@@ -361,8 +370,9 @@ Decisions 1–21 were made by Jason in the 2026-12-03 interview. Decisions 22–
 | 27 | Lab page | Built into the firmware, so it always matches the API | Updated separately | Resolved |
 | 28 | Orientation | Device setting, separate from a character's rotation | Per character only | Resolved |
 | 29 | Forgotten password | Replaced through the on-screen hotspot | Erase over USB | Resolved |
-| 30 | Renderer | Purpose-built, pending the early test | ThorVG; LovyanGFX | Resolved |
+| 30 | Renderer | Purpose-built; passed the early test | ThorVG; LovyanGFX | Resolved |
+| 31 | Character pictures | Separate optional request, PNG, neutral by default | Include them in lists | Resolved |
 
 ## 8. Open Questions
 
-1. **Image tolerance.** Set the allowed difference between panel and browser from the early rendering test.
+None. The image tolerance is set in `docs/decisions/0001-renderer.md`.

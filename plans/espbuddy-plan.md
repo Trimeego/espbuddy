@@ -101,6 +101,9 @@ test/           Mac tests and reference images
 
 ### Phase 1: Rendering test (gate)
 
+> [!NOTE]
+> **Status: complete** (2026-12-03). Notes: gate passed at 30 fps; see `docs/decisions/0001-renderer.md`. Five faces were measured instead of three, because the original ones never draw an eye, iris or eyelid. ThorVG is not needed. Character pictures were added to phase 3 at Jason's request.
+
 **Delivers:** Three demanding faces animating on the real panel, with measurements that settle how faces are drawn. Friendly Companion and Kawaii Pet in `love` have the most complex shapes. Cyclops in `error` changes the most of the screen.
 
 **Dependencies:** Phase 0
@@ -162,7 +165,7 @@ test/           Mac tests and reference images
 
 **Create:** `lib/director/`, `lib/recipe/`, `src/web_server.*`, `src/wifi.*`, `test/test_director/`, `docs/api.md`
 
-**Endpoints:** `GET /api/info`, `GET /api/catalog`, `POST /api/express`, `GET /api/state`, and read-only `GET /api/characters` for the built-ins
+**Endpoints:** `GET /api/info`, `GET /api/catalog`, `POST /api/express`, `GET /api/state`, read-only `GET /api/characters` for the built-ins, and `GET /api/characters/{id}/image`
 
 ```cpp
 struct Expression {            // everything a message with `state` replaces
@@ -181,6 +184,7 @@ struct Expression {            // everything a message with `state` replaces
 - The director takes the time as an input, so tests can skip ahead 45 seconds instantly.
 - Every route goes through one check of `Host`, `Origin` and body size.
 - The device announces itself by mDNS, as `espbuddy.local` and as an `_espbuddy._tcp` service.
+- Pictures are drawn strip by strip on core 0, at low priority, and sent as a PNG while drawing. They use their own canvas in PSRAM, so the panel keeps its frame rate.
 - Wi-Fi details still come from the uncommitted file, until phase 6.
 
 **Testing**
@@ -190,6 +194,7 @@ struct Expression {            // everything a message with `state` replaces
 | One test for each rule under "What a message replaces", "Escalation" and "Lenient handling" in the TRD | Mac |
 | A foreign `Origin` or unexpected `Host` is refused; plain `curl -d` works | Device |
 | The panel starts changing within 100 ms of a request | Device |
+| Each character's picture matches the reference image, and the frame rate holds while pictures are requested | Device and headless Chrome |
 
 **Done when:** Every example in `docs/api.md` runs as written, using `espbuddy.local`.
 
