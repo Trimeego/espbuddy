@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Tests a running device: every example in docs/api.md, every character's picture, and a minute of constant requests.
+
+Usage: test/device.py [seconds]. Run test/run.sh first.
+"""
+import json
+import pathlib
+import re
+import struct
+import subprocess
+import sys
+import time
+import zlib
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+URL = "http://espbuddy.local/api/"
+failures = 0
+
+
+def check(ok, text):
+    global failures
+    if not ok:
+        failures += 1
+        print("FAIL", text)
+
+
+def get(path, body=None):
+    # curl, because macOS keeps Python off the local network until someone allows it.
+    command = ["curl", "-sS", "--fail-with-body", "-m", "15", URL + path]
+    return subprocess.run(command + (["--json", json.dumps(body)] if body else []), capture_output=True, check=True).stdout
+
+
+def pixels(png):
+    """The rows of a PNG from this device, as RGB565."""
+    at, data = 8, b""
+    while at < len(png):
+        size, kind = struct.unpack(">I4s", png[at : at + 8])
+        body = png[at + 8 : at + 8 + size]
+        assert zlib.crc32(kind + body) == struct.unpack(">I", png[at + 8 + size : at + 12 + size])[0], "bad checksum"
+        data += body if kind == b"IDAT" else b""
+        at += 12 + size
+    data, above, out = zlib.decompress(data), bytes(1440), []
+    for y in range(480):
+        row = data[y * 1441 + 1 : (y + 1) * 1441]
+        above = bytes((a + b) & 255 for a, b in zip(row, above))
+        out += [(above[i] >> 3, above[i + 1] >> 2, above[i + 2] >> 3) for i in range(0, 1440, 3)]
+    return out
+
+
+examples = [line for block in re.findall(r"```sh\n(.*?)```", (ROOT / "docs/api.md").read_text(), re.S) for line in block.strip().split("\n")]
+for line in examples:
+    run = subprocess.run(line.replace("curl", "curl -sS --fail-with-body -m 15", 1), shell=True, capture_output=True)
+    check(run.returncode == 0 and b'"warnings":[{' not in run.stdout, f"{line}\n  {run.stdout[:200]} {run.stderr[:200]}")
+print(len(examples), "documented examples ran")
+
+characters = [c["id"] for c in json.loads(get("characters"))["characters"]]
+for id in characters:
+    device = pixels(get(f"characters/{id}/image"))
+    raw = subprocess.run([ROOT / "build/face_tool", "draw", id, "neutral", "0.7", "1.3"], capture_output=True).stdout
+    mac = [(v >> 11, v >> 5 & 63, v & 31) for (v,) in struct.iter_unpack("<H", raw)]
+    off = sum(max(abs(a - b) for a, b in zip(p, q)) > 2 for p, q in zip(device, mac))
+    check(len(device) == len(mac) and off < 20, f"{id}: {off} pixels differ")
+print(len(characters), "pictures match the renderer")
+
+before, start, count, slowest = json.loads(get("info")), time.time(), 0, 0
+states = list(json.loads(get("catalog"))["states"])
+while time.time() - start < (int(sys.argv[1]) if len(sys.argv) > 1 else 60):
+    sent = time.time()
+    get("express", {"character": characters[count % len(characters)], "state": states[count % len(states)], "caption": f"Request {count}"})
+    if count % 10 == 0:
+        get(f"characters/{characters[count // 10 % len(characters)]}/image")
+    slowest = max(slowest, time.time() - sent)
+    count += 1
+after = json.loads(get("info"))
+check(after["uptime_s"] >= before["uptime_s"] + time.time() - start - 3, "the device restarted")
+get("express", {"character": "classic_bot", "state": "happy"})
+print(f"{count} messages without a restart, slowest {slowest:.2f} s")
+sys.exit(failures > 0)

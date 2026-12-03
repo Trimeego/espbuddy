@@ -1,0 +1,260 @@
+#include "web_server.h"
+
+#include <ArduinoJson.h>
+
+#include <algorithm>
+#include <cstring>
+#include <new>
+#include <string>
+#include <string_view>
+
+#include "esp_app_desc.h"
+#include "esp_heap_caps.h"
+#include "esp_http_server.h"
+#include "esp_timer.h"
+#include "frame.h"
+#include "names.h"
+#include "png.h"
+#include "stage.h"
+#include "wifi.h"
+
+namespace {
+
+constexpr size_t kMaxBody = 8192;
+
+// ---- replies ----
+
+esp_err_t send(httpd_req_t *request, const char *status, const JsonDocument &body) {
+  std::string text;
+  serializeJson(body, text);
+  httpd_resp_set_status(request, status);
+  httpd_resp_set_type(request, "application/json");
+  return httpd_resp_send(request, text.data(), text.size());
+}
+
+esp_err_t fail(httpd_req_t *request, const char *status, const char *code, const std::string &message, const std::string &field = "") {
+  JsonDocument body;
+  body["error"]["code"] = code;
+  body["error"]["message"] = message;
+  if (!field.empty()) body["error"]["field"] = field;
+  return send(request, status, body);
+}
+
+esp_err_t not_found(httpd_req_t *request) { return fail(request, "404 Not Found", "not_found", "There is nothing at this address"); }
+
+// ---- requests ----
+
+std::string header(httpd_req_t *request, const char *name) {
+  std::string value(httpd_req_get_hdr_value_len(request, name), '\0');
+  if (!value.empty()) httpd_req_get_hdr_value_str(request, name, value.data(), value.size() + 1);
+  return value;
+}
+
+std::string query(httpd_req_t *request, const char *name) {
+  char all[128], value[64];
+  if (httpd_req_get_url_query_str(request, all, sizeof all) != ESP_OK) return "";
+  return httpd_query_key_value(all, name, value, sizeof value) == ESP_OK ? value : "";
+}
+
+// Other websites must not reach the device through a visitor's browser: by its real address, they would send their own
+// Origin; by a name that points here, they would send that name as Host.
+bool allowed(httpd_req_t *request) {
+  const std::string host = header(request, "Host"), name = host.substr(0, host.find(':'));
+  const std::string local = wifi::hostname() + ".local";
+  if (name != wifi::address() && strcasecmp(name.c_str(), local.c_str()) != 0) return false;
+  const std::string origin = header(request, "Origin");
+  return request->method == HTTP_GET || origin.empty() || strcasecmp(origin.c_str(), ("http://" + host).c_str()) == 0;
+}
+
+// Reads a JSON object. Answers the request and returns false if there is none.
+bool read_body(httpd_req_t *request, JsonDocument &body) {
+  std::string text(request->content_len, '\0');
+  for (size_t at = 0; at < text.size();) {
+    const int got = httpd_req_recv(request, text.data() + at, text.size() - at);
+    if (got <= 0) return false;
+    at += got;
+  }
+  if (!deserializeJson(body, text) && body.is<JsonObject>()) return true;
+  fail(request, "400 Bad Request", "bad_json", "The body must be a JSON object");
+  return false;
+}
+
+// ---- the API ----
+
+void add_warnings(JsonDocument &body, const std::vector<Problem> &warnings) {
+  const JsonArray list = body["warnings"].to<JsonArray>();
+  for (const Problem &w : warnings) {
+    const JsonObject item = list.add<JsonObject>();
+    item["field"] = w.field;
+    item["message"] = w.message;
+  }
+}
+
+void write_summary(const face::BuiltIn &character, JsonObject out) {
+  out["id"] = character.id;
+  out["name"] = character.name;
+  out["blurb"] = character.blurb;
+  out["built_in"] = true;
+}
+
+void write_characters(JsonArray out, bool full) {
+  for (const face::BuiltIn &b : face::kCharacters) {
+    const JsonObject item = out.add<JsonObject>();
+    write_summary(b, item);
+    if (full) write_recipe(b.character, item);
+  }
+}
+
+esp_err_t get_info(httpd_req_t *request) {
+  JsonDocument body;
+  body["name"] = wifi::hostname();
+  body["firmware"] = esp_app_get_description()->version;
+  body["api"] = 1;
+  body["uptime_s"] = esp_timer_get_time() / 1000000;
+  body["features"]["touch"] = true;
+  body["limits"]["request_bytes"] = kMaxBody;
+  body["saved_characters"] = 0;
+  return send(request, "200 OK", body);
+}
+
+esp_err_t get_catalog(httpd_req_t *request) {
+  JsonDocument characters;
+  write_characters(characters.to<JsonArray>(), false);
+  std::string text;
+  serializeJson(characters, text);
+  text = "{\"characters\":" + text + ",";
+  httpd_resp_set_type(request, "application/json");
+  httpd_resp_send_chunk(request, text.data(), text.size());
+  httpd_resp_send_chunk(request, face::kCatalog + 1, sizeof face::kCatalog - 2);
+  return httpd_resp_send_chunk(request, nullptr, 0);
+}
+
+esp_err_t get_state(httpd_req_t *request) {
+  JsonDocument body;
+  stage::with_director([&](Director &d, double now) { d.write_state(body.to<JsonObject>(), now); });
+  return send(request, "200 OK", body);
+}
+
+esp_err_t post_express(httpd_req_t *request) {
+  JsonDocument message, body;
+  if (!read_body(request, message)) return ESP_OK;
+  std::vector<Problem> warnings;
+  std::optional<Problem> problem;
+  stage::with_director([&](Director &d, double now) {
+    problem = d.express(message.as<JsonObjectConst>(), now, warnings);
+    if (!problem) d.write_state(body.to<JsonObject>(), now);
+  });
+  if (problem) return fail(request, "422 Unprocessable Content", "invalid", problem->message, problem->field);
+  add_warnings(body, warnings);
+  return send(request, "200 OK", body);
+}
+
+esp_err_t get_characters(httpd_req_t *request) {
+  JsonDocument body;
+  write_characters(body["characters"].to<JsonArray>(), query(request, "full") == "1");
+  return send(request, "200 OK", body);
+}
+
+esp_err_t get_picture(httpd_req_t *request, const face::BuiltIn &who) {
+  const std::string asked = query(request, "state");
+  const face::StateWord *word = face::find_state(asked.empty() ? "neutral" : asked);
+  if (!word) return fail(request, "422 Unprocessable Content", "invalid", "is not a state or alias", "state");
+
+  // Requests are answered one at a time, so one canvas is enough.
+  static face::Canvas *const canvas = new (heap_caps_malloc(sizeof(face::Canvas), MALLOC_CAP_SPIRAM)) face::Canvas;
+  static auto *const strip =
+      static_cast<uint16_t *>(heap_caps_malloc(face::Canvas::kSize * face::Frame::kRows * 2, MALLOC_CAP_SPIRAM));
+  constexpr double kMoment = 1.3;  // when effects such as floating hearts are well spread
+  face::draw(*canvas, who.character, face::pose_for(word->state, word->intensity < 0 ? .7f : word->intensity, who.character), kMoment);
+
+  uint32_t hash = canvas->background();
+  for (int i = 0; i < canvas->shape_count(); i++) hash = (hash ^ canvas->stamp(i).hash) * 0x9E3779B1u;
+  char tag[24];
+  std::snprintf(tag, sizeof tag, "\"%.8s%08x\"", esp_app_get_elf_sha256_str(), static_cast<unsigned>(hash));
+  httpd_resp_set_hdr(request, "ETag", tag);
+  httpd_resp_set_hdr(request, "Cache-Control", "no-cache");  // keep it, but check for changes
+  if (header(request, "If-None-Match") == tag) {
+    httpd_resp_set_status(request, "304 Not Modified");
+    return httpd_resp_send(request, nullptr, 0);
+  }
+
+  httpd_resp_set_type(request, "image/png");
+  esp_err_t result = ESP_OK;
+  face::PngWriter png(face::Canvas::kSize, face::Canvas::kSize, [&](const uint8_t *data, size_t size) {
+    if (result == ESP_OK) result = httpd_resp_send_chunk(request, reinterpret_cast<const char *>(data), size);
+  });
+  for (int y = 0; y < face::Canvas::kSize && result == ESP_OK; y += face::Frame::kRows) {
+    canvas->render(strip, y, face::Frame::kRows);
+    for (int row = 0; row < face::Frame::kRows; row++) png.row(strip + row * face::Canvas::kSize);
+  }
+  png.finish();
+  return result == ESP_OK ? httpd_resp_send_chunk(request, nullptr, 0) : result;
+}
+
+// Everything under /api/characters/.
+esp_err_t handle_character(httpd_req_t *request, std::string_view rest) {
+  const std::string_view id = rest.substr(0, rest.find('/')), what = rest.substr(id.size());
+  for (const face::BuiltIn &b : face::kCharacters) {
+    if (id != b.id) continue;
+    if (request->method != HTTP_GET) return fail(request, "403 Forbidden", "read_only", "Built-in characters cannot be changed");
+    if (what == "/image") return get_picture(request, b);
+    if (!what.empty()) return not_found(request);
+    JsonDocument body;
+    write_summary(b, body.to<JsonObject>());
+    write_recipe(b.character, body.as<JsonObject>());
+    return send(request, "200 OK", body);
+  }
+  return fail(request, "404 Not Found", "unknown_character", "There is no such character");
+}
+
+// Every request goes through here.
+esp_err_t handle(httpd_req_t *request) {
+  if (!allowed(request)) return fail(request, "403 Forbidden", "forbidden", "Use the device's own address");
+  if (request->content_len > kMaxBody) {
+    httpd_resp_set_hdr(request, "Connection", "close");
+    fail(request, "413 Content Too Large", "too_large", "The body may be up to 8 KB");
+    return ESP_FAIL;  // closes the connection rather than reading the rest
+  }
+  const std::string_view uri = request->uri, path = uri.substr(0, uri.find('?'));
+  const struct {
+    httpd_method_t method;
+    std::string_view path;
+    esp_err_t (*run)(httpd_req_t *);
+  } routes[] = {
+      {HTTP_GET, "/api/info", get_info},
+      {HTTP_GET, "/api/catalog", get_catalog},
+      {HTTP_GET, "/api/state", get_state},
+      {HTTP_POST, "/api/express", post_express},
+      {HTTP_GET, "/api/characters", get_characters},
+  };
+  bool exists = false;
+  for (const auto &r : routes) {
+    if (path != r.path) continue;
+    if (request->method == r.method) return r.run(request);
+    exists = true;
+  }
+  if (exists) return fail(request, "405 Method Not Allowed", "wrong_method", "This address does not accept that method");
+  constexpr std::string_view kCharacter = "/api/characters/";
+  if (path.starts_with(kCharacter)) return handle_character(request, path.substr(kCharacter.size()));
+  return not_found(request);
+}
+
+}  // namespace
+
+void start_web_server() {
+  httpd_handle_t server;
+  httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+  config.core_id = 0;  // core 1 draws
+  config.task_priority = 4;
+  config.stack_size = 10240;
+  config.lru_purge_enable = true;  // a forgotten connection must not lock others out
+  config.uri_match_fn = httpd_uri_match_wildcard;
+  ESP_ERROR_CHECK(httpd_start(&server, &config));
+  for (const httpd_method_t method : {HTTP_GET, HTTP_POST, HTTP_PUT, HTTP_PATCH, HTTP_DELETE}) {
+    httpd_uri_t all = {};
+    all.uri = "/*";
+    all.method = method;
+    all.handler = handle;
+    ESP_ERROR_CHECK(httpd_register_uri_handler(server, &all));
+  }
+}

@@ -78,7 +78,9 @@ out += fields("Personality", [(k, defaults["personality"][k], f["min"], f["max"]
 
 out += "struct Parts {\n" + "".join(f"  {title(k)} {k} = {title(k)}::{defaults['parts'][k]};\n" for k in parts)
 out += "  bool highlight = false;\n};\n\n"
-out += "struct Palette {\n" + "".join(f"  Color {k} = {color(defaults['palette'][k])};\n" for k in v["palette"]) + "};\n\n"
+out += "struct Palette {\n" + "".join(f"  Color {k} = {color(defaults['palette'][k])};\n" for k in v["palette"]) + "};\n"
+out += "struct PaletteField {\n  const char *name;\n  Color Palette::*field;\n};\ninline constexpr PaletteField kPaletteFields[] = {\n"
+out += "".join(f"    {{{quoted(k)}, &Palette::{k}}},\n" for k in v["palette"]) + "};\n\n"
 out += """struct Character {
   Parts parts;
   Layout layout;
@@ -155,7 +157,11 @@ for id_, c in v["characters"].items():
     c_ = [color(full["palette"][k]) for k in v["palette"]]
     e = [number(full["personality"][k]) for k in v["personality"]]
     out += f"    {{{quoted(id_)}, {quoted(c['name'])}, {quoted(c['blurb'])},\n     {{" + ",\n      ".join("{" + ", ".join(x) + "}" for x in (p, l, c_, e)) + "}},\n"
-out += "};\n\n}  // namespace face\n"
+out += "};\n\n"
+
+# Served as part of GET /api/catalog. Characters are added when it is sent, because saved ones belong there too.
+catalog = json.dumps({k: x for k, x in v.items() if k != "characters"}, ensure_ascii=False, separators=(",", ":"))
+out += f'inline constexpr char kCatalog[] = R"json({catalog})json";\n\n}}  // namespace face\n'
 
 path = ROOT / "lib/face/vocabulary.gen.h"
 if not path.exists() or path.read_text() != out:  # an unchanged file does not trigger a rebuild

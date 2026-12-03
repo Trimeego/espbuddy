@@ -1,0 +1,15 @@
+// The director, shared safely between the task that draws and the web server.
+#pragma once
+#include <functional>
+
+#include "director.h"
+
+namespace stage {
+
+// Starts drawing. The display must be ready.
+void start();
+
+// Runs `work` while nothing else uses the director. Keep it short: the picture waits.
+void with_director(const std::function<void(Director &, double now)> &work);
+
+}  // namespace stage

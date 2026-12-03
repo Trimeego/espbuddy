@@ -1,10 +1,11 @@
 #include "panel.h"
-
-void start_demo();
-void start_wifi_load();
+#include "stage.h"
+#include "web_server.h"
+#include "wifi.h"
 
 extern "C" void app_main() {
-  panel::init(16000000);  // its interrupt runs on this core (0), so drawing goes on the other
-  start_demo();
-  start_wifi_load();
+  panel::init(16000000);  // its interrupt runs on this core (0); drawing runs on the other
+  stage::start();
+  wifi::start();
+  start_web_server();
 }

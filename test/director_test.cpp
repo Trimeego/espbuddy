@@ -1,0 +1,158 @@
+// The rules in section 3.4 of the TRD: what a message replaces, escalation and lenient handling.
+#include <cstdio>
+#include <string>
+
+#include "director.h"
+
+namespace {
+
+int failures = 0;
+
+#define CHECK(condition) \
+  if (!(condition)) failures++, std::printf("FAIL %s:%d %s\n", __FILE__, __LINE__, #condition)
+
+// A device that receives messages at chosen times.
+struct Device {
+  Director director{1};
+  double now = 100;
+  std::vector<Problem> warnings;
+  std::optional<Problem> error;
+
+  Device &send(const char *json) {
+    JsonDocument doc;
+    CHECK(!deserializeJson(doc, json));
+    warnings.clear();
+    error = director.express(doc.as<JsonObjectConst>(), now, warnings);
+    return *this;
+  }
+  Device &wait(double seconds) {
+    now += seconds;
+    director.step(now);
+    return *this;
+  }
+  std::string get(const char *key) {
+    JsonDocument doc;
+    director.write_state(doc.to<JsonObject>(), now);
+    return doc[key].as<std::string>();
+  }
+  bool warned(const char *field) const {
+    for (const Problem &p : warnings)
+      if (p.field == field) return true;
+    return false;
+  }
+  bool custom() const { return director.character().layout.eye_x == 50; }
+};
+
+#define OVERRIDE "\"overrides\":{\"layout\":{\"eyeX\":50}}"
+
+void replacing() {
+  Device d;
+  CHECK(d.get("character") == "classic_bot" && d.get("state") == "neutral");
+  d.send(R"({"character":"cyclops","state":"curious","caption":"Hi","caller":"me",)" OVERRIDE "}");
+  CHECK(!d.error && d.warnings.empty() && d.custom());
+  CHECK(d.get("state") == "curious" && d.get("caption") == "Hi" && d.get("caller") == "me" && d.get("intensity") == "0.7");
+
+  // Without a state, only the named fields change.
+  d.send(R"({"gesture":"wink"})");
+  CHECK(d.get("caption") == "Hi" && d.get("state") == "curious" && d.custom());
+  d.send(R"({"intensity":0.2})");
+  CHECK(d.get("intensity") == "0.2" && d.get("caption") == "Hi");
+
+  // The character alone keeps the state and caption, but drops overrides.
+  d.send(R"({"character":"alley_cat"})");
+  CHECK(d.get("state") == "curious" && d.get("caption") == "Hi" && d.get("character") == "alley_cat" && !d.custom());
+
+  // With a state, everything but the character goes back to its default.
+  d.send("{" OVERRIDE "}");
+  CHECK(d.custom());
+  d.send(R"({"state":"happy"})");
+  CHECK(d.get("caption") == "" && d.get("caller") == "" && d.get("character") == "alley_cat" && !d.custom());
+}
+
+void words() {
+  Device d;
+  d.send(R"({"state":"Annoyed"})");
+  CHECK(d.get("state") == "angry" && d.get("requested_state") == "annoyed" && d.get("intensity") == "0.35");
+  d.send(R"({"state":"Side Eye"})");
+  CHECK(d.get("state") == "skeptical" && d.get("intensity") == "0.7");
+  d.send(R"({"state":"annoyed","intensity":0.9})");
+  CHECK(d.get("intensity") == "0.9");
+}
+
+void duration() {
+  Device d;
+  d.send(R"({"state":"happy","duration_ms":5000,"then":"sleepy","caption":"Hi"})");
+  d.wait(3).send(R"({"state":"happy","duration_ms":5000,"then":"sleepy","caption":"Hi"})");  // a heartbeat
+  d.wait(4);
+  CHECK(d.get("state") == "happy");
+  d.wait(2);
+  CHECK(d.get("state") == "sleepy" && d.get("caption") == "");
+  d.send(R"({"state":"happy","duration_ms":5000})").wait(6);
+  CHECK(d.get("state") == "neutral");
+}
+
+void escalation() {
+  Device d;
+  const char *ramp = R"({"state":"curious","intensity":0.5,"escalate":true})";
+  d.send(ramp).wait(9);
+  CHECK(d.get("intensity") == "0.5");
+  d.send(ramp).wait(2);  // the same message again does not start over
+  CHECK(d.get("intensity") == "0.65");
+  d.wait(35);
+  CHECK(d.get("intensity") == "0.8");
+  d.send(R"({"state":"curious","intensity":0.6,"escalate":true})");  // a different one does
+  CHECK(d.get("intensity") == "0.6");
+
+  d.send(R"({"state":"happy","escalate":[{"after_ms":1000,"state":"annoyed"},{"after_ms":3000,"intensity":1}]})").wait(1.5);
+  CHECK(d.get("state") == "angry" && d.get("intensity") == "0.35");
+  d.wait(2);
+  CHECK(d.get("state") == "angry" && d.get("intensity") == "1");
+  d.send(R"({"state":"happy","escalate":[{"after_ms":3000,"intensity":1},{"after_ms":1000,"intensity":0.5}]})").wait(5);
+  CHECK(d.warned("escalate") || d.get("intensity") == "0.7");
+  CHECK(d.get("state") == "happy" && d.get("intensity") == "0.7");
+}
+
+void lenient() {
+  Device d;
+  d.send(R"({"state":"happy","caption":"Hi"})");
+  d.send(R"({"state":"nonsense","character":"cyclops","caption":"No"})");
+  CHECK(d.error && d.error->field == "state");
+  CHECK(d.get("state") == "happy" && d.get("caption") == "Hi" && d.get("character") == "classic_bot");
+  d.send(R"({"state":"sad","character":"nobody"})");
+  CHECK(!d.error && d.warned("character") && d.get("state") == "sad" && d.get("character") == "classic_bot");
+  d.send(R"({"state":"sad","intensity":7,"gaze":{"x":9,"y":0},"speak":"loudly","sparkles":1,"gesture":"moonwalk","then":"?"})");
+  CHECK(!d.error && d.get("intensity") == "1");
+  for (const char *field : {"intensity", "gaze.x", "speak", "sparkles", "gesture", "then"}) CHECK(d.warned(field));
+  d.send(R"({"state":"sad","overrides":{"parts":{"eye":"potato"},"layout":{"eyeX":50,"eyeY":"low"},"palette":{"bg":"red"}}})");
+  CHECK(d.custom() && d.warned("overrides.parts.eye") && d.warned("overrides.layout.eyeY") && d.warned("overrides.palette.bg"));
+  d.send(R"({"caption":"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"})");
+  CHECK(d.warned("caption") && d.get("caption").size() == 128);
+  d.send(R"({"caption":null})");
+  CHECK(d.get("caption") == "");
+}
+
+// A recipe that is written and read again is the same character.
+void recipes() {
+  for (const face::BuiltIn &b : face::kCharacters) {
+    JsonDocument first, second;
+    write_recipe(b.character, first.to<JsonObject>());
+    face::Character copy;
+    std::vector<Problem> problems;
+    read_recipe(first.as<JsonObjectConst>(), copy, problems);
+    write_recipe(copy, second.to<JsonObject>());
+    CHECK(problems.empty() && first == second);
+  }
+}
+
+}  // namespace
+
+int main() {
+  replacing();
+  words();
+  duration();
+  escalation();
+  lenient();
+  recipes();
+  std::printf("director: %d failures\n", failures);
+  return failures ? 1 : 0;
+}

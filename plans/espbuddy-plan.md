@@ -162,6 +162,9 @@ test/           Mac tests and reference images
 
 ### Phase 3: Express API
 
+> [!NOTE]
+> **Status: complete** (2026-12-03). Notes: the web server and the drawing task share the director behind a lock instead of a queue. Pictures are drawn in the web server's task. The board also needs an IPv6 address, or Macs wait 5 seconds to find it by name.
+
 **Delivers:** `curl` changes the face, and any program can ask what is available and what is showing.
 
 **Dependencies:** Phase 2
