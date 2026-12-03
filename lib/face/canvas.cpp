@@ -38,9 +38,11 @@ uint16_t to_rgb565(Color c) {
   return static_cast<uint16_t>(((c.r & 0xF8) << 8) | ((c.g & 0xFC) << 3) | (c.b >> 3));
 }
 
-void Canvas::begin(Color background) {
+void Canvas::begin(Color background, int quarter_turns) {
   background_ = to_rgb565(background);
   state_ = State();
+  constexpr Matrix kTurns[] = {{1, 0, 0, 1, 0, 0}, {0, 1, -1, 0, kSize, 0}, {-1, 0, 0, -1, kSize, kSize}, {0, -1, 1, 0, 0, kSize}};
+  state_.matrix = kTurns[quarter_turns & 3];
   save_count_ = edge_count_ = shape_count_ = clip_count_ = 0;
   cached_clip_ = cached_row_ = -1;
   complete_ = true;
@@ -150,6 +152,12 @@ void Canvas::rect(float x, float y, float w, float h) {
   close_path();
 }
 
+void Canvas::fill_rect(float x, float y, float w, float h, Color color) {
+  begin_path();
+  rect(x, y, w, h);
+  fill(color);
+}
+
 void Canvas::round_rect(float x, float y, float w, float h, float r) {
   r = std::max(0.0f, std::min(r, std::min(w, h) / 2));
   begin_path();
@@ -195,6 +203,29 @@ bool Canvas::finish_outline(int first_edge, Rule rule, Outline &out) {
   return true;
 }
 
+void Canvas::note_usage() {
+  usage_ = {std::max(usage_.edges, edge_count_), std::max(usage_.shapes, shape_count_), std::max(usage_.clips, clip_count_),
+            std::max(usage_.points, point_count_), std::max(usage_.subpaths, subpath_count_)};
+}
+
+uint32_t Canvas::hash_edges(int first_edge, uint32_t seed) const {
+  uint32_t hash = seed;
+  const auto add = [&](float value) {
+    uint32_t bits;
+    std::memcpy(&bits, &value, sizeof bits);
+    hash = (hash ^ bits) * 0x9E3779B1u;
+    hash ^= hash >> 15;
+  };
+  for (int i = first_edge; i < edge_count_; i++) {
+    const Edge &e = edges_[i];
+    add(e.x0);
+    add(e.y0);
+    add(e.y1 * e.direction);
+    add(e.slope);
+  }
+  return hash;
+}
+
 void Canvas::clip(Rule rule) {
   if (clip_count_ == kMaxClips) {
     complete_ = false;
@@ -208,7 +239,9 @@ void Canvas::clip(Rule rule) {
   Clip &clip = clips_[clip_count_];
   finish_outline(first, rule, clip.outline);  // an empty clip hides everything
   clip.parent = state_.clip;
+  clip.hash = hash_edges(first, (clip.parent < 0 ? 1 : clips_[clip.parent].hash) + static_cast<uint32_t>(rule));
   state_.clip = static_cast<int16_t>(clip_count_++);
+  note_usage();
 }
 
 void Canvas::add_shape(int first_edge, Color color) {
@@ -233,7 +266,10 @@ void Canvas::add_shape(int first_edge, Color color) {
     complete_ = false;
     return;
   }
-  shapes_[shape_count_++] = {outline, state_.clip, to_rgb565(color), static_cast<uint8_t>(alpha)};
+  const uint16_t pixel = to_rgb565(color);
+  const uint32_t seed = (state_.clip < 0 ? 0 : clips_[state_.clip].hash) ^ (pixel << 8 | alpha);
+  shapes_[shape_count_++] = {outline, hash_edges(first_edge, seed), state_.clip, pixel, static_cast<uint8_t>(alpha)};
+  note_usage();
 }
 
 void Canvas::fill(Color color) {
@@ -309,7 +345,11 @@ void Canvas::stroke(Color color, float width, Join join) {
     const auto sharp = [&](int i) {
       const Point a = scratch_[(i + n - 1) % n], b = scratch_[i], c = scratch_[(i + 1) % n];
       const Point u = {b.x - a.x, b.y - a.y}, v = {c.x - b.x, c.y - b.y};
-      return (u.x * v.x + u.y * v.y) < sharpest * length(u) * length(v);
+      const float dot = u.x * v.x + u.y * v.y, size = length(u) * length(v);
+      if (dot < sharpest * size) return true;
+      // A bend tighter than half the line's width would fold the inner side over itself.
+      const float bend = std::fabs(u.x * v.y - u.y * v.x) / (size + dot);
+      return width * bend > std::min(length(u), length(v));
     };
     if (closed) {
       bool smooth = true;
@@ -435,23 +475,12 @@ const Canvas::Run *Canvas::clip_runs(int clip, int y, int &count) {
   return clip_runs_;
 }
 
-Canvas::Columns Canvas::touched_columns(int y, int rows) const {
-  Columns c;
-  for (int s = 0; s < shape_count_; s++) {
-    const Outline &o = shapes_[s].outline;
-    if (o.top >= y + rows || o.bottom <= y) continue;
-    c.from = std::min<int>(c.from, o.left);
-    c.to = std::max<int>(c.to, o.right);
-  }
-  return c;
-}
-
-void Canvas::render(uint16_t *pixels, int y, int rows) {
+void Canvas::render(uint16_t *pixels, int y, int rows, int from, int to) {
   for (const int end = y + rows; y < end; y++, pixels += kSize) {
-    fill_pixels(pixels, kSize, background_);
+    fill_pixels(pixels + from, to - from, background_);
     for (int s = 0; s < shape_count_; s++) {
       Shape &shape = shapes_[s];
-      if (y < shape.outline.top || y >= shape.outline.bottom) continue;
+      if (y < shape.outline.top || y >= shape.outline.bottom || shape.outline.right <= from || shape.outline.left >= to) continue;
       int count;
       const Run *runs = shape_runs_;
       if (shape.clip >= 0) {
@@ -466,13 +495,15 @@ void Canvas::render(uint16_t *pixels, int y, int rows) {
       }
       const uint32_t spread = (shape.color | (static_cast<uint32_t>(shape.color) << 16)) & 0x07E0F81F;
       for (int i = 0; i < count; i++) {
+        const int left = std::max<int>(runs[i].from, from), right = std::min<int>(runs[i].to, to);
+        if (left >= right) continue;
         const int strength = runs[i].coverage * shape.alpha;
         if (strength == 255 * 255) {
-          fill_pixels(pixels + runs[i].from, runs[i].to - runs[i].from, shape.color);
+          fill_pixels(pixels + left, right - left, shape.color);
           continue;
         }
         const uint32_t amount = (strength * 32 + 32512) / 65025;
-        for (int x = runs[i].from; x < runs[i].to; x++) pixels[x] = blend(pixels[x], spread, amount);
+        for (int x = left; x < right; x++) pixels[x] = blend(pixels[x], spread, amount);
       }
     }
   }

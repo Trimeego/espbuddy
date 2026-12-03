@@ -1,0 +1,360 @@
+{
+  "params": {
+    "lidTop": {"neutral": 0, "min": 0, "max": 1, "group": "lids"},
+    "lidBot": {"neutral": 0, "min": 0, "max": 1, "group": "lids"},
+    "lowArc": {"neutral": 0, "min": 0, "max": 1, "group": "lids"},
+    "lidTilt": {"neutral": 0, "min": -30, "max": 30, "group": "lids"},
+    "lidAsym": {"neutral": 0, "min": -0.5, "max": 0.5, "group": "lids"},
+    "pupilScale": {"neutral": 1, "min": 0.4, "max": 1.6, "group": "pupil"},
+    "eyeSX": {"neutral": 1, "min": 0.6, "max": 1.4, "group": "eye"},
+    "eyeSY": {"neutral": 1, "min": 0.6, "max": 1.4, "group": "eye"},
+    "gazeX": {"neutral": 0, "min": -1, "max": 1, "group": "pupil"},
+    "gazeY": {"neutral": 0, "min": -1, "max": 1, "group": "pupil"},
+    "browY": {"neutral": 0, "min": -40, "max": 40, "group": "brows"},
+    "browTilt": {"neutral": 0, "min": -35, "max": 35, "group": "brows"},
+    "browCurve": {"neutral": 0, "min": -1, "max": 1, "group": "brows"},
+    "browAsym": {"neutral": 0, "min": -30, "max": 30, "group": "brows"},
+    "mouthOpen": {"neutral": 0, "min": 0, "max": 1, "group": "mouth"},
+    "mouthCurve": {"neutral": 0.15, "min": -1, "max": 1, "group": "mouth"},
+    "mouthWidth": {"neutral": 1, "min": 0.4, "max": 1.6, "group": "mouth"},
+    "mouthSkew": {"neutral": 0, "min": -1, "max": 1, "group": "mouth"},
+    "blush": {"neutral": 0, "min": 0, "max": 1, "group": "cheeks"},
+    "headX": {"neutral": 0, "min": -30, "max": 30, "group": "face"},
+    "headY": {"neutral": 0, "min": -30, "max": 30, "group": "face"},
+    "headRot": {"neutral": 0, "min": -15, "max": 15, "group": "face"}
+  },
+  "states": {
+    "neutral": {
+      "group": "Baseline",
+      "aliases": {"idle": null, "calm": null, "default": null, "rest": null, "normal": null, "ok": null},
+      "targets": {},
+      "motion": {"type": "bob", "amplitude": 1.5, "hz": 0.3}
+    },
+    "listening": {
+      "group": "Baseline",
+      "aliases": {"attentive": null, "ready": null, "hearing": null, "awaiting_input": null},
+      "targets": {"eyeSY": 1.06, "browY": -9, "pupilScale": 1.08, "mouthCurve": 0.25, "headRot": 6},
+      "motion": {"type": "bob", "amplitude": 2, "hz": 0.6}
+    },
+    "happy": {
+      "group": "Positive",
+      "aliases": {"joy": null, "glad": null, "pleased": null, "smile": null, "cheerful": null, "content": 0.4, "success": null},
+      "targets": {"lowArc": 0.5, "lidBot": 0.36, "browY": -14, "browCurve": 0.3, "mouthCurve": 0.9, "mouthOpen": 0.25, "blush": 0.35},
+      "motion": {"type": "bounce", "amplitude": 6, "hz": 1.2},
+      "effect": {"type": "sparkle", "from": 0.85}
+    },
+    "excited": {
+      "group": "Positive",
+      "aliases": {"thrilled": null, "hyped": null, "stoked": null, "yay": null, "celebrate": null, "eager": 0.6},
+      "targets": {"eyeSY": 1.14, "eyeSX": 1.05, "pupilScale": 1.15, "browY": -22, "browCurve": 0.3, "mouthCurve": 1, "mouthOpen": 0.7, "blush": 0.25},
+      "motion": {"type": "bounce", "amplitude": 12, "hz": 2.2},
+      "effect": {"type": "sparkle", "from": 0.5}
+    },
+    "love": {
+      "group": "Positive",
+      "aliases": {"adore": null, "affection": null, "smitten": null, "crush": null, "grateful": 0.5, "thanks": 0.5},
+      "targets": {"lowArc": 0.3, "lidBot": 0.2, "browY": -10, "browCurve": 0.4, "mouthCurve": 0.8, "mouthOpen": 0.15, "blush": 0.95, "pupilScale": 1.2},
+      "motion": {"type": "sway", "amplitude": 4, "hz": 0.6},
+      "effect": {"type": "hearts", "from": 0.8},
+      "glyph": {"type": "heart", "from": 0.6}
+    },
+    "smug": {
+      "group": "Positive",
+      "aliases": {"proud": null, "confident": null, "sly": null, "satisfied": 0.5, "cocky": 1},
+      "targets": {"lidTop": 0.36, "lowArc": 0.2, "lidBot": 0.15, "browAsym": 12, "browTilt": 6, "mouthSkew": 0.7, "mouthCurve": 0.6, "gazeX": -0.2},
+      "motion": {"type": "sway", "amplitude": 2, "hz": 0.4}
+    },
+    "curious": {
+      "group": "Engaged",
+      "aliases": {"interested": null, "intrigued": null, "hmm": null, "wonder": null, "ooh": null},
+      "targets": {"browAsym": 14, "eyeSY": 1.06, "pupilScale": 1.15, "gazeX": -0.35, "mouthCurve": 0.1, "mouthOpen": 0.1, "mouthWidth": 0.7, "headRot": 8},
+      "motion": {"type": "sway", "amplitude": 2, "hz": 0.3}
+    },
+    "thinking": {
+      "group": "Engaged",
+      "aliases": {"pondering": null, "processing": null, "considering": null, "loading": null, "computing": null},
+      "targets": {"gazeX": 0.55, "gazeY": -0.55, "browAsym": 10, "lidTop": 0.12, "mouthSkew": -0.5, "mouthCurve": -0.05, "mouthWidth": 0.7},
+      "motion": {"type": "bob", "amplitude": 2, "hz": 0.3},
+      "effect": {"type": "dots", "from": 0.3}
+    },
+    "focused": {
+      "group": "Engaged",
+      "aliases": {"concentrating": null, "busy": null, "working": null, "running": null, "determined": null, "reading": null, "coding": null},
+      "targets": {"lidTop": 0.24, "browTilt": 10, "browY": 8, "pupilScale": 0.9, "mouthCurve": 0, "mouthWidth": 0.75},
+      "motion": {"type": "scan", "amplitude": 0.65, "hz": 0.9}
+    },
+    "surprised": {
+      "group": "Reactive",
+      "aliases": {"startled": null, "wow": null, "amazed": null, "whoa": null, "astonished": null, "shocked": 1},
+      "targets": {"eyeSY": 1.18, "eyeSX": 1.08, "pupilScale": 0.7, "browY": -30, "browCurve": 0.4, "mouthOpen": 0.85, "mouthWidth": 0.6, "mouthCurve": 0},
+      "motion": {"type": "bob", "amplitude": 1, "hz": 0.5},
+      "effect": {"type": "exclaim", "from": 0.6}
+    },
+    "confused": {
+      "group": "Reactive",
+      "aliases": {"puzzled": null, "unsure": null, "huh": null, "lost": null, "help": null, "what": null},
+      "targets": {"browAsym": 18, "lidAsym": 0.15, "gazeY": -0.2, "gazeX": 0.3, "mouthSkew": 0.6, "mouthCurve": -0.15, "headRot": -6},
+      "motion": {"type": "sway", "amplitude": 3, "hz": 0.4},
+      "effect": {"type": "question", "from": 0.5}
+    },
+    "skeptical": {
+      "group": "Reactive",
+      "aliases": {"doubtful": null, "suspicious": null, "unimpressed": null, "unconvinced": null, "side_eye": null},
+      "targets": {"lidTop": 0.3, "lidAsym": 0.25, "browAsym": -18, "browTilt": 8, "mouthSkew": -0.6, "mouthCurve": -0.25, "mouthWidth": 0.75, "gazeX": -0.4},
+      "motion": {"type": "sway", "amplitude": 1, "hz": 0.3}
+    },
+    "embarrassed": {
+      "group": "Reactive",
+      "aliases": {"shy": null, "bashful": null, "flustered": null, "awkward": null},
+      "targets": {"lowArc": 0.3, "lidBot": 0.25, "gazeX": -0.5, "gazeY": 0.4, "browTilt": -12, "blush": 1, "mouthCurve": 0.3, "mouthWidth": 0.6, "mouthSkew": -0.3},
+      "motion": {"type": "sway", "amplitude": 2, "hz": 0.5},
+      "effect": {"type": "sweat", "from": 0.7}
+    },
+    "sad": {
+      "group": "Negative",
+      "aliases": {"unhappy": null, "down": null, "blue": null, "sorrow": null, "sorry": 0.4, "disappointed": 0.5, "failure": 0.6, "crying": 1},
+      "targets": {"lidTop": 0.3, "lidTilt": -14, "browTilt": -18, "browY": -4, "gazeY": 0.45, "mouthCurve": -0.7, "mouthOpen": 0.05, "pupilScale": 1.1, "headY": 10},
+      "motion": {"type": "bob", "amplitude": 2, "hz": 0.25},
+      "effect": {"type": "tear", "from": 0.7}
+    },
+    "angry": {
+      "group": "Negative",
+      "aliases": {"mad": null, "annoyed": 0.35, "grumpy": 0.45, "irritated": 0.5, "frustrated": 0.7, "furious": 1, "rage": 1},
+      "targets": {"lidTop": 0.32, "lidTilt": 20, "browTilt": 26, "browY": 14, "pupilScale": 0.85, "mouthCurve": -0.6, "mouthOpen": 0.15, "mouthWidth": 0.9},
+      "motion": {"type": "tremble", "amplitude": 2, "hz": 9},
+      "effect": {"type": "anger", "from": 0.75}
+    },
+    "scared": {
+      "group": "Negative",
+      "aliases": {"afraid": null, "fearful": null, "worried": 0.4, "anxious": 0.4, "nervous": 0.45, "panic": 1},
+      "targets": {"eyeSY": 1.12, "pupilScale": 0.6, "browTilt": -20, "browY": -20, "mouthOpen": 0.35, "mouthWidth": 0.75, "mouthCurve": -0.4},
+      "motion": {"type": "tremble", "amplitude": 3, "hz": 14},
+      "effect": {"type": "sweat", "from": 0.5}
+    },
+    "bored": {
+      "group": "Low energy",
+      "aliases": {"meh": null, "waiting": null, "uninterested": null, "idle_long": null},
+      "targets": {"lidTop": 0.46, "browY": 6, "gazeX": 0.5, "gazeY": 0.1, "mouthCurve": -0.15, "mouthWidth": 0.8, "mouthSkew": 0.3},
+      "motion": {"type": "sway", "amplitude": 1, "hz": 0.25}
+    },
+    "sleepy": {
+      "group": "Low energy",
+      "aliases": {"tired": null, "drowsy": null, "yawn": null, "exhausted": 1},
+      "targets": {"lidTop": 0.62, "lidTilt": -6, "browY": 6, "browTilt": -4, "gazeY": 0.3, "mouthOpen": 0.1, "mouthCurve": 0},
+      "motion": {"type": "bob", "amplitude": 4, "hz": 0.2},
+      "effect": {"type": "zzz", "from": 0.8}
+    },
+    "sleeping": {
+      "group": "Low energy",
+      "aliases": {"asleep": null, "sleep": null, "dormant": null, "standby": null, "off": null},
+      "targets": {"lidTop": 1, "browY": 8, "mouthOpen": 0.05, "mouthCurve": 0.05, "headY": 8},
+      "motion": {"type": "bob", "amplitude": 5, "hz": 0.18},
+      "effect": {"type": "zzz", "from": 0.2},
+      "blinks": false
+    },
+    "dizzy": {
+      "group": "System",
+      "aliases": {"overwhelmed": null, "woozy": null, "spinning": null},
+      "targets": {"mouthSkew": 0.5, "mouthOpen": 0.3, "mouthCurve": -0.2, "browAsym": 10},
+      "motion": {"type": "spin", "amplitude": 8, "hz": 0.8},
+      "glyph": {"type": "spiral", "from": 0.5}
+    },
+    "error": {
+      "group": "System",
+      "aliases": {"fault": null, "crashed": null, "broken": null, "exception": null, "failed": 1},
+      "targets": {"browTilt": 16, "mouthOpen": 0.2, "mouthWidth": 0.7, "mouthCurve": -0.5},
+      "motion": {"type": "glitch", "amplitude": 6, "hz": 6},
+      "glyph": {"type": "x", "from": 0.4}
+    }
+  },
+  "gestures": {"nod": 900, "shake": 900, "bounce": 700, "wink": 450, "blink": 220, "startle": 800, "glance_left": 1100, "glance_right": 1100, "eyeroll": 1300, "sigh": 1400, "glitch": 700},
+  "eyes": {
+    "rounded_rect": {"w": 96, "h": 128, "r": 26},
+    "tall_oval": {"w": 84, "h": 140, "r": 42},
+    "wide_visor": {"w": 150, "h": 70, "r": 35},
+    "soft_circle": {"w": 120, "h": 120, "ellipse": true},
+    "almond": {"w": 124, "h": 88},
+    "anime": {"w": 112, "h": 132, "ellipse": true},
+    "ring": {"w": 124, "h": 124, "ring": true},
+    "heavy_lid": {"w": 100, "h": 120, "r": 24, "minLid": 0.3},
+    "square": {"w": 108, "h": 108, "r": 6},
+    "diamond": {"w": 118, "h": 132},
+    "hexagon": {"w": 124, "h": 116}
+  },
+  "parts": {
+    "eye": {
+      "note": "Shape and clip mask for pupil and lids",
+      "values": ["rounded_rect", "tall_oval", "wide_visor", "soft_circle", "almond", "anime", "ring", "heavy_lid", "square", "diamond", "hexagon"]
+    },
+    "pupil": {
+      "note": "What moves with gaze inside the eye",
+      "values": ["none", "dot", "iris", "slit", "ring"]
+    },
+    "brow": {
+      "note": "Optional. Reads browY, browTilt, browCurve, browAsym",
+      "values": ["none", "flat_bar", "arched_thin", "thick_block", "tapered_blade", "chevron", "pill", "brush", "maro", "dotted"]
+    },
+    "mouth": {
+      "note": "Optional. Reads open, curve, width, skew; speech drives open",
+      "values": ["none", "line", "arc", "open", "tiny", "cat", "grille", "teeth", "fang", "wave", "pixel", "equalizer", "ring"]
+    },
+    "cheeks": {
+      "note": "Optional. Blush and lines appear with the blush param; markings stay on and glow with it",
+      "values": ["none", "blush", "lines", "dots", "rings", "stripes", "whiskers"]
+    },
+    "plate": {
+      "note": "Optional backing shape; lids take its colour",
+      "values": ["none", "round", "visor"]
+    },
+    "highlight": {
+      "note": "Specular dots on the pupil",
+      "values": ["on", "off"]
+    }
+  },
+  "layout": [
+    {
+      "label": "Face (whole display)",
+      "part": "face",
+      "fields": {
+        "faceX": {"label": "X", "min": -120, "max": 120, "step": 1},
+        "faceY": {"label": "Y", "min": -120, "max": 120, "step": 1},
+        "faceScale": {"label": "Scale", "min": 0.5, "max": 1.5, "step": 0.01},
+        "rotation": {"label": "Rotation °", "min": -180, "max": 180, "step": 1}
+      }
+    },
+    {
+      "label": "Eyes",
+      "part": "eye",
+      "fields": {
+        "spacing": {"label": "Spacing", "min": 40, "max": 170, "step": 1},
+        "eyeX": {"label": "X", "min": -100, "max": 100, "step": 1},
+        "eyeY": {"label": "Y", "min": -140, "max": 100, "step": 1},
+        "eyeScale": {"label": "Size", "min": 0.5, "max": 1.8, "step": 0.01}
+      }
+    },
+    {
+      "label": "Brows",
+      "part": "brow",
+      "fields": {
+        "browGap": {"label": "Gap above eye", "min": 5, "max": 80, "step": 1},
+        "browX": {"label": "Inward shift", "min": -40, "max": 40, "step": 1},
+        "browScale": {"label": "Size", "min": 0.5, "max": 1.6, "step": 0.01}
+      }
+    },
+    {
+      "label": "Mouth",
+      "part": "mouth",
+      "fields": {
+        "mouthX": {"label": "X", "min": -120, "max": 120, "step": 1},
+        "mouthY": {"label": "Y", "min": 20, "max": 200, "step": 1},
+        "mouthScale": {"label": "Size", "min": 0.5, "max": 1.8, "step": 0.01}
+      }
+    },
+    {
+      "label": "Cheeks",
+      "part": "cheeks",
+      "fields": {
+        "cheekX": {"label": "X", "min": -60, "max": 60, "step": 1},
+        "cheekY": {"label": "Y", "min": -50, "max": 80, "step": 1},
+        "cheekScale": {"label": "Size", "min": 0.5, "max": 1.8, "step": 0.01},
+        "blushBase": {"label": "Resting blush", "min": 0, "max": 1, "step": 0.01}
+      }
+    }
+  ],
+  "palette": {"bg": "Background", "plate": "Plate", "eye": "Eye", "pupil": "Pupil", "iris": "Iris", "hl": "Highlight", "feature": "Brows / mouth", "blush": "Blush", "fx": "Effects"},
+  "personality": {
+    "snappiness": {"label": "How fast it changes", "min": 0, "max": 1},
+    "energy": {"label": "Motion amplitude", "min": 0, "max": 1.5},
+    "expressiveness": {"label": "Intensity multiplier", "min": 0.5, "max": 1.25},
+    "blinkRate": {"label": "Blinks per cycle", "min": 0, "max": 2},
+    "restless": {"label": "Saccades and glances", "min": 0, "max": 1}
+  },
+  "defaults": {
+    "parts": {"eye": "rounded_rect", "pupil": "none", "brow": "flat_bar", "mouth": "none", "cheeks": "none", "plate": "none", "highlight": "off"},
+    "layout": {"faceX": 0, "faceY": 0, "faceScale": 1, "rotation": 0, "spacing": 100, "eyeX": 0, "eyeY": -30, "eyeScale": 1, "mono": false, "browGap": 30, "browX": 8, "browScale": 1, "mouthX": 0, "mouthY": 120, "mouthScale": 1, "cheekX": 0, "cheekY": 0, "cheekScale": 1, "blushBase": 0},
+    "palette": {"bg": "#0b0d10", "plate": "#16191e", "eye": "#3ee6c4", "pupil": "#0b0d10", "iris": "#3a7bd5", "hl": "#ffffff", "feature": "#3ee6c4", "blush": "#ff6b8a", "fx": "#ffd166"},
+    "personality": {"snappiness": 0.6, "energy": 0.7, "expressiveness": 1, "blinkRate": 1, "restless": 0.5}
+  },
+  "characters": {
+    "classic_bot": {
+      "name": "Classic Bot",
+      "blurb": "Eyes and brows only: glowing slabs, the robot-screen default.",
+      "parts": {},
+      "layout": {"eyeY": 10},
+      "palette": {},
+      "personality": {}
+    },
+    "energetic_sidekick": {
+      "name": "Energetic Sidekick",
+      "blurb": "Eyes and brows only: tall eyes, big reactions.",
+      "parts": {"eye": "tall_oval", "pupil": "dot", "brow": "arched_thin", "highlight": "on"},
+      "layout": {"eyeY": 10},
+      "palette": {"bg": "#11141d", "eye": "#ffffff", "pupil": "#1b1f2a", "feature": "#ffb02e", "fx": "#ffb02e"},
+      "personality": {"snappiness": 0.85, "energy": 1.1, "expressiveness": 1.1, "restless": 0.7}
+    },
+    "stoic_veteran": {
+      "name": "Stoic Veteran",
+      "blurb": "Eyes and brows only: heavy lids, hard to impress.",
+      "parts": {"eye": "heavy_lid", "pupil": "dot", "brow": "thick_block"},
+      "layout": {"eyeY": 10},
+      "palette": {"bg": "#121212", "eye": "#e8e2d0", "pupil": "#2a2622", "feature": "#c9b38a", "fx": "#c9b38a"},
+      "personality": {"snappiness": 0.3, "energy": 0.35, "expressiveness": 0.75, "blinkRate": 0.6, "restless": 0.2}
+    },
+    "cyber_analyst": {
+      "name": "Cyber Analyst",
+      "blurb": "Eyes and brows only: almond eyes, slit pupils.",
+      "parts": {"eye": "almond", "pupil": "slit", "brow": "tapered_blade"},
+      "layout": {"eyeY": 10},
+      "palette": {"bg": "#07090f", "eye": "#7aa2ff", "pupil": "#0a1030", "feature": "#7aa2ff", "fx": "#ff4fd8"},
+      "personality": {"snappiness": 0.9, "energy": 0.5, "expressiveness": 0.9, "restless": 0.85}
+    },
+    "tactical_visor": {
+      "name": "Tactical Visor",
+      "blurb": "Wide visor slits behind a dark band.",
+      "parts": {"eye": "wide_visor", "brow": "chevron", "mouth": "grille", "plate": "visor"},
+      "layout": {"spacing": 110},
+      "palette": {"bg": "#101215", "plate": "#040506", "eye": "#ff5a3c", "feature": "#ff5a3c"},
+      "personality": {"energy": 0.5}
+    },
+    "friendly_companion": {
+      "name": "Friendly Companion",
+      "blurb": "Soft round eyes with irises, warm and light.",
+      "parts": {"eye": "soft_circle", "pupil": "iris", "brow": "pill", "mouth": "arc", "cheeks": "blush", "highlight": "on"},
+      "layout": {"blushBase": 0.25},
+      "palette": {"bg": "#fff3e3", "plate": "#ffe8cc", "eye": "#ffffff", "pupil": "#2b2118", "iris": "#4a90d9", "feature": "#2b2118", "blush": "#ff8a8a", "fx": "#ff9f1c"},
+      "personality": {"snappiness": 0.55, "energy": 0.8}
+    },
+    "kawaii_pet": {
+      "name": "Kawaii Pet",
+      "blurb": "Big sparkly anime eyes and a cat mouth.",
+      "parts": {"eye": "anime", "pupil": "iris", "brow": "none", "mouth": "cat", "cheeks": "blush", "highlight": "on"},
+      "layout": {"spacing": 105, "eyeY": -20, "eyeScale": 1.1, "mouthY": 110, "blushBase": 0.45},
+      "palette": {"bg": "#ffd8e2", "eye": "#ffffff", "pupil": "#1d1430", "iris": "#6b4bd8", "feature": "#3a2340", "blush": "#ff6f91", "fx": "#ff4f8b"},
+      "personality": {"snappiness": 0.8, "energy": 1, "expressiveness": 1.15}
+    },
+    "pixel_pal": {
+      "name": "Pixel Pal",
+      "blurb": "Square LED eyes, maro brows, pixel mouth, status stripes.",
+      "parts": {"eye": "square", "brow": "maro", "mouth": "pixel", "cheeks": "stripes"},
+      "layout": {"spacing": 95, "eyeY": -35, "eyeScale": 0.9, "browGap": 26},
+      "palette": {"bg": "#0d1a0f", "eye": "#7dff6b", "feature": "#7dff6b", "blush": "#ffb84d", "fx": "#ffe066"},
+      "personality": {"snappiness": 1, "energy": 0.6}
+    },
+    "alley_cat": {
+      "name": "Alley Cat",
+      "blurb": "Hex eyes with slits, brush brows, fang and whiskers.",
+      "parts": {"eye": "hexagon", "pupil": "slit", "brow": "brush", "mouth": "fang", "cheeks": "whiskers", "highlight": "on"},
+      "layout": {"eyeY": -25, "mouthY": 105, "cheekY": 10},
+      "palette": {"bg": "#1a1424", "eye": "#f6d743", "pupil": "#1a1424", "feature": "#f0e6ff", "blush": "#f0e6ff", "fx": "#f6d743"},
+      "personality": {"snappiness": 0.75, "restless": 0.8}
+    },
+    "cyclops": {
+      "name": "Cyclops",
+      "blurb": "One ring eye on a round plate, grille mouth.",
+      "parts": {"eye": "ring", "pupil": "dot", "mouth": "grille", "plate": "round"},
+      "layout": {"eyeY": -40, "eyeScale": 1.25, "mono": true, "mouthY": 125},
+      "palette": {"bg": "#050505", "plate": "#141414", "eye": "#ffcc00", "pupil": "#ffcc00", "feature": "#ffcc00", "fx": "#ff6a00"},
+      "personality": {"snappiness": 0.7, "energy": 0.6, "restless": 0.7}
+    }
+  }
+}

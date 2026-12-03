@@ -230,4 +230,4 @@ function applyGesture(P,g,p){const e=env(p),bell=Math.sin(p*Math.PI);
  case 'sigh':P.lidTop+=.3*bell;P.headY+=8*bell;P.mouthOpen+=.25*bell;P.browTilt-=6*bell;break;
  case 'glitch':P._glitch=true;P.headX+=(Math.random()-.5)*24*(1-p);break}}
 
-export {NEUTRAL,RANGE,ST,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,clone,drawFace,targetsFor,applyMotion,applyGesture,eyeDims,TAU,clamp};
+export {base,NEUTRAL,RANGE,ST,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,clone,drawFace,targetsFor,applyMotion,applyGesture,eyeDims,TAU,clamp};

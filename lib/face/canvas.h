@@ -4,14 +4,12 @@
 #pragma once
 #include <cstdint>
 
+#include "color.h"
+
 namespace face {
 
 struct Point {
   float x, y;
-};
-
-struct Color {
-  uint8_t r, g, b;
 };
 
 class Canvas {
@@ -20,8 +18,8 @@ class Canvas {
   enum class Rule : uint8_t { kNonZero, kEvenOdd };
   enum class Join : uint8_t { kRound, kMiter };
 
-  // Starts a new picture.
-  void begin(Color background);
+  // Starts a new picture, turned clockwise by quarter turns.
+  void begin(Color background, int quarter_turns = 0);
 
   void save();
   void restore();
@@ -39,6 +37,7 @@ class Canvas {
   void ellipse(float x, float y, float rx, float ry, float from, float to);
   void close_path();
   void rect(float x, float y, float w, float h);
+  void fill_rect(float x, float y, float w, float h, Color color);
   void round_rect(float x, float y, float w, float h, float r);
 
   void clip(Rule rule = Rule::kNonZero);
@@ -46,22 +45,35 @@ class Canvas {
   // Ends are round.
   void stroke(Color color, float width, Join join = Join::kRound);
 
-  // Draws `rows` rows starting at `y`. Rows must be drawn top to bottom.
-  void render(uint16_t *pixels, int y, int rows);
+  // Draws `rows` rows starting at `y`, for columns `from` up to `to`. `pixels` holds whole rows.
+  // Rows must be drawn top to bottom.
+  void render(uint16_t *pixels, int y, int rows, int from = 0, int to = kSize);
 
-  // The columns that shapes may touch in these rows. Everything outside them is background.
-  struct Columns {
-    int from = kSize, to = 0;
+  // What a picture is made of, to find out later what changed.
+  struct Stamp {
+    uint32_t hash;
+    int16_t top, bottom, left, right;
   };
-  Columns touched_columns(int y, int rows) const;
+  int shape_count() const { return shape_count_; }
+  Stamp stamp(int shape) const {
+    const Shape &s = shapes_[shape];
+    return {s.hash, s.outline.top, s.outline.bottom, s.outline.left, s.outline.right};
+  }
   uint16_t background() const { return background_; }
 
   // False if the picture had more shapes than fit; the extra ones are missing.
   bool complete() const { return complete_; }
-  int edge_count() const { return edge_count_; }
+  // The most of each kind of room this canvas has needed.
+  struct Usage {
+    int edges, shapes, clips, points, subpaths;
+  };
+  Usage usage() const { return usage_; }
+
+  static constexpr int kMaxShapes = 128;
 
  private:
-  static constexpr int kMaxEdges = 3072, kMaxShapes = 160, kMaxClips = 48, kMaxPoints = 768, kMaxSubpaths = 24,
+  // The tests report how much of this the faces really use.
+  static constexpr int kMaxEdges = 2048, kMaxClips = 16, kMaxPoints = 320, kMaxSubpaths = 8,
                        kMaxRuns = kSize + 2, kMaxSaves = 12;
 
   struct Matrix {
@@ -83,10 +95,12 @@ class Canvas {
   };
   struct Clip {
     Outline outline;
+    uint32_t hash;
     int16_t parent;
   };
   struct Shape {
     Outline outline;
+    uint32_t hash;
     int16_t clip;
     uint16_t color;
     uint8_t alpha;
@@ -103,6 +117,8 @@ class Canvas {
   void stroke_piece(const Point *points, int count, float half, bool ring);
   int outline_runs(Outline &outline, int y, Run *out);
   const Run *clip_runs(int clip, int y, int &count);
+  void note_usage();
+  uint32_t hash_edges(int first_edge, uint32_t seed) const;
   static int intersect(const Run *a, int a_count, const Run *b, int b_count, Run *out);
   void add_cell(int x, float area, float cover);
 
@@ -111,6 +127,7 @@ class Canvas {
   int save_count_ = 0;
   uint16_t background_ = 0;
   bool complete_ = true;
+  Usage usage_ = {};
 
   Point points_[kMaxPoints];  // device coordinates
   struct {

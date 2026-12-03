@@ -213,7 +213,7 @@ Times are ages in milliseconds, so the device needs no clock. While asleep, `sta
 ### 3.5. Display behavior
 
 - **Startup:** the default character, neutral. Callers' changes are not remembered.
-- **Caption:** one upright line at the bottom, on a pill in the background color with readable contrast whatever the palette. Text that does not fit ends in an ellipsis. Supports Latin-1 characters; others show as `?`.
+- **Caption:** one upright line at the bottom, on a pill in the background color with readable contrast whatever the palette. Text that does not fit ends in an ellipsis. Supports Latin-1 characters, dashes and curly quotes; others show as `?`.
 - **Orientation:** a device setting of 0, 90, 180 or 270 degrees that turns everything, including captions and touch. A character's own `rotation` is part of its art and turns only the face.
 - **Sleep:** after 15 minutes without a message or touch (adjustable, 0 for never), the face changes to `sleeping` and the backlight dims to 10%.
 - **Staying awake:** a message that asks for `help`, or for `error` or any of its aliases, does not sleep. `stay_awake` overrides this either way for any message. Other words for `confused`, such as `huh`, sleep normally.
@@ -294,7 +294,7 @@ The Lab relies on curves, rotated clipping, cut-outs and transparency, which sim
 - Flatten curves to polygons and fill them row by row with smoothed edges.
 - Treat eyelids and eye outlines as limits on each row, rather than general clipping.
 - Draw changed areas in strips in fast internal memory, then copy them to the frame buffer.
-- Draw the `!`, `?` and `z` effects and captions from a font atlas generated at build time.
+- Draw the `!`, `?` and `z` effects and captions as shapes, from the outlines of the Lab's font.
 
 **Even motion:** the panel refreshes at 61 Hz, so drawing on every second refresh gives a steady 30 fps.
 

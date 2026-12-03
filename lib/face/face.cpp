@@ -2,41 +2,46 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
+
+#include "random.h"
+#include "text.h"
+#include "wave.h"
 
 namespace face {
 namespace {
 
-constexpr float kPi = 3.14159265f, kTau = 2 * kPi;
+constexpr Color kWater = {0x6C, 0xC4, 0xFF}, kAnger = {0xFF, 0x4D, 0x4D};
 
 float radians(float degrees) { return degrees * (kPi / 180); }
-
-struct EyeSize {
-  float w, h, r;
-  bool ellipse;
-};
-
-EyeSize base_size(Eye eye) {
-  switch (eye) {
-    case Eye::wide_visor: return {150, 70, 35, false};
-    case Eye::soft_circle: return {120, 120, 0, true};
-    case Eye::ring: return {124, 124, 0, true};
-    case Eye::anime: return {112, 132, 0, true};
-    default: return {96, 128, 26, false};
-  }
-}
 
 struct EyeDims {
   EyeSize base;
   float es, w, h;
 };
 
-EyeDims eye_dims(const Character &c, const Pose &p) {
-  const EyeSize d = base_size(c.parts.eye);
+EyeDims eye_dims(const Character &c, const Params &p) {
+  const EyeSize d = kEyes[static_cast<int>(c.parts.eye)];
   const float es = c.layout.eye_scale * (c.layout.mono ? 1.35f : 1);
   return {d, es, d.w * es * p.eye_sx, d.h * es * p.eye_sy};
 }
 
-void eye_path(Canvas &c, const EyeSize &d, float w, float h) {
+// Joins the points with straight lines.
+void polygon(Canvas &c, std::initializer_list<Point> points) {
+  c.begin_path();
+  for (const Point p : points) c.line_to(p.x, p.y);
+  c.close_path();
+}
+
+void eye_path(Canvas &c, Eye eye, float w, float h) {
+  if (eye == Eye::almond)
+    return polygon(c, {{-w / 2, h * .05f}, {-w * .28f, -h / 2}, {w * .38f, -h / 2}, {w / 2, -h * .12f}, {w * .3f, h / 2}, {-w * .36f, h / 2}});
+  if (eye == Eye::diamond) return polygon(c, {{0, -h / 2}, {w / 2, 0}, {0, h / 2}, {-w / 2, 0}});
+  if (eye == Eye::hexagon) {
+    const float x = w / 4, y = h * .4330127f;
+    return polygon(c, {{w / 2, 0}, {x, y}, {-x, y}, {-w / 2, 0}, {-x, -y}, {x, -y}});
+  }
+  const EyeSize &d = kEyes[static_cast<int>(eye)];
   if (d.ellipse) {
     c.begin_path();
     c.ellipse(0, 0, w / 2, h / 2, 0, kTau);
@@ -63,20 +68,37 @@ void star(Canvas &c, float x, float y, float s, Color color) {
   c.fill(color);
 }
 
+void drop(Canvas &c, float x, float y, float r, Color color) {
+  c.begin_path();
+  c.move_to(x, y - r * 1.8f);
+  c.quad_to(x + r * 1.1f, y - r * .3f, x + r, y + r * .2f);
+  c.ellipse(x, y + r * .2f, r, r, 0, kPi);
+  c.quad_to(x - r * 1.1f, y - r * .3f, x, y - r * 1.8f);
+  c.fill(color);
+}
+
 void dot(Canvas &c, float x, float y, float r, Color color) {
   c.begin_path();
   c.ellipse(x, y, r, r, 0, kTau);
   c.fill(color);
 }
 
-void draw_glyph(Canvas &c, Glyph glyph, float w, float h, Color color, float t) {
+void draw_glyph(Canvas &c, Glyph glyph, float w, float h, Color color, double t) {
   const float m = std::min(w, h) * 1.05f;
   if (glyph == Glyph::heart) {
-    const float s = 1 + .07f * std::sin(t * 6);
+    const float s = 1 + .07f * sine(t, 6);
     c.save();
     c.scale(s, s);
     heart(c, 0, m * .05f, m * 1.15f, color);
     c.restore();
+  } else if (glyph == Glyph::spiral) {
+    const float turn = cycle(t, 5 / 6.283185307179586) * kTau;
+    c.begin_path();
+    for (int i = 0; i * .15f <= 5 * kPi; i++) {
+      const float a = static_cast<float>(i) * .15f, r = a / (5 * kPi) * m * .5f;
+      c.line_to(std::cos(a + turn) * r, std::sin(a + turn) * r);
+    }
+    c.stroke(color, m * .08f);
   } else if (glyph == Glyph::x) {
     const float q = m * .32f;
     c.begin_path();
@@ -107,6 +129,14 @@ void draw_pupil(Canvas &c, const Character &ch, const Pose &p, float w, float h,
   } else if (ch.parts.pupil == Pupil::iris) {
     dot(c, px, py, r, pal.iris);
     dot(c, px, py, r * .5f, pal.pupil);
+  } else if (ch.parts.pupil == Pupil::slit) {
+    c.begin_path();
+    c.ellipse(px, py, b * .08f * sc, h * .36f, 0, kTau);
+    c.fill(pal.pupil);
+  } else if (ch.parts.pupil == Pupil::ring) {
+    c.begin_path();
+    c.ellipse(px, py, r * .85f, r * .85f, 0, kTau);
+    c.stroke(pal.pupil, r * .35f);
   }
   if (ch.parts.highlight && ch.parts.pupil != Pupil::slit) {
     dot(c, px - r * .38f * flip, py - r * .4f, r * .28f, pal.hl);
@@ -120,6 +150,40 @@ void draw_brow(Canvas &c, Brow brow, float curve, Color color, float k) {
       c.round_rect(-52 * k, -8 * k, 104 * k, 16 * k, 8 * k);
       c.fill(color);
       break;
+    case Brow::thick_block:
+      c.round_rect(-55 * k, -13 * k, 110 * k, 26 * k, 4 * k);
+      c.fill(color);
+      break;
+    case Brow::arched_thin:
+      c.begin_path();
+      c.move_to(-55 * k, 8 * k);
+      c.quad_to(-5 * k, (-16 - curve * 22) * k, 55 * k, 8 * k);
+      c.stroke(color, 10 * k);
+      break;
+    case Brow::tapered_blade:
+      c.begin_path();
+      c.move_to(56 * k, -12 * k);
+      c.quad_to(0, (-10 - curve * 14) * k, -56 * k, -2 * k);
+      c.line_to(-56 * k, 3 * k);
+      c.quad_to(0, (-2 - curve * 14) * k, 56 * k, 12 * k);
+      c.fill(color);
+      break;
+    case Brow::brush:
+      c.begin_path();
+      c.move_to(-58 * k, 8 * k);
+      c.quad_to(0, (-26 - curve * 18) * k, 58 * k, 2 * k);
+      c.quad_to(0, (-4 - curve * 18) * k, -58 * k, 8 * k);
+      c.fill(color);
+      break;
+    case Brow::maro:
+      c.begin_path();
+      c.ellipse(18 * k, 0, 21 * k, 12 * k, 0, kTau);
+      c.fill(color);
+      break;
+    case Brow::dotted:
+      for (const float x : {-38.0f, 0.0f, 38.0f})
+        dot(c, x * k, -(1 - (x / 56) * (x / 56)) * curve * 12 * k, 7.5f * k, color);
+      break;
     case Brow::pill:
       c.round_rect(-10 * k, -9 * k, 58 * k, 18 * k, 9 * k);
       c.fill(color);
@@ -131,17 +195,18 @@ void draw_brow(Canvas &c, Brow brow, float curve, Color color, float k) {
       c.line_to(54 * k, 8 * k);
       c.stroke(color, 14 * k, Canvas::Join::kMiter);
       break;
-    default: break;
+    case Brow::none: break;
   }
 }
 
-void draw_eye(Canvas &c, const Character &ch, const Pose &p, float s, float t) {
+void draw_eye(Canvas &c, const Character &ch, const Pose &p, float s, double t) {
   const auto &pal = ch.palette;
   const auto &l = ch.layout;
   const auto [d, es, w, h] = eye_dims(ch, p);
   const float flip = s > 0 ? -1 : 1, shift = ch.parts.pupil == Pupil::none ? 24 : 8;
   const float cx = l.eye_x + s * l.spacing + p.gaze_x * shift, cy = l.eye_y + p.gaze_y * shift * .8f;
   float lid = p.lid_top + (s < 0 ? p.lid_asym : s > 0 ? -p.lid_asym * .6f : 0);
+  if (d.min_lid > 0) lid = std::max(lid, d.min_lid - (p.eye_sy - 1) * 1.6f);
   lid = std::clamp(std::max({lid, p.blink, s <= 0 ? p.wink_l : 0.0f}), 0.0f, 1.0f);
   const float by = p.brow_y + (s < 0 ? -p.brow_asym / 2 : s > 0 ? p.brow_asym / 2 : 0);
   c.save();
@@ -151,7 +216,7 @@ void draw_eye(Canvas &c, const Character &ch, const Pose &p, float s, float t) {
     draw_glyph(c, p.glyph, w, h, pal.eye, t);
   } else {
     c.save();
-    eye_path(c, d, w, h);
+    eye_path(c, ch.parts.eye, w, h);
     c.clip();
     if (lid < .995f) {
       c.save();
@@ -179,9 +244,13 @@ void draw_eye(Canvas &c, const Character &ch, const Pose &p, float s, float t) {
         }
         c.clip(Canvas::Rule::kEvenOdd);
       }
-      c.begin_path();
-      c.rect(-w, -h, 2 * w, 2 * h);
-      c.fill(pal.eye);
+      if (d.ring) {
+        c.begin_path();
+        c.ellipse(0, 0, std::max(1.0f, w / 2 - 9 * es), std::max(1.0f, h / 2 - 9 * es), 0, kTau);
+        c.stroke(pal.eye, 18 * es);
+      } else {
+        c.fill_rect(-w, -h, 2 * w, 2 * h, pal.eye);
+      }
       draw_pupil(c, ch, p, w, h, flip);
     }
     c.restore();
@@ -217,119 +286,257 @@ void mouth_shape(Canvas &c, float w, float ly, float ry, float cx, float up, flo
   c.close_path();
 }
 
-void draw_mouth(Canvas &c, const Character &ch, const Pose &p, Color behind) {
+void draw_mouth(Canvas &c, const Character &ch, const Pose &p, Color behind, double t) {
   const Mouth type = ch.parts.mouth;
   if (type == Mouth::none) return;
   const auto &l = ch.layout;
-  const Color color = ch.palette.feature;
+  const Color color = ch.palette.feature, hl = ch.palette.hl;
   c.save();
   c.translate(l.mouth_x, l.mouth_y);
   c.scale(l.mouth_scale, l.mouth_scale);
   const float w = 120 * p.mouth_width * (type == Mouth::tiny ? .45f : type == Mouth::cat ? .6f : 1);
   const float cv = p.mouth_curve, sk = p.mouth_skew, op = std::clamp(p.mouth_open, 0.0f, 1.0f);
   const float ly = -sk * 10, ry = sk * 10, cx = sk * w * .15f, up = cv * 42;
-  if (type == Mouth::grille) {
-    const float hh = 16 + op * 54, ww = w * 1.1f;
-    c.rotate(sk * .12f);
-    c.translate(0, -cv * 6);
-    c.round_rect(-ww / 2, -hh / 2, ww, hh, std::min(10.0f, hh / 2));
-    c.fill(color);
-    for (int i = 1; i < 6; i++) {
-      c.begin_path();
-      c.rect(-ww / 2 + static_cast<float>(i) * ww / 6 - 2.5f, -hh / 2 + 4, 5, hh - 8);
-      c.fill(behind);
-    }
-  } else if (type == Mouth::cat) {
-    const float a = w / 2;
-    c.begin_path();
-    c.move_to(-a, ly - cv * 6);
-    c.quad_to(-a / 2, 14 + cv * 12, 0, 0);
-    c.quad_to(a / 2, 14 + cv * 12, a, ry - cv * 6);
-    c.stroke(color, 8);
-    if (op > .12f) {
-      c.begin_path();
-      c.ellipse(0, 12 + op * 14, a * .35f, op * 22, 0, kTau);
+  // How far a smile bends down at `u`, which runs from 0 to 1 across the mouth.
+  const auto bend = [](float u) { return 1 - (2 * u - 1) * (2 * u - 1); };
+  switch (type) {
+    case Mouth::grille: {
+      const float hh = 16 + op * 54, ww = w * 1.1f;
+      c.rotate(sk * .12f);
+      c.translate(0, -cv * 6);
+      c.round_rect(-ww / 2, -hh / 2, ww, hh, std::min(10.0f, hh / 2));
       c.fill(color);
+      for (int i = 1; i < 6; i++)
+        c.fill_rect(-ww / 2 + static_cast<float>(i) * ww / 6 - 2.5f, -hh / 2 + 4, 5, hh - 8, behind);
+      break;
     }
-  } else {
-    const float lw = type == Mouth::arc ? 12 : type == Mouth::tiny ? 7 : 9;
-    if (op < .06f) {
+    case Mouth::cat: {
+      const float a = w / 2;
       c.begin_path();
-      c.move_to(-w / 2, ly);
-      c.quad_to(cx, up, w / 2, ry);
-      c.stroke(color, lw);
-    } else {
-      mouth_shape(c, w, ly, ry, cx, up, op);
-      c.fill(color);
-      c.stroke(color, lw * .6f);
+      c.move_to(-a, ly - cv * 6);
+      c.quad_to(-a / 2, 14 + cv * 12, 0, 0);
+      c.quad_to(a / 2, 14 + cv * 12, a, ry - cv * 6);
+      c.stroke(color, 8);
+      if (op > .12f) {
+        c.begin_path();
+        c.ellipse(0, 12 + op * 14, a * .35f, op * 22, 0, kTau);
+        c.fill(color);
+      }
+      break;
+    }
+    case Mouth::ring:
+      c.save();
+      c.translate(sk * 12, -cv * 8);
+      c.rotate(sk * .3f);
+      c.begin_path();
+      c.ellipse(0, 0, w * .13f * (.7f + op * .8f), 8 + op * 30, 0, kTau);
+      c.restore();
+      c.stroke(color, 9);
+      break;
+    case Mouth::wave:
+      if (op > .08f) {
+        mouth_shape(c, w, ly, ry, cx, up, op);
+        c.fill(color);
+        break;
+      }
+      c.begin_path();
+      for (int i = 0; i <= 24; i++) {
+        const float u = static_cast<float>(i) / 24;
+        c.line_to(-w / 2 + u * w, std::sin(u * kTau * 2) * 6 + bend(u) * up * .5f + (u - .5f) * sk * 20);
+      }
+      c.stroke(color, 8);
+      break;
+    case Mouth::pixel: {
+      const float b = std::floor(w / 7 + .5f);
+      const int rows = 1 + static_cast<int>(op * 3 + .5f);
+      for (int i = 0; i < 7; i++) {
+        const float u = (static_cast<float>(i) + .5f) / 7;
+        const float y = std::floor((bend(u) * up * .8f + (u - .5f) * sk * 24) / b + .5f) * b;
+        for (int j = 0; j < rows; j++)
+          c.fill_rect(-w / 2 + static_cast<float>(i) * b + 1, y + static_cast<float>(j) * b - b / 2 + 1, b - 2, b - 2, color);
+      }
+      break;
+    }
+    case Mouth::equalizer: {
+      const float b = w / 7;
+      for (int i = 0; i < 7; i++) {
+        const float n = static_cast<float>(i), u = (n + .5f) / 7;
+        const float y = bend(u) * up * .6f + (u - .5f) * sk * 24;
+        const float hh = 8 + op * 64 * (.35f + .65f * std::fabs(sine(t, 9, n * 1.9f)));
+        c.round_rect(-w / 2 + n * b + 2, y - hh / 2, b - 4, hh, 4);
+        c.fill(color);
+      }
+      break;
+    }
+    default: {
+      const float lw = type == Mouth::arc ? 12 : type == Mouth::tiny ? 7 : 9;
+      const float o = type == Mouth::open ? std::max(op, .18f) : type == Mouth::teeth ? std::max(op, .3f) : op;
+      if (o < .06f) {
+        c.begin_path();
+        c.move_to(-w / 2, ly);
+        c.quad_to(cx, up, w / 2, ry);
+        c.stroke(color, lw);
+      } else {
+        mouth_shape(c, w, ly, ry, cx, up, o);
+        c.fill(color);
+        c.stroke(color, lw * .6f);
+        if (type == Mouth::teeth) {
+          c.save();
+          c.clip();
+          c.fill_rect(-w, std::min({ly, ry, up * .5f}) - 12, w * 2, up * .28f + 16, hl);
+          c.restore();
+        }
+      }
+      if (type == Mouth::fang)
+        for (const float s : {-1.0f, 1.0f}) {
+          const float x = s * w * .2f, y = up * .5f * (1 - (2 * x / w) * (2 * x / w)) + (x / w) * sk * 20;
+          polygon(c, {{x - 6, y}, {x + 6, y}, {x, y + 14}});
+          c.fill(hl);
+        }
     }
   }
   c.restore();
 }
 
 void draw_cheeks(Canvas &c, const Character &ch, const Pose &p) {
-  if (ch.parts.cheeks != Cheeks::blush) return;
+  const Cheeks type = ch.parts.cheeks;
+  if (type == Cheeks::none) return;
   const auto &l = ch.layout;
-  const float a = std::clamp(p.blush + l.blush_base, 0.0f, 1.0f);
+  const Color color = ch.palette.blush;
+  const bool marking = type != Cheeks::blush && type != Cheeks::lines;
+  const float a = std::clamp(marking ? .55f + p.blush * .45f + l.blush_base * .2f : p.blush + l.blush_base, 0.0f, 1.0f);
   if (a < .02f) return;
-  const float h = eye_dims(ch, Pose()).h, k = l.cheek_scale;
+  const float h = eye_dims(ch, Params()).h, k = l.cheek_scale;
   for (const float s : {-1.0f, 1.0f}) {
     c.set_alpha(a * .85f);
     c.save();
     c.translate(l.eye_x + s * (l.spacing + (l.mono ? 70 : 16) + l.cheek_x),
                 l.eye_y + h / 2 + (l.mono ? 40 : 26) + l.cheek_y);
     c.scale(k * s, k);
-    c.begin_path();
-    c.ellipse(0, 0, 30, 15, 0, kTau);
-    c.fill(ch.palette.blush);
+    switch (type) {
+      case Cheeks::blush:
+        c.begin_path();
+        c.ellipse(0, 0, 30, 15, 0, kTau);
+        c.fill(color);
+        break;
+      case Cheeks::lines:
+        for (const float x : {-14.0f, 0.0f, 14.0f}) {
+          c.begin_path();
+          c.move_to(x - 5, 8);
+          c.line_to(x + 5, -8);
+          c.stroke(color, 5);
+        }
+        break;
+      case Cheeks::dots:
+        for (const Point d : {Point{-12, -4}, {4, -8}, {14, 4}, {-2, 8}}) dot(c, d.x, d.y, 3.5f, color);
+        break;
+      case Cheeks::rings:
+        c.begin_path();
+        c.ellipse(0, 0, 16, 16, 0, kTau);
+        c.stroke(color, 5);
+        break;
+      case Cheeks::stripes:
+        for (const float y : {-7.0f, 7.0f}) {
+          c.round_rect(-24, y - 4, 48, 8, 4);
+          c.fill(color);
+        }
+        break;
+      case Cheeks::whiskers:
+        for (const float d : {-1.0f, 0.0f, 1.0f}) {
+          c.begin_path();
+          c.move_to(4, d * 9);
+          c.line_to(52, d * 16 - 4);
+          c.stroke(ch.palette.feature, 4);
+        }
+        break;
+      case Cheeks::none: break;
+    }
     c.restore();
   }
   c.set_alpha(1);
 }
 
-void draw_fx(Canvas &c, const Character &ch, const Pose &p, float t) {
-  if (p.fx == Fx::none) return;
+void centered(Canvas &c, std::string_view text, float x, float y, float size, Color color) {
+  draw_text(c, text, x - text_width(text, size) / 2, y, size, color);
+}
+
+void draw_fx(Canvas &c, const Character &ch, const Pose &p, double t) {
   const auto &l = ch.layout;
   const Color color = ch.palette.fx;
-  const float h = eye_dims(ch, Pose()).h;
+  const float h = eye_dims(ch, Params()).h;
   const float ax = l.eye_x + (l.mono ? 125 : l.spacing + 70), ay = l.eye_y - h / 2 - 70;
-  if (p.fx == Fx::sparkle) {
-    const Point at[] = {{ax, ay}, {2 * l.eye_x - ax - 6, ay + 36}, {ax + 26, ay + 150}};
-    for (int i = 0; i < 3; i++)
-      star(c, at[i].x, at[i].y, 8 + 7 * (.5f + .5f * std::sin(t * 4 + static_cast<float>(i) * 2)), color);
-  } else if (p.fx == Fx::hearts) {
-    for (int i = 0; i < 3; i++) {
-      const float n = static_cast<float>(i), q = std::fmod(t * .5f + n / 3, 1.0f);
-      c.set_alpha(1 - q);
-      heart(c, ax - 14 + n * 16 + std::sin(q * kTau + n) * 10, ay + 50 - q * 90, 24, color);
+  switch (p.fx) {
+    case Fx::none: break;
+    case Fx::sparkle: {
+      const Point at[] = {{ax, ay}, {2 * l.eye_x - ax - 6, ay + 36}, {ax + 26, ay + 150}};
+      for (int i = 0; i < 3; i++)
+        star(c, at[i].x, at[i].y, 8 + 7 * (.5f + .5f * sine(t, 4, static_cast<float>(i) * 2)), color);
+      break;
     }
-    c.set_alpha(1);
-  } else if (p.fx == Fx::anger) {
-    const float s = 1 + .12f * std::sin(t * 8);
-    c.save();
-    c.translate(ax, ay);
-    c.scale(s, s);
-    for (int q = 0; q < 4; q++) {
-      c.rotate(kPi / 2);
-      c.begin_path();
-      c.ellipse(14, 14, 10, 10, kPi, kPi * 1.5f);
-      c.stroke({0xFF, 0x4D, 0x4D}, 7);
+    case Fx::hearts:
+      for (int i = 0; i < 3; i++) {
+        const float n = static_cast<float>(i), q = cycle(t, .5, i / 3.0);
+        c.set_alpha(1 - q);
+        heart(c, ax - 14 + n * 16 + std::sin(q * kTau + n) * 10, ay + 50 - q * 90, 24, color);
+      }
+      break;
+    case Fx::tear: {
+      const float q = cycle(t, .7);
+      c.set_alpha(1 - q * .6f);
+      drop(c, l.eye_x + (l.mono ? -40 : -l.spacing + 16), l.eye_y + h / 2 + 10 + q * 90, 9, kWater);
+      break;
     }
-    c.restore();
+    case Fx::sweat: drop(c, ax + 6, ay + 40 + cycle(t, .4) * 22, 12, kWater); break;
+    case Fx::anger: {
+      const float s = 1 + .12f * sine(t, 8);
+      c.save();
+      c.translate(ax, ay);
+      c.scale(s, s);
+      for (int q = 0; q < 4; q++) {
+        c.rotate(kPi / 2);
+        c.begin_path();
+        c.ellipse(14, 14, 10, 10, kPi, kPi * 1.5f);
+        c.stroke(kAnger, 7);
+      }
+      c.restore();
+      break;
+    }
+    case Fx::exclaim: centered(c, "!", ax, ay + 26, 72, color); break;
+    case Fx::question:
+      c.save();
+      c.translate(ax, ay + sine(t, 3) * 6);
+      c.rotate(.15f * sine(t, 2));
+      centered(c, "?", 0, 24, 68, color);
+      c.restore();
+      break;
+    case Fx::zzz:
+      for (int i = 0; i < 3; i++) {
+        const float q = cycle(t, .35, i / 3.0);
+        c.set_alpha(1 - q);
+        centered(c, "z", ax - 20 + q * 50, ay + 40 - q * 80, 18 + q * 24, color);
+      }
+      break;
+    case Fx::dots:
+      for (int i = 0; i < 3; i++) {
+        const float n = static_cast<float>(i);
+        c.set_alpha(.25f + .75f * (.5f + .5f * sine(t, 5, -n * .9f)));
+        dot(c, ax - 30 + n * 22, ay + 20, 7, color);
+      }
+      break;
   }
+  c.set_alpha(1);
 }
 
 }  // namespace
 
-void draw(Canvas &c, const Character &ch, const Pose &p, float t) {
+void draw(Canvas &c, const Character &ch, const Pose &p, double t, int quarter_turns) {
   const auto &pal = ch.palette;
   const auto &l = ch.layout;
-  c.begin(pal.bg);
+  c.begin(pal.bg, quarter_turns);
   c.save();
   c.translate(240, 240);
   c.rotate(radians(l.rotation));
   if (ch.parts.plate == Plate::round) dot(c, 0, 0, 226, pal.plate);
-  c.save();
   c.translate(l.face_x + p.head_x, l.face_y + p.head_y);
   c.rotate(radians(p.head_rot));
   c.scale(l.face_scale, l.face_scale);
@@ -345,24 +552,39 @@ void draw(Canvas &c, const Character &ch, const Pose &p, float t) {
     draw_eye(c, ch, p, -1, t);
     draw_eye(c, ch, p, 1, t);
   }
-  draw_mouth(c, ch, p, ch.parts.plate == Plate::round ? pal.plate : pal.bg);
+  draw_mouth(c, ch, p, ch.parts.plate == Plate::round ? pal.plate : pal.bg, t);
   draw_fx(c, ch, p, t);
   c.restore();
-  c.restore();
-  if (uint32_t seed = p.glitch) {
-    const auto random = [&] {
-      seed ^= seed << 13;
-      seed ^= seed >> 17;
-      seed ^= seed << 5;
-      return static_cast<float>(seed >> 8) / 16777216.0f;
-    };
+  if (p.glitch) {
+    Random random(p.glitch);
     for (int i = 0; i < 5; i++) {
-      c.set_alpha(.18f + random() * .2f);
-      c.begin_path();
-      c.rect(0, random() * 480, 480, 3 + random() * 9);
-      c.fill(pal.eye);
+      c.set_alpha(.18f + random.next() * .2f);
+      const float y = random.next() * 480, h = 3 + random.next() * 9;
+      c.fill_rect(0, y, 480, h, pal.eye);
     }
+    c.set_alpha(1);
   }
+}
+
+void draw_caption(Canvas &c, const Character &ch, std::string_view text) {
+  constexpr float kSize = 24, kWidest = 420;
+  if (text.empty()) return;
+  float width = text_width(text, kSize);
+  const float dots = text_width("\u2026", kSize);
+  const bool cut = width > kWidest;
+  while (!text.empty() && cut && width + dots > kWidest) {
+    while (text.size() > 1 && (text.back() & 0xC0) == 0x80) text.remove_suffix(1);  // the rest of a character
+    text.remove_suffix(1);
+    width = text_width(text, kSize);
+  }
+  const Color bg = ch.palette.bg;
+  const bool light = bg.r * 299 + bg.g * 587 + bg.b * 114 > 140000;
+  const Color ink = light ? Color{0, 0, 0} : Color{255, 255, 255};
+  const float all = width + (cut ? dots : 0), x = 240 - all / 2;
+  c.round_rect(x - 18, 424, all + 36, 40, 20);
+  c.fill(bg);
+  draw_text(c, text, x, 452, kSize, ink);
+  if (cut) draw_text(c, "\u2026", x + width, 452, kSize, ink);
 }
 
 }  // namespace face

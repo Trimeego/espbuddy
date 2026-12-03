@@ -133,6 +133,9 @@ test/           Mac tests and reference images
 
 ### Phase 2: Complete face engine
 
+> [!NOTE]
+> **Status: complete** (2026-12-03). Notes: all 210 faces match the Lab. Upright, they hold 30 fps under full Wi-Fi load. Turned 90 degrees, 0.7% of frames are late, nearly all in the full-screen glitch effect; Jason accepted this for now. Text is drawn as shapes, so there is no font atlas. Larger chip caches stopped the board from starting, so leave them alone.
+
 **Delivers:** Every character in every state on the panel, in a demo that cycles through them.
 
 **Dependencies:** Phase 1 passed

@@ -1,2 +1,2 @@
-idf_component_register(SRCS "main.cpp" "panel.cpp" "touch.cpp" "test_screen.cpp" "bench.cpp" "wifi_load.cpp"
+idf_component_register(SRCS "main.cpp" "panel.cpp" "screen.cpp" "touch.cpp" "demo.cpp" "wifi_load.cpp"
                        INCLUDE_DIRS ".")

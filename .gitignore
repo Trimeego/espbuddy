@@ -8,3 +8,4 @@ sdkconfig.*
 backups/
 secrets.*
 node_modules/
+*.gen.h

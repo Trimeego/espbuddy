@@ -1,0 +1,17 @@
+// How faces move. Ported from web/face.js.
+#pragma once
+#include "face.h"
+#include "random.h"
+
+namespace face {
+
+// The pose a state asks for, before any movement.
+Pose pose_for(State state, float intensity, const Character &character);
+
+// Adds the state's own movement.
+void apply_motion(Pose &pose, State state, float energy, double t, Random &random);
+
+// Adds a gesture that is `progress` of the way through, from 0 to 1.
+void apply_gesture(Pose &pose, Gesture gesture, float progress, Random &random);
+
+}  // namespace face

@@ -7,7 +7,7 @@
 Faces are drawn by `lib/face/canvas.*`, a small renderer with the browser canvas's commands. Character Lab drawing code ports to it almost line by line. ThorVG was the fallback and is not needed.
 
 - **Frame rate target:** 30 fps. The panel refreshes at 61 Hz, and a new frame shows on every second refresh.
-- **Image tolerance:** no 3 × 3 block of wrong pixels anywhere in the picture. A pixel is wrong if any color channel is more than 40 (of 255) away from the Lab's. This ignores edge smoothing, but it catches a missing eye highlight, which a plain count of wrong pixels did not. Run `tools/compare.sh`.
+- **Image tolerance:** no 3 × 3 block of wrong pixels anywhere in the picture. A pixel is wrong if any color channel is more than 20 (of 255) away from the Lab's. This ignores edge smoothing, but it catches a missing eye highlight, which a plain count of wrong pixels did not. Run `test/run.sh`.
 - **Drawing runs on core 1.** The display interrupt, Wi-Fi, web server and flash writes stay on core 0.
 - **Each frame is redrawn in strips** in internal memory. Only columns that changed are copied to the frame buffer.
 
