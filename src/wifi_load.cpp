@@ -1,4 +1,4 @@
-// Joins Wi-Fi and serves a large download at /data, as traffic for the phase 1 rendering test.
+// Joins Wi-Fi and serves a large download, and takes uploads, at /data, as traffic for the phase 1 rendering test.
 #include <cstring>
 
 #include "esp_event.h"
@@ -36,6 +36,16 @@ esp_err_t send_data(httpd_req_t *request) {
   return httpd_resp_send_chunk(request, nullptr, 0);
 }
 
+esp_err_t take_data(httpd_req_t *request) {
+  static char block[4096];
+  for (size_t left = request->content_len; left > 0;) {
+    const int got = httpd_req_recv(request, block, sizeof block);
+    if (got <= 0) return ESP_FAIL;
+    left -= got;
+  }
+  return httpd_resp_sendstr(request, "ok");
+}
+
 }  // namespace
 
 void start_wifi_load() {
@@ -68,5 +78,8 @@ void start_wifi_load() {
   data.uri = "/data";
   data.method = HTTP_GET;
   data.handler = send_data;
+  ESP_ERROR_CHECK(httpd_register_uri_handler(server, &data));
+  data.method = HTTP_POST;
+  data.handler = take_data;
   ESP_ERROR_CHECK(httpd_register_uri_handler(server, &data));
 }

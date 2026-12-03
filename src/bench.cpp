@@ -147,13 +147,14 @@ void draw_frames(void *) {
       ESP_LOGI(kTag, "%s: %.1f fps | record %lld, render %lld, copy %lld us | worst draw %lld, worst frame %lld us",
                kLoadNames[current], n * 1e6 / static_cast<double>(shown - section), stats.record / n, stats.render / n,
                stats.copy / n, stats.worst_draw, stats.worst_frame);
-      ESP_LOGI(kTag, "  frames by gap (ms): <=34 %d, <=42 %d, <=50 %d, <=67 %d, <=100 %d, more %d | free %u KB%s",
+      ESP_LOGI(kTag, "  frames by gap (ms): <=34 %d, <=42 %d, <=50 %d, <=67 %d, <=100 %d, more %d | least free %u KB%s",
                stats.spread[0], stats.spread[1], stats.spread[2], stats.spread[3], stats.spread[4], stats.spread[5],
-               static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024),
+               static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL) / 1024),
                canvas.complete() ? "" : " | INCOMPLETE");
       stats = Stats();
       section = last = esp_timer_get_time();
-      load = static_cast<Load>((current + 1) % 3);
+      static int sections = 0;  // one round only, so the flash is not worn by a board left running
+      load = ++sections < 3 ? static_cast<Load>(current + 1) : Load::kNone;
     }
   }
 }

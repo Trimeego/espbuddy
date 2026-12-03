@@ -102,7 +102,7 @@ test/           Mac tests and reference images
 ### Phase 1: Rendering test (gate)
 
 > [!NOTE]
-> **Status: complete** (2026-12-03). Notes: gate passed at 30 fps; see `docs/decisions/0001-renderer.md`. Five faces were measured instead of three, because the original ones never draw an eye, iris or eyelid. ThorVG is not needed. Character pictures were added to phase 3 at Jason's request.
+> **Status: complete** (2026-12-03). Notes: gate passed at 30 fps; see `docs/decisions/0001-renderer.md`. Five faces were measured instead of three, because the original ones never draw an eye, iris or eyelid. ThorVG is not needed. The renderer's files are `lib/face/canvas.*` and `face.*`, not the names listed below. Character pictures were added to phase 3 at Jason's request.
 
 **Delivers:** Three demanding faces animating on the real panel, with measurements that settle how faces are drawn. Friendly Companion and Kawaii Pet in `love` have the most complex shapes. Cyclops in `error` changes the most of the screen.
 

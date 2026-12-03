@@ -150,7 +150,7 @@ Errors return `{"error": {"code", "message", "field"}}`. `GET` and `PUT` on a ch
 
 `GET /api/characters/{id}/image` returns a 480 × 480 PNG of a built-in or saved character. `?state=happy` picks another state, by name or alias. An unknown state returns 422. Lists and the catalog never include pictures, so callers that do not want them pay nothing.
 
-The picture comes from the same renderer as the panel and does not change what is showing. It carries an `ETag`, so callers download it again only when the character or firmware changes. A web page can use the address directly in an `<img>` tag.
+The picture comes from the same renderer as the panel and does not change what is showing. It carries an `ETag`, so callers download it again only when the character or firmware changes. A web page served over plain HTTP can use the address directly in an `<img>` tag. Browsers block or upgrade plain HTTP pictures on HTTPS pages, so those sites should fetch the picture from their own server.
 
 #### Express
 
