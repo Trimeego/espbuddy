@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESPBuddy Character Lab</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a0b0d'/%3E%3Crect x='6' y='9' width='7' height='14' rx='3' fill='%233ee6c4'/%3E%3Crect x='19' y='9' width='7' height='14' rx='3' fill='%233ee6c4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="lab.css">
+</head>
+<body>
+<header class="band top"><div class="wrap">
+<h1>ESPBuddy Character Lab</h1>
+<p class="lead">Build a face from parts, pick a state, and watch it move, here and on the display.</p>
+</div></header>
+
+<div class="device"><div class="wrap">
+ <p id="status" role="status">Connecting…</p>
+ <button id="live" aria-pressed="false" disabled>Live follow</button>
+ <button id="show" class="primary" disabled>Show on device</button>
+</div></div>
+<p id="loading">Loading characters from the device…</p>
+
+<main hidden>
+<section class="band labband"><div class="wrap lab">
+ <div class="pv"><div class="bezel"><canvas id="main" width="960" height="960" aria-label="Live character preview. Drag on it to make the eyes follow your finger."></canvas>
+  <div class="spec"><span>480 × 480 · RGB565 · ST7701S</span><span id="fps">— fps</span></div></div></div>
+ <div class="un">
+  <div class="row scroller" id="gestures" aria-label="Gestures"></div>
+  <div class="row scroller">
+   <button id="talk">Speak</button>
+   <button id="alive" class="on">Alive layer</button>
+   <button id="overlay">Anatomy</button>
+   <span class="note mob">Drag on the face to make it look at your finger.</span>
+  </div>
+ </div>
+
+ <div class="card ctl ct">
+  <div class="grp">
+   <h3>Character <small id="modified"></small></h3>
+   <select id="preset" aria-label="Preset character"></select>
+  </div>
+  <div class="ptabs scroller" id="ptabs" role="tablist"></div>
+  <div class="grp" data-panel="mood">
+   <h3 class="desk">Expression</h3>
+   <div class="chips scroller" id="schips" aria-label="States"></div>
+   <div class="big"><label style="flex:1">Intensity<input type="range" id="intensity" min="0" max="1" step="0.01" value="0.7"></label><output id="intout">0.70</output></div>
+   <div>
+    <label style="display:none">State<select id="state"></select></label>
+    <label>Or type an alias<input type="text" id="alias" list="aliases" placeholder="annoyed, success, hyped…" autocomplete="off" enterkeyhint="go"></label>
+   </div>
+   <datalist id="aliases"></datalist>
+   <div class="resolve" id="resolve"></div>
+   <label>Caption<input type="text" id="caption" maxlength="64" placeholder="Shown under the face" autocomplete="off"></label>
+   <div class="two">
+    <label>Hold for<select id="duration"><option value="0">Until changed</option><option value="3000">3 s</option><option value="8000">8 s</option></select></label>
+    <label>Then<select id="then"></select></label>
+   </div>
+  </div>
+  <div class="grp" data-panel="gaze">
+   <h3>Gaze <small id="gazeinfo">auto</small></h3>
+   <div class="gaze"><div class="pad" id="pad" aria-label="Drag to set gaze"><i id="dot"></i></div>
+    <div class="note">Drag to aim the eyes, or drag on the face itself. Auto lets the state and the alive layer choose. <br><button id="gazeauto" style="margin-top:8px">Back to auto</button></div></div>
+  </div>
+  <div class="grp" data-panel="parts"><h3 class="desk">Parts</h3><div class="three" id="parts"></div></div>
+  <div class="grp" data-panel="place"><h3 class="desk">Placement <small>relative to the display</small></h3><div id="layout" class="subs"></div></div>
+  <div class="grp" data-panel="color"><h3 class="desk">Palette</h3><div class="three" id="palette"></div></div>
+  <div class="grp" data-panel="feel"><h3 class="desk">Personality</h3><div class="two" id="personality"></div></div>
+ </div>
+
+ <div class="card js">
+  <div class="tabs scroller" role="tablist" id="tabs"></div>
+  <pre id="json"></pre>
+  <div class="row" style="margin-top:8px;justify-content:space-between"><span class="note" id="tabnote"></span><span class="row"><button id="copycurl">Copy as curl</button><button id="copy">Copy</button></span></div>
+ </div>
+</div></section>
+
+<section class="band"><div class="wrap">
+ <div class="sec-h"><div><h2>State gallery</h2><p>Every canonical state on the current character at the current intensity. Aliases resolve to these; some carry their own intensity, such as <b>annoyed</b> → angry at 0.35.</p></div></div>
+ <div class="grid" id="gallery"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+ <div class="sec-h"><div><h2>Intensity ramp: <span id="rampname">neutral</span></h2><p>One state from 0 to 1. Geometry scales smoothly from neutral; overlays (tears, sparkles, hearts) and eye glyphs switch on at a threshold.</p></div></div>
+ <div class="ramp" id="ramp"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+ <div class="sec-h"><div><h2>Part matrix</h2><p>Each slot holds one part. Every option is drawn on the current character, so you can see the swap in context. Click to fit it.</p></div></div>
+ <div class="matrix" id="matrix"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+ <div class="sec-h"><div><h2>Presets</h2><p>Characters are data: part choices, layout, palette and personality. Load one, then tweak it; the Express tab shows only your changes as overrides.</p></div></div>
+ <div class="grid" id="presets"></div>
+</div></section>
+
+<section class="band"><div class="wrap">
+ <div class="sec-h"><div><h2>Parameter bus</h2><p>The live values every part reads this frame, after transitions, motion, gestures and the alive layer. The tick marks neutral.</p></div></div>
+ <div class="card"><div class="bus" id="bus"></div></div>
+</div></section>
+</main>
+
+<dialog id="ask"><p></p><form method="dialog" class="row"><button value="">Keep editing</button><button value="yes">Discard changes</button></form></dialog>
+<script type="module" src="lab.js"></script>
+</body>
+</html>

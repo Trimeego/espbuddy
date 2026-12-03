@@ -206,6 +206,9 @@ struct Expression {            // everything a message with `state` replaces
 
 ### Phase 4: Character Lab on the device
 
+> [!NOTE]
+> **Status: complete** (2026-12-03). Notes: `test/lab.mjs` uses the page in Chrome against the real device. Not yet tried by hand on a phone with the internet disconnected.
+
 **Delivers:** Open `http://espbuddy.local`, edit a face, and watch the panel follow.
 
 **Dependencies:** Phase 3

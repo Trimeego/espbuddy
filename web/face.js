@@ -1,67 +1,29 @@
-// The Character Lab's face model and drawing code, unchanged from web/reference/character-lab.html.
-// The Lab and the image tests both use this file, so tests compare against what the Lab really draws.
+// The Character Lab's drawing code, unchanged from web/reference/character-lab.html, with its constants loaded from the
+// device's catalog. The Lab and the image tests both use this file, so tests compare against what the Lab really draws.
 const TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-
-/* ---------- parameter model ---------- */
-const NEUTRAL={lidTop:0,lidBot:0,lowArc:0,lidTilt:0,lidAsym:0,pupilScale:1,eyeSX:1,eyeSY:1,gazeX:0,gazeY:0,browY:0,browTilt:0,browCurve:0,browAsym:0,mouthOpen:0,mouthCurve:.15,mouthWidth:1,mouthSkew:0,blush:0,headX:0,headY:0,headRot:0};
-const RANGE={lidTop:[0,1,'lids'],lidBot:[0,1,'lids'],lowArc:[0,1,'lids'],lidTilt:[-30,30,'lids'],lidAsym:[-.5,.5,'lids'],pupilScale:[.4,1.6,'pupil'],eyeSX:[.6,1.4,'eye'],eyeSY:[.6,1.4,'eye'],gazeX:[-1,1,'pupil'],gazeY:[-1,1,'pupil'],browY:[-40,40,'brows'],browTilt:[-35,35,'brows'],browCurve:[-1,1,'brows'],browAsym:[-30,30,'brows'],mouthOpen:[0,1,'mouth'],mouthCurve:[-1,1,'mouth'],mouthWidth:[.4,1.6,'mouth'],mouthSkew:[-1,1,'mouth'],blush:[0,1,'cheeks'],headX:[-30,30,'face'],headY:[-30,30,'face'],headRot:[-15,15,'face']};
-
-/* states: g group, a aliases (name or name@intensity), t targets at intensity 1, m motion [type,amp,freq], fx [overlay,threshold], gl [eye glyph,threshold] */
-const ST={
-neutral:{g:'Baseline',a:['idle','calm','default','rest','normal','ok'],t:{},m:['bob',1.5,.3]},
-listening:{g:'Baseline',a:['attentive','ready','hearing','awaiting_input'],t:{eyeSY:1.06,browY:-9,pupilScale:1.08,mouthCurve:.25,headRot:6},m:['bob',2,.6]},
-happy:{g:'Positive',a:['joy','glad','pleased','smile','cheerful','content@0.4','success'],t:{lowArc:.5,lidBot:.36,browY:-14,browCurve:.3,mouthCurve:.9,mouthOpen:.25,blush:.35},m:['bounce',6,1.2],fx:['sparkle',.85]},
-excited:{g:'Positive',a:['thrilled','hyped','stoked','yay','celebrate','eager@0.6'],t:{eyeSY:1.14,eyeSX:1.05,pupilScale:1.15,browY:-22,browCurve:.3,mouthCurve:1,mouthOpen:.7,blush:.25},m:['bounce',12,2.2],fx:['sparkle',.5]},
-love:{g:'Positive',a:['adore','affection','smitten','crush','grateful@0.5','thanks@0.5'],t:{lowArc:.3,lidBot:.2,browY:-10,browCurve:.4,mouthCurve:.8,mouthOpen:.15,blush:.95,pupilScale:1.2},m:['sway',4,.6],gl:['heart',.6],fx:['hearts',.8]},
-smug:{g:'Positive',a:['proud','confident','sly','satisfied@0.5','cocky@1'],t:{lidTop:.36,lowArc:.2,lidBot:.15,browAsym:12,browTilt:6,mouthSkew:.7,mouthCurve:.6,gazeX:-.2},m:['sway',2,.4]},
-curious:{g:'Engaged',a:['interested','intrigued','hmm','wonder','ooh'],t:{browAsym:14,eyeSY:1.06,pupilScale:1.15,gazeX:-.35,mouthCurve:.1,mouthOpen:.1,mouthWidth:.7,headRot:8},m:['sway',2,.3]},
-thinking:{g:'Engaged',a:['pondering','processing','considering','loading','computing'],t:{gazeX:.55,gazeY:-.55,browAsym:10,lidTop:.12,mouthSkew:-.5,mouthCurve:-.05,mouthWidth:.7},m:['bob',2,.3],fx:['dots',.3]},
-focused:{g:'Engaged',a:['concentrating','busy','working','running','determined','reading','coding'],t:{lidTop:.24,browTilt:10,browY:8,pupilScale:.9,mouthCurve:0,mouthWidth:.75},m:['scan',.65,.9]},
-surprised:{g:'Reactive',a:['startled','wow','amazed','whoa','astonished','shocked@1'],t:{eyeSY:1.18,eyeSX:1.08,pupilScale:.7,browY:-30,browCurve:.4,mouthOpen:.85,mouthWidth:.6,mouthCurve:0},m:['bob',1,.5],fx:['exclaim',.6]},
-confused:{g:'Reactive',a:['puzzled','unsure','huh','lost','help','what'],t:{browAsym:18,lidAsym:.15,gazeY:-.2,gazeX:.3,mouthSkew:.6,mouthCurve:-.15,headRot:-6},m:['sway',3,.4],fx:['question',.5]},
-skeptical:{g:'Reactive',a:['doubtful','suspicious','unimpressed','unconvinced','side_eye'],t:{lidTop:.3,lidAsym:.25,browAsym:-18,browTilt:8,mouthSkew:-.6,mouthCurve:-.25,mouthWidth:.75,gazeX:-.4},m:['sway',1,.3]},
-embarrassed:{g:'Reactive',a:['shy','bashful','flustered','awkward'],t:{lowArc:.3,lidBot:.25,gazeX:-.5,gazeY:.4,browTilt:-12,blush:1,mouthCurve:.3,mouthWidth:.6,mouthSkew:-.3},m:['sway',2,.5],fx:['sweat',.7]},
-sad:{g:'Negative',a:['unhappy','down','blue','sorrow','sorry@0.4','disappointed@0.5','failure@0.6','crying@1'],t:{lidTop:.3,lidTilt:-14,browTilt:-18,browY:-4,gazeY:.45,mouthCurve:-.7,mouthOpen:.05,pupilScale:1.1,headY:10},m:['bob',2,.25],fx:['tear',.7]},
-angry:{g:'Negative',a:['mad','annoyed@0.35','grumpy@0.45','irritated@0.5','frustrated@0.7','furious@1','rage@1'],t:{lidTop:.32,lidTilt:20,browTilt:26,browY:14,pupilScale:.85,mouthCurve:-.6,mouthOpen:.15,mouthWidth:.9},m:['tremble',2,9],fx:['anger',.75]},
-scared:{g:'Negative',a:['afraid','fearful','worried@0.4','anxious@0.4','nervous@0.45','panic@1'],t:{eyeSY:1.12,pupilScale:.6,browTilt:-20,browY:-20,mouthOpen:.35,mouthWidth:.75,mouthCurve:-.4},m:['tremble',3,14],fx:['sweat',.5]},
-bored:{g:'Low energy',a:['meh','waiting','uninterested','idle_long'],t:{lidTop:.46,browY:6,gazeX:.5,gazeY:.1,mouthCurve:-.15,mouthWidth:.8,mouthSkew:.3},m:['sway',1,.25]},
-sleepy:{g:'Low energy',a:['tired','drowsy','yawn','exhausted@1'],t:{lidTop:.62,lidTilt:-6,browY:6,browTilt:-4,gazeY:.3,mouthOpen:.1,mouthCurve:0},m:['bob',4,.2],fx:['zzz',.8]},
-sleeping:{g:'Low energy',a:['asleep','sleep','dormant','standby','off'],t:{lidTop:1,browY:8,mouthOpen:.05,mouthCurve:.05,headY:8},m:['bob',5,.18],fx:['zzz',.2],noBlink:1},
-dizzy:{g:'System',a:['overwhelmed','woozy','spinning'],t:{mouthSkew:.5,mouthOpen:.3,mouthCurve:-.2,browAsym:10},m:['spin',8,.8],gl:['spiral',.5]},
-error:{g:'System',a:['fault','crashed','broken','exception','failed@1'],t:{browTilt:16,mouthOpen:.2,mouthWidth:.7,mouthCurve:-.5},m:['glitch',6,6],gl:['x',.4]}
-};
-const ALIAS={};
-for(const [k,s] of Object.entries(ST)){ALIAS[k]={state:k};for(const a of s.a){const [n,i]=a.split('@');ALIAS[n]={state:k,intensity:i?+i:undefined}}}
-
-const GESTURES={nod:900,shake:900,bounce:700,wink:450,blink:220,startle:800,glance_left:1100,glance_right:1100,eyeroll:1300,sigh:1400,glitch:700};
-
-/* ---------- parts ---------- */
-const EYES={rounded_rect:{w:96,h:128,r:26},tall_oval:{w:84,h:140,r:42},wide_visor:{w:150,h:70,r:35},soft_circle:{w:120,h:120,e:1},almond:{w:124,h:88},anime:{w:112,h:132,e:1},ring:{w:124,h:124,ring:1},heavy_lid:{w:100,h:120,r:24,minLid:.3},square:{w:108,h:108,r:6},diamond:{w:118,h:132},hexagon:{w:124,h:116}};
-const PARTS={eye:Object.keys(EYES),pupil:['none','dot','iris','slit','ring'],brow:['none','flat_bar','arched_thin','thick_block','tapered_blade','chevron','pill','brush','maro','dotted'],mouth:['none','line','arc','open','tiny','cat','grille','teeth','fang','wave','pixel','equalizer','ring'],cheeks:['none','blush','lines','dots','rings','stripes','whiskers'],plate:['none','round','visor'],highlight:['on','off']};
-const PART_NOTE={eye:'Shape and clip mask for pupil and lids',pupil:'What moves with gaze inside the eye',brow:'Optional. Reads browY, browTilt, browCurve, browAsym',mouth:'Optional. Reads open, curve, width, skew; speech drives open',cheeks:'Optional. Blush and lines appear with the blush param; markings stay on and glow with it',plate:'Optional backing shape; lids take its colour',highlight:'Specular dots on the pupil'};
-const LAYOUT=[
- ['Face (whole display)','face',[['faceX',-120,120,1,'X'],['faceY',-120,120,1,'Y'],['faceScale',.5,1.5,.01,'Scale'],['rotation',-180,180,1,'Rotation °']]],
- ['Eyes','eye',[['spacing',40,170,1,'Spacing'],['eyeX',-100,100,1,'X'],['eyeY',-140,100,1,'Y'],['eyeScale',.5,1.8,.01,'Size']]],
- ['Brows','brow',[['browGap',5,80,1,'Gap above eye'],['browX',-40,40,1,'Inward shift'],['browScale',.5,1.6,.01,'Size']]],
- ['Mouth','mouth',[['mouthX',-120,120,1,'X'],['mouthY',20,200,1,'Y'],['mouthScale',.5,1.8,.01,'Size']]],
- ['Cheeks','cheeks',[['cheekX',-60,60,1,'X'],['cheekY',-50,80,1,'Y'],['cheekScale',.5,1.8,.01,'Size'],['blushBase',0,1,.01,'Resting blush']]]];
-const PALETTE={bg:'Background',plate:'Plate',eye:'Eye',pupil:'Pupil',iris:'Iris',hl:'Highlight',feature:'Brows / mouth',blush:'Blush',fx:'Effects'};
-const PERS={snappiness:[0,1,'How fast it changes'],energy:[0,1.5,'Motion amplitude'],expressiveness:[.5,1.25,'Intensity multiplier'],blinkRate:[0,2,'Blinks per cycle'],restless:[0,1,'Saccades and glances']};
-
-const base=(o)=>({parts:{eye:'rounded_rect',pupil:'none',brow:'flat_bar',mouth:'none',cheeks:'none',plate:'none',highlight:'off',...o.parts},layout:{faceX:0,faceY:0,faceScale:1,rotation:0,spacing:100,eyeX:0,eyeY:-30,eyeScale:1,mono:false,browGap:30,browX:8,browScale:1,mouthX:0,mouthY:120,mouthScale:1,cheekX:0,cheekY:0,cheekScale:1,blushBase:0,...o.layout},palette:{bg:'#0b0d10',plate:'#16191e',eye:'#3ee6c4',pupil:'#0b0d10',iris:'#3a7bd5',hl:'#ffffff',feature:'#3ee6c4',blush:'#ff6b8a',fx:'#ffd166',...o.palette},personality:{snappiness:.6,energy:.7,expressiveness:1,blinkRate:1,restless:.5,...o.personality}});
-const PRESETS={
-classic_bot:{name:'Classic Bot',blurb:'Eyes and brows only: glowing slabs, the robot-screen default.',...base({layout:{eyeY:10}})},
-energetic_sidekick:{name:'Energetic Sidekick',blurb:'Eyes and brows only: tall eyes, big reactions.',...base({parts:{eye:'tall_oval',pupil:'dot',brow:'arched_thin',highlight:'on'},layout:{eyeY:10},palette:{bg:'#11141d',eye:'#ffffff',pupil:'#1b1f2a',feature:'#ffb02e',fx:'#ffb02e'},personality:{snappiness:.85,energy:1.1,expressiveness:1.1,restless:.7}})},
-stoic_veteran:{name:'Stoic Veteran',blurb:'Eyes and brows only: heavy lids, hard to impress.',...base({parts:{eye:'heavy_lid',pupil:'dot',brow:'thick_block'},layout:{eyeY:10},palette:{bg:'#121212',eye:'#e8e2d0',pupil:'#2a2622',feature:'#c9b38a',fx:'#c9b38a'},personality:{snappiness:.3,energy:.35,expressiveness:.75,blinkRate:.6,restless:.2}})},
-cyber_analyst:{name:'Cyber Analyst',blurb:'Eyes and brows only: almond eyes, slit pupils.',...base({parts:{eye:'almond',pupil:'slit',brow:'tapered_blade'},layout:{eyeY:10},palette:{bg:'#07090f',eye:'#7aa2ff',pupil:'#0a1030',feature:'#7aa2ff',fx:'#ff4fd8'},personality:{snappiness:.9,energy:.5,expressiveness:.9,restless:.85}})},
-tactical_visor:{name:'Tactical Visor',blurb:'Wide visor slits behind a dark band.',...base({parts:{eye:'wide_visor',brow:'chevron',mouth:'grille',plate:'visor'},layout:{spacing:110},palette:{bg:'#101215',plate:'#040506',eye:'#ff5a3c',feature:'#ff5a3c',fx:'#ffd166'},personality:{energy:.5}})},
-friendly_companion:{name:'Friendly Companion',blurb:'Soft round eyes with irises, warm and light.',...base({parts:{eye:'soft_circle',pupil:'iris',brow:'pill',mouth:'arc',cheeks:'blush',highlight:'on'},layout:{blushBase:.25},palette:{bg:'#fff3e3',plate:'#ffe8cc',eye:'#ffffff',pupil:'#2b2118',iris:'#4a90d9',feature:'#2b2118',blush:'#ff8a8a',fx:'#ff9f1c'},personality:{snappiness:.55,energy:.8}})},
-kawaii_pet:{name:'Kawaii Pet',blurb:'Big sparkly anime eyes and a cat mouth.',...base({parts:{eye:'anime',pupil:'iris',brow:'none',mouth:'cat',cheeks:'blush',highlight:'on'},layout:{spacing:105,eyeY:-20,eyeScale:1.1,mouthY:110,blushBase:.45},palette:{bg:'#ffd8e2',eye:'#ffffff',pupil:'#1d1430',iris:'#6b4bd8',feature:'#3a2340',blush:'#ff6f91',fx:'#ff4f8b'},personality:{snappiness:.8,energy:1,expressiveness:1.15}})},
-pixel_pal:{name:'Pixel Pal',blurb:'Square LED eyes, maro brows, pixel mouth, status stripes.',...base({parts:{eye:'square',brow:'maro',mouth:'pixel',cheeks:'stripes'},layout:{spacing:95,eyeY:-35,eyeScale:.9,browGap:26},palette:{bg:'#0d1a0f',eye:'#7dff6b',feature:'#7dff6b',blush:'#ffb84d',fx:'#ffe066'},personality:{snappiness:1,energy:.6}})},
-alley_cat:{name:'Alley Cat',blurb:'Hex eyes with slits, brush brows, fang and whiskers.',...base({parts:{eye:'hexagon',pupil:'slit',brow:'brush',mouth:'fang',cheeks:'whiskers',highlight:'on'},layout:{eyeY:-25,mouthY:105,cheekY:10},palette:{bg:'#1a1424',eye:'#f6d743',pupil:'#1a1424',feature:'#f0e6ff',blush:'#f0e6ff',fx:'#f6d743'},personality:{snappiness:.75,energy:.7,restless:.8}})},
-cyclops:{name:'Cyclops',blurb:'One ring eye on a round plate, grille mouth.',...base({parts:{eye:'ring',pupil:'dot',brow:'flat_bar',mouth:'grille',plate:'round'},layout:{mono:true,eyeY:-40,eyeScale:1.25,mouthY:125},palette:{bg:'#050505',plate:'#141414',eye:'#ffcc00',pupil:'#ffcc00',feature:'#ffcc00',fx:'#ff6a00'},personality:{snappiness:.7,energy:.6,restless:.7}})}
-};
 const clone=o=>JSON.parse(JSON.stringify(o));
+
+/* ---------- vocabulary ---------- */
+let NEUTRAL,RANGE,ST,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS;
+const map=(o,f)=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,f(v)]));
+
+// `catalog` is GET /api/catalog, and `characters` the whole recipes by id.
+function loadVocabulary(catalog,characters){
+ NEUTRAL=map(catalog.params,p=>p.neutral);
+ RANGE=map(catalog.params,p=>[p.min,p.max,p.group]);
+ // g group, a aliases (name or name@intensity), t targets at intensity 1, m motion [type,amp,freq], fx [overlay,threshold], gl [eye glyph,threshold]
+ ST=map(catalog.states,s=>({g:s.group,a:Object.entries(s.aliases).map(([n,i])=>i==null?n:n+'@'+i),t:s.targets,m:[s.motion.type,s.motion.amplitude,s.motion.hz],
+  ...(s.effect&&{fx:[s.effect.type,s.effect.from]}),...(s.glyph&&{gl:[s.glyph.type,s.glyph.from]}),...(s.blinks===false&&{noBlink:1})}));
+ ALIAS={};
+ for(const [k,s] of Object.entries(catalog.states)){ALIAS[k]={state:k};for(const [n,i] of Object.entries(s.aliases))ALIAS[n]={state:k,intensity:i??undefined}}
+ GESTURES=catalog.gestures;
+ EYES=map(catalog.eyes,({ellipse,...e})=>({...e,...(ellipse&&{e:1})}));
+ PARTS=map(catalog.parts,p=>p.values);
+ PART_NOTE=map(catalog.parts,p=>p.note);
+ LAYOUT=catalog.layout.map(s=>[s.label,s.part,Object.entries(s.fields).map(([k,f])=>[k,f.min,f.max,f.step,f.label])]);
+ PALETTE=catalog.palette;
+ PERS=map(catalog.personality,p=>[p.min,p.max,p.label]);
+ PRESETS=characters}
 
 /* ---------- drawing ---------- */
 function rr(c,x,y,w,h,r){r=Math.max(0,Math.min(r,w/2,h/2));c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
@@ -230,4 +192,15 @@ function applyGesture(P,g,p){const e=env(p),bell=Math.sin(p*Math.PI);
  case 'sigh':P.lidTop+=.3*bell;P.headY+=8*bell;P.mouthOpen+=.25*bell;P.browTilt-=6*bell;break;
  case 'glitch':P._glitch=true;P.headX+=(Math.random()-.5)*24*(1-p);break}}
 
-export {base,NEUTRAL,RANGE,ST,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,clone,drawFace,targetsFor,applyMotion,applyGesture,eyeDims,TAU,clamp};
+/* ---------- caption ---------- */
+// Call after drawFace, on the same canvas.
+function drawCaption(c,S,R,text){if(!text)return;const size=24,most=420,n=parseInt(R.palette.bg.slice(1),16);
+ c.save();c.setTransform(S/480,0,0,S/480,0,0);c.font=`700 ${size}px "Chakra Petch",sans-serif`;c.fontKerning='none';c.textAlign='left';
+ // One letter at a time, as the device does: browsers join pairs such as "fi".
+ const wide=t=>t.reduce((sum,ch)=>sum+c.measureText(ch).width,0);let t=[...text];
+ if(wide(t)>most){while(t.length&&wide([...t,'…'])>most)t.pop();t.push('…')}
+ const w=wide(t);
+ c.fillStyle=R.palette.bg;rr(c,240-w/2-18,424,w+36,40,20);c.fill();
+ c.fillStyle=(n>>16)*299+(n>>8&255)*587+(n&255)*114>140000?'#000000':'#ffffff';let x=240-w/2;for(const ch of t){c.fillText(ch,x,452);x+=c.measureText(ch).width}c.restore()}
+
+export {loadVocabulary,NEUTRAL,RANGE,ST,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,clone,drawFace,drawCaption,targetsFor,applyMotion,applyGesture,eyeDims,TAU,clamp};

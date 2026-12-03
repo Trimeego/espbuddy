@@ -1,0 +1,235 @@
+// The Character Lab. Starts from the page in web/reference, with its vocabulary and characters loaded from the device.
+import {loadVocabulary,NEUTRAL,RANGE,ST,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,clone,drawFace,drawCaption,targetsFor,applyMotion,applyGesture,eyeDims,TAU,clamp} from './face.js';
+
+const $=s=>document.querySelector(s),sleep=ms=>new Promise(done=>setTimeout(done,ms));
+const dpr=Math.min(2,window.devicePixelRatio||1);
+
+// Calls the device. Throws when it cannot be reached, or with `reply` when it refuses.
+async function api(path,body){
+ const r=await fetch('/api/'+path,{signal:AbortSignal.timeout(5000),...(body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
+ const reply=await r.json();if(!r.ok)throw Object.assign(new Error(r.status),{reply});return reply}
+
+let catalog;
+for(;;)try{
+ const [c,all]=await Promise.all([api('catalog'),api('characters?full=1')]);
+ catalog=c;loadVocabulary(c,Object.fromEntries(all.characters.map(p=>[p.id,p])));break
+}catch(e){$('#loading').textContent="Can't reach the device. Trying again…";await sleep(2000)}
+$('#loading').remove();$('main').hidden=false;
+
+/* ---------- state ---------- */
+let recId=Object.keys(PRESETS)[0],rec=clone(PRESETS[recId]);
+const ui={state:'neutral',alias:null,intensity:.7,duration:0,then:'neutral',holdUntil:0,talking:false,alive:true,overlay:false,gaze:null,lastGesture:null,tab:'express',caption:''};
+let tgt=targetsFor('neutral',.7,rec);const cur={...NEUTRAL};const gest=[];
+const alive={nextBlink:2,blinkAt:-1,sacAt:1,sx:0,sy:0,csx:0,csy:0,lookAt:6,lx:0,ly:0,lookUntil:0,talkAt:0,tv:0,ctv:0};
+
+/* ---------- UI build ---------- */
+const opt=(v,l)=>`<option value="${v}">${l}</option>`;
+const groups=[...new Set(Object.values(ST).map(s=>s.g))];
+const stateOpts=groups.map(g=>`<optgroup label="${g}">${Object.keys(ST).filter(k=>ST[k].g===g).map(k=>opt(k,k)).join('')}</optgroup>`).join('');
+$('#state').innerHTML=stateOpts;$('#then').innerHTML=stateOpts;
+$('#aliases').innerHTML=Object.keys(ALIAS).sort().map(a=>`<option value="${a}">`).join('');
+$('#preset').innerHTML=Object.entries(PRESETS).map(([k,p])=>opt(k,p.name)).join('');
+$('#gestures').innerHTML=Object.keys(GESTURES).map(g=>`<button data-g="${g}">${g.replace('_',' ')}</button>`).join('');
+$('#parts').innerHTML=Object.keys(PARTS).map(p=>`<label>${p}<select data-part="${p}">${PARTS[p].map(v=>opt(v,v)).join('')}</select></label>`).join('');
+$('#layout').innerHTML=LAYOUT.map(([title,part,items])=>`<div class="sub" data-sub="${part}"><h4>${title}</h4><div class="two">${items.map(([k,a,b,st,l])=>`<label>${l} <input type="range" data-lay="${k}" min="${a}" max="${b}" step="${st}"></label>`).join('')}${part==='eye'?`<label>Count<select data-lay="mono">${opt('false','Two eyes')}${opt('true','One (cyclops)')}</select></label>`:''}</div>${part==='face'?`<div class="row" style="margin-top:6px">${[0,90,180,-90].map(r=>`<button data-rot="${r}">${r}°</button>`).join('')}</div>`:''}</div>`).join('');
+$('#palette').innerHTML=Object.entries(PALETTE).map(([k,l])=>`<label>${l}<input type="color" data-pal="${k}"></label>`).join('');
+$('#personality').innerHTML=Object.entries(PERS).map(([k,[a,b,l]])=>`<label title="${l}">${k} <input type="range" data-per="${k}" min="${a}" max="${b}" step="0.01"></label>`).join('');
+$('#tabs').innerHTML=[['express','Express message'],['recipe','Character recipe'],['catalog','Discovery catalog']].map(([k,l])=>`<button data-tab="${k}">${l}</button>`).join('');
+$('#bus').innerHTML=Object.keys(NEUTRAL).map(k=>`<div><span>${k}<br><em>${RANGE[k][2]}</em></span><span class="bar"><u></u><i></i></span><code></code></div>`).join('');
+const busRows=[...document.querySelectorAll('#bus>div')];
+busRows.forEach((r,i)=>{const k=Object.keys(NEUTRAL)[i],[a,b]=RANGE[k];r.querySelector('u').style.left=((NEUTRAL[k]-a)/(b-a)*100)+'%'});
+
+function syncControls(){
+ document.querySelectorAll('[data-part]').forEach(s=>s.value=rec.parts[s.dataset.part]);
+ document.querySelectorAll('[data-lay]').forEach(s=>s.value=String(rec.layout[s.dataset.lay]));
+ document.querySelectorAll('[data-pal]').forEach(s=>s.value=rec.palette[s.dataset.pal]);
+ document.querySelectorAll('[data-per]').forEach(s=>s.value=rec.personality[s.dataset.per]);
+ $('#preset').value=recId;
+ document.querySelectorAll('[data-sub]').forEach(d=>{const p=d.dataset.sub;d.classList.toggle('off',(p==='brow'||p==='mouth'||p==='cheeks')&&rec.parts[p]==='none')})}
+
+/* ---------- messages ---------- */
+function diff(a,b){const o={};for(const k in a){if(typeof a[k]==='object'){const d=diff(a[k],b[k]);if(Object.keys(d).length)o[k]=d}else if(a[k]!==b[k])o[k]=a[k]}return o}
+function changes(){const {parts,layout,palette,personality}=rec;return diff({parts,layout,palette,personality},PRESETS[recId])}
+const modified=()=>Object.keys(changes()).length>0;
+function recipe(){const p=PRESETS[recId];return {id:recId,name:p.name,parts:rec.parts,layout:rec.layout,palette:rec.palette,personality:rec.personality}}
+function expressMsg(){const m={character:recId,state:ui.alias||ui.state,intensity:+ui.intensity.toFixed(2)};
+ if(ui.caption)m.caption=ui.caption;
+ if(ui.duration){m.duration_ms=ui.duration;m.then=ui.then}
+ if(ui.gaze)m.gaze={x:+ui.gaze.x.toFixed(2),y:+ui.gaze.y.toFixed(2)};
+ if(ui.lastGesture)m.gesture=ui.lastGesture;
+ if(ui.talking)m.speak={mode:'babble'};
+ if(modified())m.overrides=changes();return m}
+const NOTES={express:'POST /api/express',recipe:'The whole character, with your changes',catalog:'GET /api/catalog: what a caller can ask for'};
+function renderJson(){const data=ui.tab==='express'?expressMsg():ui.tab==='recipe'?recipe():catalog;
+ $('#json').textContent=JSON.stringify(data,null,2);$('#tabnote').textContent=NOTES[ui.tab];
+ document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===ui.tab));
+ $('#copycurl').hidden=ui.tab!=='express';$('#modified').textContent=modified()?'modified':'';keep();follow()}
+
+/* ---------- thumbnails ---------- */
+function viewFor(R,part){const L=R.layout,{h}=eyeDims(R,NEUTRAL),f=L.faceScale,X=v=>L.faceX+v*f,Y=v=>L.faceY+v*f;
+ if(!part){const lo=L.eyeY-h/2-L.browGap,hi=R.parts.mouth!=='none'?L.mouthY+30:L.eyeY+h/2+(R.parts.cheeks!=='none'?50:10);return {z:clamp(380/((hi-lo+120)*f),1,1.6),x:X(L.eyeX),y:Y((lo+hi)/2)}}
+ if(part==='mouth')return {z:2.1,x:X(L.mouthX),y:Y(L.mouthY+8)};
+ if(part==='cheeks')return {z:1.5,x:X(L.eyeX),y:Y(L.eyeY+h/2+10)};
+ if(part==='plate')return null;
+ const span=(L.mono?1:2*L.spacing)+EYES[R.parts.eye].w*L.eyeScale*(L.mono?1.35:1)+60;return {z:clamp(440/(span*f),1,1.6),x:X(L.eyeX),y:Y(L.eyeY-(part==='brow'?28:12))}}
+function thumb(cv,R,state,inten,view){const S=Math.round(cv.clientWidth*dpr)||200;if(cv.width!==S){cv.width=S;cv.height=S}
+ const P=targetsFor(state,inten,R);drawFace(cv.getContext('2d'),S,R,P,1.3,{view:view===undefined?viewFor(R):view})}
+function buildGallery(){$('#gallery').innerHTML=Object.entries(ST).map(([k,s])=>`<button class="tile" data-st="${k}"><canvas></canvas><b>${k}</b><span>${s.a.slice(0,4).map(a=>a.replace('@',' @')).join(', ')}</span></button>`).join('')}
+function buildMatrix(){$('#matrix').innerHTML=Object.keys(PARTS).map(p=>`<div class="mrow"><div><h3>${p}</h3><p>${PART_NOTE[p]}</p></div><div class="mtiles">${PARTS[p].map(v=>`<button class="tile" data-mp="${p}" data-mv="${v}"><canvas></canvas><b>${v}</b></button>`).join('')}</div></div>`).join('')}
+function buildPresets(){$('#presets').innerHTML=Object.entries(PRESETS).map(([k,p])=>`<button class="tile" data-pr="${k}"><canvas></canvas><b>${p.name}</b><span>${p.blurb}</span></button>`).join('')}
+$('#ramp').innerHTML=[0,.25,.5,.75,1].map(v=>`<div><canvas data-ri="${v}"></canvas>${v.toFixed(2)}</div>`).join('');
+buildGallery();buildMatrix();buildPresets();
+let thumbTimer=0;
+function redrawThumbs(){clearTimeout(thumbTimer);thumbTimer=setTimeout(()=>{
+ document.querySelectorAll('#gallery .tile').forEach(b=>{thumb(b.querySelector('canvas'),rec,b.dataset.st,ui.intensity);b.classList.toggle('on',b.dataset.st===ui.state)});
+ document.querySelectorAll('#matrix .tile').forEach(b=>{const p=b.dataset.mp,v=b.dataset.mv,R=clone(rec);R.parts[p]=v;thumb(b.querySelector('canvas'),R,p==='mouth'||p==='cheeks'?'happy':'neutral',p==='cheeks'?.9:.6,viewFor(R,p));b.classList.toggle('on',rec.parts[p]===v)});
+ document.querySelectorAll('#presets .tile').forEach(b=>{thumb(b.querySelector('canvas'),PRESETS[b.dataset.pr],'happy',.6);b.classList.toggle('on',b.dataset.pr===recId)});
+ redrawRamp()},90)}
+function redrawRamp(){$('#rampname').textContent=ui.state;document.querySelectorAll('#ramp canvas').forEach(c=>thumb(c,rec,ui.state,+c.dataset.ri))}
+
+/* ---------- actions ---------- */
+function setState(name,inten,alias){ui.state=name;ui.alias=alias||null;ui.lastGesture=null;if(inten!=null)ui.intensity=inten;
+ $('#state').value=name;$('#intensity').value=ui.intensity;$('#intout').textContent=ui.intensity.toFixed(2);
+ syncChips&&syncChips();tgt=targetsFor(name,ui.intensity,rec);ui.holdUntil=ui.duration?performance.now()/1000+ui.duration/1000:0;
+ renderJson();redrawThumbs()}
+function changed(){tgt=targetsFor(ui.state,ui.intensity,rec);renderJson();redrawThumbs()}
+async function loadPreset(id){if(modified()&&!await discard()){syncControls();return}
+ recId=id;rec=clone(PRESETS[id]);syncControls();changed()}
+function resolveAlias(v){v=v.trim().toLowerCase().replace(/\s+/g,'_');const r=ALIAS[v];
+ if(!r){$('#resolve').textContent=v?`"${v}" is not a known state or alias`:'';return}
+ $('#resolve').textContent=`${v} → ${r.state}${r.intensity!=null?' @ '+r.intensity:''}`;setState(r.state,r.intensity,v)}
+
+$('#state').onchange=e=>setState(e.target.value);
+$('#alias').onchange=e=>resolveAlias(e.target.value);
+$('#alias').onkeydown=e=>{if(e.key==='Enter')resolveAlias(e.target.value)};
+$('#intensity').oninput=e=>{ui.intensity=+e.target.value;$('#intout').textContent=ui.intensity.toFixed(2);changed()};
+$('#duration').onchange=e=>{ui.duration=+e.target.value;setState(ui.state,null,ui.alias)};
+$('#then').onchange=e=>{ui.then=e.target.value;renderJson()};
+$('#preset').onchange=e=>loadPreset(e.target.value);
+$('#layout').addEventListener('click',e=>{const r=e.target.dataset.rot;if(r!=null){rec.layout.rotation=+r;syncControls();changed()}});
+$('#gestures').onclick=e=>{const g=e.target.dataset.g;if(!g)return;gest.push({g,start:performance.now()/1000,dur:GESTURES[g]/1000});ui.lastGesture=g;renderJson();if(live)send({gesture:g}).catch(()=>{})};
+$('#talk').onclick=e=>{ui.talking=!ui.talking;e.target.classList.toggle('on',ui.talking);renderJson()};
+$('#alive').onclick=e=>{ui.alive=!ui.alive;e.target.classList.toggle('on',ui.alive)};
+$('#overlay').onclick=e=>{ui.overlay=!ui.overlay;e.target.classList.toggle('on',ui.overlay)};
+$('#tabs').onclick=e=>{if(e.target.dataset.tab){ui.tab=e.target.dataset.tab;renderJson()}};
+// The device has no HTTPS, so browsers do not offer navigator.clipboard here.
+function copy(button,text){const area=document.createElement('textarea'),label=button.dataset.label??=button.textContent;area.value=text;area.style='position:fixed;opacity:0';
+ document.body.append(area);area.select();const ok=document.execCommand('copy');area.remove();button.focus();
+ button.textContent=ok?'Copied':'Select and copy';setTimeout(()=>button.textContent=label,1500)}
+$('#copy').onclick=e=>copy(e.target,$('#json').textContent);
+$('#copycurl').onclick=e=>copy(e.target,`curl --json '${JSON.stringify(expressMsg()).replaceAll("'","'\\''")}' ${location.origin}/api/express`);
+$('#caption').oninput=e=>{ui.caption=e.target.value;renderJson()};
+document.addEventListener('input',e=>{const d=e.target.dataset;if(!d)return;
+ if(d.part){rec.parts[d.part]=e.target.value;syncControls();changed()}
+ else if(d.lay){rec.layout[d.lay]=d.lay==='mono'?e.target.value==='true':+e.target.value;changed()}
+ else if(d.pal){rec.palette[d.pal]=e.target.value;changed()}
+ else if(d.per){rec.personality[d.per]=+e.target.value;changed()}});
+document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.part)changed()});
+$('#gallery').onclick=e=>{const b=e.target.closest('[data-st]');if(b)setState(b.dataset.st)};
+$('#matrix').onclick=e=>{const b=e.target.closest('[data-mp]');if(b){rec.parts[b.dataset.mp]=b.dataset.mv;syncControls();changed()}};
+$('#presets').onclick=e=>{const b=e.target.closest('[data-pr]');if(b){loadPreset(b.dataset.pr);window.scrollTo({top:0,behavior:'smooth'})}};
+const pad=$('#pad'),dot=$('#dot');
+function setGaze(e){const r=pad.getBoundingClientRect();ui.gaze={x:clamp((e.clientX-r.left)/r.width*2-1,-1,1),y:clamp((e.clientY-r.top)/r.height*2-1,-1,1)};
+ dot.style.left=((ui.gaze.x+1)*50)+'%';dot.style.top=((ui.gaze.y+1)*50)+'%';$('#gazeinfo').textContent=`x ${ui.gaze.x.toFixed(2)} · y ${ui.gaze.y.toFixed(2)}`;renderJson()}
+pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);setGaze(e)};
+pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))setGaze(e)};
+$('#gazeauto').onclick=()=>{ui.gaze=null;dot.style.left='50%';dot.style.top='50%';$('#gazeinfo').textContent='auto';renderJson()};
+window.addEventListener('resize',redrawThumbs);
+const PANELS=[['mood','Mood'],['gaze','Gaze'],['parts','Parts'],['place','Place'],['color','Color'],['feel','Feel']];
+$('#ptabs').innerHTML=PANELS.map(([k,l])=>`<button data-pt="${k}">${l}</button>`).join('');
+function showPanel(k){document.querySelectorAll('[data-panel]').forEach(g=>g.classList.toggle('show',g.dataset.panel===k));document.querySelectorAll('[data-pt]').forEach(b=>b.classList.toggle('on',b.dataset.pt===k))}
+$('#ptabs').onclick=e=>{const k=e.target.dataset.pt;if(!k)return;showPanel(k);const pn=document.querySelector('[data-panel].show'),want=$('#ptabs').getBoundingClientRect().bottom+8,top=pn.getBoundingClientRect().top;if(top<want)window.scrollBy({top:top-want,behavior:'smooth'})};showPanel('mood');
+$('#schips').innerHTML=Object.keys(ST).map(k=>`<button data-sc="${k}">${k}</button>`).join('');
+$('#schips').onclick=e=>{const k=e.target.dataset.sc;if(k){$('#alias').value='';$('#resolve').textContent='';setState(k)}};
+function syncChips(){document.querySelectorAll('[data-sc]').forEach(b=>{const on=b.dataset.sc===ui.state;b.classList.toggle('on',on);
+ if(on){const p=b.parentElement;if(p.scrollWidth>p.clientWidth+4)p.scrollTo({left:b.offsetLeft-p.offsetLeft-p.clientWidth/2+b.offsetWidth/2,behavior:'smooth'})}})}
+const mcv=$('#main');
+function faceGaze(e){const r=mcv.getBoundingClientRect(),L=rec.layout,x=(e.clientX-r.left)/r.width*480-240-L.faceX-L.eyeX,y=(e.clientY-r.top)/r.height*480-240-L.faceY-L.eyeY;
+ ui.gaze={x:clamp(x/170,-1,1),y:clamp(y/170,-1,1)};dot.style.left=((ui.gaze.x+1)*50)+'%';dot.style.top=((ui.gaze.y+1)*50)+'%';$('#gazeinfo').textContent='following finger';follow()}
+mcv.onpointerdown=e=>{mcv.setPointerCapture(e.pointerId);faceGaze(e)};
+mcv.onpointermove=e=>{if(mcv.hasPointerCapture(e.pointerId))faceGaze(e)};
+mcv.onpointerup=mcv.onpointercancel=()=>{ui.gaze=null;dot.style.left='50%';dot.style.top='50%';$('#gazeinfo').textContent='auto';renderJson()};
+
+
+/* ---------- the device ---------- */
+const me='Character Lab '+Math.random().toString(36).slice(2,6);  // tells two open pages apart
+let online=false,live=false,busy=false,sent='',notice='',showing='';
+
+function status(){
+ const problem=online?notice:"Can't reach the device. Your edits are kept in this browser.";
+ $('#status').textContent=problem||showing;$('#status').classList.toggle('warn',!!problem);
+ $('#show').disabled=$('#live').disabled=!online;
+ $('#live').classList.toggle('on',live);$('#live').setAttribute('aria-pressed',live)}
+
+async function send(message){
+ try{const reply=await api('express',{...message,caller:me});online=true;
+  notice=reply.warnings.map(w=>`${w.field} ${w.message}`).join('. ');if(reply.character)seen(reply);return reply}
+ catch(e){if(e.reply)notice=e.reply.error.message;else online=false;throw e}
+ finally{status()}}
+
+function seen(s){showing=`On the display: ${PRESETS[s.character]?.name??s.character}, ${s.requested_state}`}
+
+// What live follow sends. The page plays gestures and timed faces itself, so they must not start again at every edit.
+function liveMessage(){const {gesture,duration_ms,then,...m}=expressMsg();return m}
+
+// Sends the newest edit, at most 10 times a second.
+async function follow(){
+ if(!live||busy||!online)return;
+ const m=liveMessage(),text=JSON.stringify(m);if(text===sent)return;
+ busy=true;const pause=sleep(100);
+ try{await send(m);sent=text}catch(e){if(e.reply)sent=text}
+ await pause;busy=false;follow()}
+
+async function poll(){
+ if(!document.hidden){
+  const mine=live&&!busy&&sent;
+  try{const s=await api('state');online=true;seen(s);
+   // Only judge a reply that cannot be older than our own last message.
+   if(mine&&live&&!busy&&sent===mine&&(s.caller!==me||s.character!==recId)){live=false;notice=`Live follow is off: ${s.caller&&s.caller!==me?s.caller:'something else'} changed the display.`}}
+  catch(e){online=false}
+  status();follow()}
+ setTimeout(poll,2000)}
+
+$('#live').onclick=()=>{live=!live;sent=notice='';status();follow()};
+$('#show').onclick=async e=>{const b=e.target;try{await send(expressMsg());sent=JSON.stringify(liveMessage());b.textContent='Shown'}catch(_){b.textContent='Not shown'}
+ setTimeout(()=>b.textContent='Show on device',1500)};
+
+/* ---------- unsaved work ---------- */
+const KEEP='espbuddy-lab';
+function keep(){try{localStorage[KEEP]=JSON.stringify({id:recId,changes:changes(),state:ui.state,alias:ui.alias,intensity:ui.intensity,caption:ui.caption})}catch(_){}}
+function restore(){ui.state='happy';
+ try{const k=JSON.parse(localStorage[KEEP]);if(!PRESETS[k.id]||!ST[k.state])return;
+  recId=k.id;rec=clone(PRESETS[recId]);for(const s in k.changes)Object.assign(rec[s],k.changes[s]);
+  Object.assign(ui,{state:k.state,alias:k.alias,intensity:k.intensity,caption:k.caption});$('#caption').value=ui.caption}catch(_){}}
+function discard(){const d=$('#ask');d.querySelector('p').textContent=`Discard your changes to ${PRESETS[recId].name}?`;d.returnValue='';d.showModal();
+ return new Promise(done=>d.onclose=()=>done(d.returnValue==='yes'))}
+
+/* ---------- loop ---------- */
+const mc=$('#main'),mctx=mc.getContext('2d');let last=performance.now()/1000,frames=0,fpsT=last,busTick=0;
+function frame(nowMs){const t=nowMs/1000,dt=Math.min(.05,Math.max(0,t-last));last=t;
+ if(ui.holdUntil&&t>ui.holdUntil){ui.holdUntil=0;ui.duration=0;$('#duration').value='0';setState(ui.then)}
+ const pers=rec.personality,a=1-Math.exp(-dt*(3+pers.snappiness*16)),S=ST[ui.state];
+ for(const k in NEUTRAL){let g=tgt[k];if(ui.gaze&&(k==='gazeX'||k==='gazeY'))g=k==='gazeX'?ui.gaze.x:ui.gaze.y;cur[k]+=(g-cur[k])*a}
+ const P={...cur,_glyph:tgt._glyph,_fx:tgt._fx,blink:0,winkL:0};
+ applyMotion(P,S.m,tgt._eff,pers.energy,t);
+ if(ui.alive){
+  P.headY+=Math.sin(t*.35*TAU)*2.5;P.browY+=Math.sin(t*.35*TAU)*1.5;
+  if(!S.noBlink&&pers.blinkRate>0){if(t>alive.nextBlink){alive.blinkAt=t;alive.nextBlink=t+(3+Math.random()*2.5)/pers.blinkRate;if(Math.random()<.15)alive.nextBlink=t+.35}
+   const bp=(t-alive.blinkAt)/.13;if(bp>=0&&bp<=1)P.blink=Math.sin(bp*Math.PI)}
+  if(!ui.gaze&&pers.restless>0){if(t>alive.sacAt){alive.sx=(Math.random()-.5)*.3;alive.sy=(Math.random()-.5)*.2;alive.sacAt=t+(1.2+Math.random()*2.3)/(.3+pers.restless)}
+   if(t>alive.lookAt){alive.lx=(Math.random()-.5)*1.4;alive.ly=(Math.random()-.5)*.8;alive.lookUntil=t+.9;alive.lookAt=t+(6+Math.random()*6)/(.2+pers.restless)}
+   const look=t<alive.lookUntil&&ui.state==='neutral'?1:0;alive.csx+=((alive.sx+alive.lx*look)-alive.csx)*Math.min(1,dt*18);alive.csy+=((alive.sy+alive.ly*look)-alive.csy)*Math.min(1,dt*18);
+   P.gazeX+=alive.csx*pers.restless;P.gazeY+=alive.csy*pers.restless}}
+ for(let i=gest.length-1;i>=0;i--){const g=gest[i],p=(t-g.start)/g.dur;if(p>=1){gest.splice(i,1);continue}if(p>=0)applyGesture(P,g.g,p)}
+ if(ui.talking){if(t>alive.talkAt){alive.tv=Math.random()<.18?0:.15+Math.random()*.6;alive.talkAt=t+.07+Math.random()*.08}alive.ctv+=(alive.tv-alive.ctv)*Math.min(1,dt*25);P.mouthOpen+=alive.ctv}
+ else alive.ctv=0;
+ P.gazeX=clamp(P.gazeX,-1,1);P.gazeY=clamp(P.gazeY,-1,1);P.lidTop=clamp(P.lidTop,0,1);P.mouthOpen=clamp(P.mouthOpen,0,1);
+ const S2=Math.round(mc.clientWidth*dpr)||960;if(mc.width!==S2){mc.width=S2;mc.height=S2}
+ drawFace(mctx,mc.width,rec,P,t,{overlay:ui.overlay});drawCaption(mctx,mc.width,rec,ui.caption);
+ frames++;if(t-fpsT>1){$('#fps').textContent=Math.round(frames/(t-fpsT))+' fps (browser)';frames=0;fpsT=t}
+ if(++busTick%4===0){const keys=Object.keys(NEUTRAL);busRows.forEach((r,i)=>{const k=keys[i],[lo,hi]=RANGE[k],z=clamp((NEUTRAL[k]-lo)/(hi-lo),0,1),v=clamp((P[k]-lo)/(hi-lo),0,1),bar=r.querySelector('i');bar.style.left=(Math.min(z,v)*100)+'%';bar.style.width=(Math.abs(v-z)*100)+'%';r.querySelector('code').textContent=P[k].toFixed(2)})}
+ requestAnimationFrame(frame)}
+
+restore();syncControls();setState(ui.state,ui.intensity,ui.alias);poll();
+(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(redrawThumbs);
+requestAnimationFrame(frame);

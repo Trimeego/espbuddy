@@ -1,10 +1,16 @@
-// The vocabulary, taken from the Lab's own constants in web/face.js. The tests check that it equals
-// vocabulary/vocabulary.json, until the Lab loads that file itself. With --write, writes the file.
+// The vocabulary, taken from the constants in the Lab as it was first published. The tests check that
+// vocabulary/vocabulary.json still equals it. With --write, writes the file.
 import {readFileSync, writeFileSync} from 'node:fs';
-import * as lab from '../web/face.js';
 
 const path = new URL('../vocabulary/vocabulary.json', import.meta.url);
 export const saved = () => JSON.parse(readFileSync(path, 'utf8'));
+
+// The built-in characters as whole recipes, as GET /api/characters?full=1 returns them.
+export const recipes = v => map(v.characters, c => ({name: c.name, blurb: c.blurb, ...map(v.defaults, (d, section) => ({...d, ...c[section]}))}));
+
+const page = readFileSync(new URL('../web/reference/character-lab.html', import.meta.url), 'utf8');
+const constants = page.slice(page.indexOf('/* ---------- parameter model'), page.indexOf('/* ---------- drawing'));
+const lab = new Function(constants + 'return {base,NEUTRAL,RANGE,ST,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS}')();
 const map = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v, k)]));
 
 export function fromLab() {

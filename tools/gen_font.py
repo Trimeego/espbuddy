@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Writes lib/face/font_data.h: the outlines of the Lab's display font, for effects and captions.
+"""Writes the Lab's display font: lib/face/font_data.h for the device, and web/fonts/lab.woff2 for the page.
 
-Needs fontTools, so it is run by hand when the font changes, and the result is committed.
+Needs fontTools and brotli, so it is run by hand when the font changes, and the result is committed.
 """
 import pathlib
 
 from fontTools.pens.basePen import BasePen
+from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -51,3 +52,10 @@ rows = [", ".join(map(str, data[i : i + 24])) for i in range(0, len(data), 24)]
     "inline constexpr int16_t kLetterShapes[] = {\n    " + ",\n    ".join(rows) + "};\n\n}  // namespace face\n"
 )
 print(len(table), "letters,", len(data) * 2, "bytes")
+
+options = Options(flavor="woff2", name_IDs=["*"])  # the names hold the license
+subset = Subsetter(options)
+subset.populate(unicodes=CHARACTERS)
+subset.subset(font)
+font.flavor = "woff2"
+font.save(ROOT / "web/fonts/lab.woff2")

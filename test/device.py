@@ -62,6 +62,9 @@ for id in characters:
     check(len(device) == len(mac) and off < 20, f"{id}: {off} pixels differ")
 print(len(characters), "pictures match the renderer")
 
+times = sorted(float(subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{time_total}", "--json", '{"state":"happy"}', URL + "express"], capture_output=True, check=True).stdout) for _ in range(50))
+print(f"a message alone takes {times[25] * 1000:.0f} ms, at most {times[-1] * 1000:.0f} ms")
+
 before, start, count, slowest = json.loads(get("info")), time.time(), 0, 0
 states = list(json.loads(get("catalog"))["states"])
 while time.time() - start < (int(sys.argv[1]) if len(sys.argv) > 1 else 60):

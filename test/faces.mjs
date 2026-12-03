@@ -6,11 +6,12 @@ import {mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {isDeepStrictEqual} from 'node:util';
 import {chromium} from 'playwright-core';
 import * as lab from '../web/face.js';
-import {fromLab, saved} from './vocabulary_from_lab.mjs';
+import {fromLab, recipes, saved} from './vocabulary_from_lab.mjs';
 
 const root = new URL('..', import.meta.url).pathname, tool = root + 'build/face_tool', out = root + 'build/faces';
 const only = process.argv.slice(2);
 let failures = 0;
+lab.loadVocabulary(saved(), recipes(saved()));
 const check = (ok, text) => { if (!ok) { failures++; console.log('FAIL', text); } };
 
 // ---- vocabulary, names, poses, motion and gestures ----
@@ -70,6 +71,9 @@ for (const id in lab.PRESETS) {
 }
 for (const turns of [1, 2, 3]) pictures.push(['alley_cat', 'confused', 1, 1.3, {turns}], ['classic_bot', 'error', 1, 1.3, {turns, glitch: 99}]);
 
+for (const [id, caption] of [['kawaii_pet', 'Hello there'], ['cyclops', 'Zoë’s café — 12°'], ['alley_cat', 'This caption is much too long to fit on one line']])
+  pictures.push([id, 'happy', .7, 1.3, {caption}]);
+
 const FAR = 20;  // a color channel this far off (of 255) makes a pixel wrong
 // Edge smoothing differs by about one pixel, so a wrong pixel alone is fine. A 3 by 3 block of them means a
 // shape is missing, misplaced or the wrong size.
@@ -77,7 +81,7 @@ const FAR = 20;  // a color channel this far off (of 255) makes a pixel wrong
 const browser = await chromium.launch({channel: 'chrome'});
 const page = await browser.newPage();
 const code = readFileSync(root + 'web/face.js', 'utf8').replace(/export \{[^}]*\};/, '');
-await page.addScriptTag({content: `${code};window.lab={PRESETS,PARTS,LAYOUT,targetsFor,drawFace};window.seeded=${random}`});
+await page.addScriptTag({content: `${code};loadVocabulary(${JSON.stringify(saved())},${JSON.stringify(recipes(saved()))});window.lab={PRESETS,PARTS,LAYOUT,targetsFor,drawFace,drawCaption};window.seeded=${random}`});
 const font = readFileSync(root + 'web/fonts/ChakraPetch-Bold.ttf').toString('base64');
 check(await page.evaluate(async font => {
   const face = new FontFace('Chakra Petch', `url(data:font/ttf;base64,${font})`, {weight: '700'});
@@ -105,11 +109,12 @@ for (const [id, state, intensity, t, changes] of pictures) {
       if (k in lab.PARTS) recipe.parts[k] = v;
       else if (layout.includes(k)) recipe.layout[k] = v;
       else if (k === 'glitch') { pose._glitch = true; Math.random = seeded(v); }
-      else if (k !== 'turns') pose[k] = v;
+      else if (k !== 'turns' && k !== 'caption') pose[k] = v;
     }
     const make = () => Object.assign(document.createElement('canvas'), {width: S, height: S}).getContext('2d', {willReadFrequently: true});
     let c = make();
     lab.drawFace(c, S, recipe, pose, t);
+    lab.drawCaption(c, S, recipe, changes.caption);
     if (changes.turns) {
       const turned = make();
       turned.translate(S / 2, S / 2); turned.rotate(changes.turns * Math.PI / 2); turned.drawImage(c.canvas, -S / 2, -S / 2);

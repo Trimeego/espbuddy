@@ -14,6 +14,7 @@
 #include "esp_timer.h"
 #include "frame.h"
 #include "names.h"
+#include "page.gen.h"
 #include "png.h"
 #include "stage.h"
 #include "wifi.h"
@@ -77,6 +78,20 @@ bool read_body(httpd_req_t *request, JsonDocument &body) {
   if (!deserializeJson(body, text) && body.is<JsonObject>()) return true;
   fail(request, "400 Bad Request", "bad_json", "The body must be a JSON object");
   return false;
+}
+
+// ---- the Character Lab ----
+
+esp_err_t get_page(httpd_req_t *request) {
+  httpd_resp_set_hdr(request, "ETag", kPageTag);
+  httpd_resp_set_hdr(request, "Cache-Control", "no-cache");  // keep it, but check for changes
+  if (header(request, "If-None-Match") == kPageTag) {
+    httpd_resp_set_status(request, "304 Not Modified");
+    return httpd_resp_send(request, nullptr, 0);
+  }
+  httpd_resp_set_type(request, "text/html; charset=utf-8");
+  httpd_resp_set_hdr(request, "Content-Encoding", "gzip");
+  return httpd_resp_send(request, reinterpret_cast<const char *>(kPage), sizeof kPage);
 }
 
 // ---- the API ----
@@ -213,7 +228,8 @@ esp_err_t handle(httpd_req_t *request) {
   if (request->content_len > kMaxBody) {
     httpd_resp_set_hdr(request, "Connection", "close");
     fail(request, "413 Content Too Large", "too_large", "The body may be up to 8 KB");
-    return ESP_FAIL;  // closes the connection rather than reading the rest
+    // The server reads the rest so that the caller gets the reply, unless that would take long.
+    return request->content_len > 8 * kMaxBody ? ESP_FAIL : ESP_OK;
   }
   const std::string_view uri = request->uri, path = uri.substr(0, uri.find('?'));
   const struct {
@@ -221,6 +237,7 @@ esp_err_t handle(httpd_req_t *request) {
     std::string_view path;
     esp_err_t (*run)(httpd_req_t *);
   } routes[] = {
+      {HTTP_GET, "/", get_page},
       {HTTP_GET, "/api/info", get_info},
       {HTTP_GET, "/api/catalog", get_catalog},
       {HTTP_GET, "/api/state", get_state},
