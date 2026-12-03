@@ -241,10 +241,10 @@ The trust model is a home network: anyone on it can show faces and manage charac
 |---|---|---|
 | Board | ESP32-S3-4848S040, 4.0" 480×480 | In hand |
 | Memory | 16 MB flash, 8 MB octal PSRAM | **Confirmed** on the connected board, 2026-12-03 |
-| Display | ST7701S, 16-bit RGB, 12 MHz pixel clock in published settings (about 45 Hz refresh) | Published |
-| Touch | GT911 over I²C (SDA 19, SCL 45) | Published; confirm on the board |
-| Backlight | GPIO38, PWM | Published |
-| Red and blue data pins | Two sources list them swapped | **Test on the board** |
+| Display | ST7701S, 16-bit RGB, 16 MHz pixel clock (61 Hz refresh) | **Confirmed**, clean and steady |
+| Touch | GT911 over I²C (SDA 19, SCL 45, address 0x5D), turned 180 degrees from the picture | **Confirmed** |
+| Backlight | GPIO38 | **Confirmed** on and off; dimming not tested yet |
+| Data pins, lowest bit first | Red 11, 12, 13, 14, 0; green 8, 20, 3, 46, 9, 10; blue 4, 5, 6, 7, 15 | **Confirmed** |
 
 Pin sources: [ESPHome](https://devices.esphome.io/devices/guition-esp32-s3-4848s040) and [HomeDing](https://homeding.github.io/boards/esp32s3/panel-4848S040.htm). Boards sold under this name vary between revisions.
 
@@ -288,7 +288,7 @@ The Lab relies on curves, rotated clipping, cut-outs and transparency, which sim
 - Draw changed areas in strips in fast internal memory, then copy them to the frame buffer.
 - Draw the `!`, `?` and `z` effects and captions from a font atlas generated at build time.
 
-**Even motion:** 30 fps does not divide evenly into a 45 Hz refresh, which causes judder. Raise the pixel clock to about 16 MHz (60 Hz) and draw on every second refresh. If the panel is not stable there, set the frame rate target from what the test shows.
+**Even motion:** the panel refreshes at 61 Hz, so drawing on every second refresh gives a steady 30 fps.
 
 **This is the largest risk, so it is tested first.** Build the heaviest faces (Friendly Companion and Kawaii Pet in `love` at full intensity, with hearts) before other firmware work. If they cannot hold 30 fps, compare [ThorVG](https://www.thorvg.org/), then reduce edge smoothing.
 
@@ -365,6 +365,4 @@ Decisions 1–21 were made by Jason in the 2026-12-03 interview. Decisions 22–
 
 ## 8. Open Questions
 
-1. **Board details.** Touch and the red and blue pin order need a short test program. Flash and PSRAM size are confirmed.
-2. **Image tolerance.** Set the allowed difference between panel and browser from the early rendering test.
-3. **Repository.** `espbuddy` currently sits inside a Git repository that covers the whole `trimeego` folder. It should probably have its own before code is added.
+1. **Image tolerance.** Set the allowed difference between panel and browser from the early rendering test.

@@ -3,7 +3,7 @@ title: "Implementation Plan: ESPBuddy v1"
 version: 1.0
 date: 2026-12-03
 source_trd: docs/espbuddy-trd.md
-status: draft
+status: approved
 ---
 
 # Implementation Plan: ESPBuddy v1
@@ -66,6 +66,9 @@ test/           Mac tests and reference images
 ## Implementation Phases
 
 ### Phase 0: Repository and board
+
+> [!NOTE]
+> **Status: complete** (2026-12-03). Notes: the panel is steady at 16 MHz (61 Hz); higher clocks were not tried because the target was met. The panel can turn its picture 180 degrees itself, and is set that way. The original firmware is saved in `backups/`, which Git ignores.
 
 **Delivers:** A project that builds and flashes, with test colors and touch points on the panel.
 
