@@ -1,0 +1,10 @@
+.DS_Store
+.pio/
+build/
+managed_components/
+sdkconfig
+sdkconfig.*
+!sdkconfig.defaults
+backups/
+secrets.*
+node_modules/
