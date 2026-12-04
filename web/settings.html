@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESPBuddy settings</title>
+<link rel="stylesheet" href="lab.css">
+</head>
+<body>
+<main class="form">
+<p><a href="/">Character Lab</a></p>
+<h1>Settings</h1>
+<p id="result" role="status">Loading…</p>
+
+<section class="card ctl">
+ <h2>Display</h2>
+ <label>Brightness<input type="range" id="brightness" min="5" max="100"></label>
+ <label>Turned<select id="orientation"><option value="0">Not turned</option><option value="90">90°</option><option value="180">180°</option><option value="270">270°</option></select></label>
+ <label>Sleep after<select id="idle_minutes"><option value="1">1 minute</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="60">1 hour</option><option value="0">Never</option></select></label>
+ <label>Shown at startup<select id="default_character"></select></label>
+</section>
+
+<form class="card ctl" id="nameform">
+ <h2>Name</h2>
+ <label><span>The device is at http://<b id="now"></b>.local</span><input type="text" id="name" required maxlength="32" pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" title="Lowercase letters, digits and hyphens" autocapitalize="off" autocorrect="off" autocomplete="off"></label>
+ <button>Change name</button>
+</form>
+
+<section class="card ctl">
+ <h2>Protected</h2>
+ <label>Device password, for everything below<input type="password" id="password" autocomplete="current-password"></label>
+ <form class="ctl sub" id="wifiform">
+  <h3>Wi-Fi <small id="network"></small></h3>
+  <button type="button" id="look">Choose another network…</button>
+  <div class="ctl" id="choose" hidden>
+   <label>Network<select id="networks"></select></label>
+   <label id="otherlabel">Network name<input type="text" id="other" maxlength="32" autocapitalize="off" autocorrect="off" autocomplete="off"></label>
+   <label>Wi-Fi password<input type="password" id="wifipassword" maxlength="64" autocomplete="off"></label>
+   <button>Join</button>
+  </div>
+ </form>
+ <form class="ctl sub" id="passwordform">
+  <h3>Change the device password</h3>
+  <label>New password<input type="password" id="newpassword" required minlength="8" maxlength="64" autocomplete="new-password"></label>
+  <button>Change password</button>
+ </form>
+ <form class="ctl sub" id="resetform">
+  <h3>Factory reset</h3>
+  <label>Deletes every saved character and all settings. To confirm, type the name of this device.<input type="text" id="confirm" required autocapitalize="off" autocorrect="off" autocomplete="off"></label>
+  <button>Erase everything</button>
+ </form>
+</section>
+</main>
+<script src="device.js"></script>
+<script>
+const say = (text, warn) => { $('#result').textContent = text; $('#result').classList.toggle('warn', !!warn); };
+const doing = async run => { try { say('Saving…'); say(await run() ?? 'Saved.'); } catch (e) { say(e.message, true); } };
+const guarded = (path, body, method) => api(path, body, method, $('#password').value);
+let settings;
+
+function show(s) {
+  settings = s;
+  for (const k of ['brightness', 'orientation', 'idle_minutes', 'default_character', 'name']) {
+    const e = $('#' + k);
+    if (k === 'idle_minutes' && ![...e.options].some(o => +o.value === s[k])) e.add(new Option(s[k] + ' minutes', s[k]));
+    e.value = s[k];
+  }
+  $('#now').textContent = s.name;
+}
+(async () => {
+  const [s, list, wifi] = await Promise.all([api('settings'), api('characters'), api('wifi')]);
+  $('#default_character').replaceChildren(...list.characters.map(c => new Option(c.name, c.id)));
+  show(s);
+  $('#network').textContent = wifi.network;
+  say(wifi.password_set ? '' : 'This device has no password yet. Type "setup" over USB, then join its Wi-Fi to set one.');
+})().catch(e => say(e.message, true));
+
+for (const k of ['brightness', 'orientation', 'idle_minutes'])
+  $('#' + k).onchange = e => doing(async () => { show(await api('settings', {[k]: +e.target.value}, 'PATCH')); });
+$('#default_character').onchange = e => doing(async () => { show(await api('settings', {default_character: e.target.value}, 'PATCH')); });
+$('#nameform').onsubmit = e => {
+  e.preventDefault();
+  doing(async () => { show(await api('settings', {name: $('#name').value}, 'PATCH')); return `Saved. The device is now at http://${settings.name}.local`; });
+};
+$('#networks').onchange = () => { $('#otherlabel').hidden = $('#networks').value !== ''; };
+$('#look').onclick = () => { $('#look').hidden = true; $('#choose').hidden = false; listNetworks($('#networks'), $('#network').textContent); };
+$('#wifiform').onsubmit = e => {
+  e.preventDefault();
+  const name = $('#networks').value || $('#other').value;
+  doing(async () => { await guarded('wifi', {name, password: $('#wifipassword').value}, 'PUT'); say(`Joining ${name}…`); return joined(name); });
+};
+$('#passwordform').onsubmit = e => {
+  e.preventDefault();
+  doing(async () => { await guarded('password', {password: $('#newpassword').value}, 'PUT'); $('#password').value = $('#newpassword').value; $('#newpassword').value = ''; });
+};
+$('#resetform').onsubmit = e => {
+  e.preventDefault();
+  if ($('#confirm').value !== settings.name) return say(`Type ${settings.name} to confirm.`, true);
+  doing(async () => { await guarded('factory-reset', {}, 'POST'); return 'Erased. The display shows how to set it up again.'; });
+};
+</script>
+</body>
+</html>

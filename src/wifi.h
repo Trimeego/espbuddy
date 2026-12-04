@@ -1,12 +1,38 @@
-// Joins the network and announces the device on it.
+// Keeps the device on the network, and opens a hotspot for setup when it cannot.
 #pragma once
 #include <string>
+#include <vector>
+
+#include "connection.h"
 
 namespace wifi {
 
-void start();
+void start(const std::string &name);
+void set_name(const std::string &name);
 
-std::string address();   // such as 192.168.1.20, or empty when not connected
-std::string hostname();  // such as espbuddy, without ".local"
+// Tries another network, and remembers it once it works.
+void join(const Network &network);
+void open_hotspot();
+
+struct Status {
+  std::string network;  // where the device is connected, or empty
+  std::string joining;  // what join() is trying
+  std::string problem;  // why the last join() failed
+};
+Status status();
+
+struct Nearby {
+  std::string name;
+  int signal;  // dBm; closer to 0 is stronger
+  bool open;
+};
+bool scan(std::vector<Nearby> &out);  // takes about 2 seconds
+
+std::string address();          // such as 192.168.1.20, or empty when not connected
+std::string hotspot_address();  // where the setup page is
+std::string hostname();         // such as espbuddy, without ".local"
+
+// Whether a request came from someone who joined the hotspot, so they can read the display.
+bool from_hotspot(int socket);
 
 }  // namespace wifi

@@ -13,6 +13,7 @@ uint16_t *buffer(int index);
 // Shows a frame buffer from the next refresh. Returns once the other buffer is free to draw into,
 // and at least `refreshes` refreshes after the previous call returned.
 void show(int index, int refreshes = 1);
+void set_brightness(int percent);
 void set_pixel_clock(uint32_t pclk_hz);
 // Refreshes since startup.
 uint32_t refresh_count();

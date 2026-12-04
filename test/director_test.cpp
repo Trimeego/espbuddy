@@ -146,9 +146,24 @@ void recipes() {
   }
 }
 
+void demo() {
+  Device d;
+  d.send("{\"character\":\"cyclops\",\"state\":\"smug\",\"caption\":\"Hi\"," OVERRIDE "}");
+  const auto eye = d.director.character().parts.eye;
+  d.director.play_demo(.5, d.now);
+  d.wait(.1);
+  CHECK(!d.custom() && d.director.caption().empty() && d.get("state") == "smug");
+  d.wait(20);
+  CHECK(d.custom() && d.director.character().parts.eye == eye && d.director.caption() == "Hi");
+  d.director.play_demo(.5, d.now);
+  d.wait(.1).send(R"({"gesture":"wink"})");
+  CHECK(d.custom() && d.director.caption() == "Hi");
+}
+
 }  // namespace
 
 int main() {
+  demo();
   replacing();
   words();
   duration();

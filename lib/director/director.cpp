@@ -41,7 +41,7 @@ Director::Director(uint32_t seed, const Characters &characters, std::string_view
   if (!who) who = &characters.all()[0];
   who_ = who->id;
   look_ = who->look;
-  animator_.set_character(look_);
+  wear(look_);
   animator_.set_state(posed_.state, posed_.intensity);
 }
 
@@ -90,6 +90,10 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
     if (!word) return Problem{"state", "is not a state or alias; GET /api/catalog lists them"};
   }
   // From here on, the message always applies.
+  if (!reel_.empty()) {
+    reel_.clear();
+    wear(worn_);
+  }
   expire(now);
   const bool asks_for_look = !message["overrides"].isNull();
   bool new_character = false;
@@ -170,7 +174,7 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
     } else if (asks_for_look) {
       warnings.push_back({"overrides", "must be an object"});
     }
-    animator_.set_character(look);
+    wear(look);
   }
   shown_ = std::move(next);
   last_message_ = now;
@@ -188,8 +192,34 @@ Director::Now Director::current(double now) const {
   return n;
 }
 
+void Director::wear(const Character &look) {
+  worn_ = look;
+  if (reel_.empty()) animator_.set_character(look);
+}
+
+void Director::play_demo(double seconds_each, double now) {
+  // Copied, because characters can be saved or deleted while it plays.
+  const std::vector<CharacterEntry> &all = characters_.all();
+  const size_t states = std::size(kStateNames);
+  reel_.clear();
+  for (size_t i = 0; i < std::max(all.size(), states); i++)
+    reel_.push_back({all[i % all.size()].look, {static_cast<State>(i % states), .9f}});
+  reel_started_ = now;
+  reel_each_ = seconds_each;
+}
+
 void Director::show(double now) {
-  const Now n = current(now);
+  Now n = current(now);
+  if (!reel_.empty()) {
+    const auto scene = static_cast<size_t>((now - reel_started_) / reel_each_);
+    if (scene < reel_.size()) {
+      animator_.set_character(reel_[scene].look);
+      n = reel_[scene].now;
+    } else {
+      reel_.clear();
+      wear(worn_);
+    }
+  }
   if (n != posed_) animator_.set_state(n.state, n.intensity);
   posed_ = n;
   animator_.set_gaze(shown_.gaze);
@@ -201,14 +231,14 @@ void Director::expire(double now) {
     std::string caller = std::move(shown_.caller);
     shown_ = start(shown_.then, *shown_.ends);
     shown_.caller = std::move(caller);
-    animator_.set_character(look_);
+    wear(look_);
   }
 }
 
 void Director::character_saved(const CharacterEntry &entry) {
   if (entry.id != who_) return;
   look_ = entry.look;
-  animator_.set_character(look_);
+  wear(look_);
 }
 
 Pose Director::step(double now) {

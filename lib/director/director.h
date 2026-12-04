@@ -22,13 +22,16 @@ class Director {
   // Call after saving a character, in case it is the one showing.
   void character_saved(const CharacterEntry &entry);
 
+  // Runs through every character and expression, then goes back to what was showing. Any message stops it.
+  void play_demo(double seconds_each, double now);
+
   // The body of GET /api/state.
   void write_state(JsonObject out, double now) const;
 
   // The pose to draw now. Call once per frame.
   face::Pose step(double now);
   const face::Character &character() const { return animator_.character(); }
-  const std::string &caption() const { return shown_.caption; }
+  std::string caption() const { return reel_.empty() ? shown_.caption : ""; }
 
  private:
   struct Step {
@@ -61,11 +64,19 @@ class Director {
   Now current(double now) const;
   void expire(double now);  // moves on from a face whose time is up
   void show(double now);
+  void wear(const face::Character &look);
 
   face::Animator animator_;
   const Characters &characters_;
   std::string who_;       // the id of the character showing,
   face::Character look_;  // and a copy of it, because it may be deleted
+  face::Character worn_;  // look_ with any overrides
+  struct Scene {
+    face::Character look;
+    Now now;
+  };
+  std::vector<Scene> reel_;  // the demo, while it plays
+  double reel_started_ = 0, reel_each_ = 1;
   Expression shown_;
   Now posed_;
   double last_message_ = 0;

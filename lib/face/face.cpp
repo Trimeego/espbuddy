@@ -587,4 +587,21 @@ void draw_caption(Canvas &c, const Character &ch, std::string_view text) {
   if (cut) draw_text(c, "\u2026", x + width, 452, kSize, ink);
 }
 
+void draw_notice(Canvas &c, Character ch, Pose pose, double t, const std::vector<std::string> &lines, int quarter_turns) {
+  constexpr float kSize = 28, kLine = 38, kWidest = 420;
+  ch.layout.face_scale *= .7f;
+  ch.layout.face_y -= 80;
+  pose.glyph = Glyph::none;  // spiral eyes take the room that the text needs
+  draw(c, ch, pose, t, quarter_turns);
+  const float height = kLine * static_cast<float>(lines.size()) + 24;
+  c.round_rect(12, 468 - height, 456, height, 20);
+  c.fill({16, 19, 23});
+  float y = 468 - height + 12 + 28;
+  for (const std::string &line : lines) {
+    const float width = text_width(line, kSize), size = kSize * std::min(1.0f, kWidest / std::max(width, 1.0f));
+    draw_text(c, line, 240 - width * size / kSize / 2, y, size, {255, 255, 255});
+    y += kLine;
+  }
+}
+
 }  // namespace face

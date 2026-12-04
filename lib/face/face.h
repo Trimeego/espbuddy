@@ -1,6 +1,8 @@
 // Draws a character in a pose. Ported from web/face.js; names match it.
 #pragma once
+#include <string>
 #include <string_view>
+#include <vector>
 
 #include "canvas.h"
 #include "vocabulary.gen.h"
@@ -20,5 +22,8 @@ void draw(Canvas &canvas, const Character &character, const Pose &pose, double t
 
 // Adds one line of text at the bottom, after draw(). Long text ends in an ellipsis.
 void draw_caption(Canvas &canvas, const Character &character, std::string_view text);
+
+// Draws a smaller face above lines of text from the device itself. Long lines get smaller, so all of it can be read.
+void draw_notice(Canvas &canvas, Character character, Pose pose, double t, const std::vector<std::string> &lines, int quarter_turns = 0);
 
 }  // namespace face

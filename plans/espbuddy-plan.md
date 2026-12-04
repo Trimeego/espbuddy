@@ -270,6 +270,9 @@ struct Expression {            // everything a message with `state` replaces
 
 ### Phase 6: Setup and settings
 
+> [!NOTE]
+> **Status: in-progress** (started 2026-12-03). Built and tested from a computer. Still to do: setup from a real phone, the router switched off and back on, a forgotten password, and two devices with one name. Added on request: `POST /api/demo`, a hidden reel of every character and expression.
+
 **Delivers:** A new device goes from power-on to working using only a phone.
 
 **Dependencies:** Phase 5
@@ -327,6 +330,9 @@ struct Expression {            // everything a message with `state` replaces
 **Done when:** The TRD's display behavior section holds on the device.
 
 ### Phase 9: Hardening and release
+
+> [!NOTE]
+> Known issue (2026-12-03): some requests stall for 1 to 2 seconds, with phase 5 and phase 6 firmware alike. The radio link and free memory look fine. On the computer, connections stay half closed after each request.
 
 **Delivers:** Version 1.0.
 

@@ -4,6 +4,7 @@
 #include <initializer_list>
 
 #include "driver/gpio.h"
+#include "driver/ledc.h"
 #include "esp_attr.h"
 #include "esp_lcd_panel_ops.h"
 #include "esp_lcd_panel_rgb.h"
@@ -109,8 +110,15 @@ IRAM_ATTR bool on_frame_read(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_eve
 }  // namespace
 
 void init(uint32_t pclk_hz) {
-  gpio_set_direction(kBacklight, GPIO_MODE_OUTPUT);
-  gpio_set_level(kBacklight, 0);
+  ledc_timer_config_t timer = {};
+  timer.speed_mode = LEDC_LOW_SPEED_MODE;
+  timer.duty_resolution = LEDC_TIMER_10_BIT;
+  timer.freq_hz = 1000;
+  ESP_ERROR_CHECK(ledc_timer_config(&timer));
+  ledc_channel_config_t light = {};
+  light.gpio_num = kBacklight;
+  light.speed_mode = LEDC_LOW_SPEED_MODE;
+  ESP_ERROR_CHECK(ledc_channel_config(&light));  // off until the first picture
   start_controller();
 
   esp_lcd_rgb_panel_config_t config = {};
@@ -146,7 +154,11 @@ void init(uint32_t pclk_hz) {
   ESP_ERROR_CHECK(esp_lcd_panel_reset(handle));
   ESP_ERROR_CHECK(esp_lcd_panel_init(handle));
   ESP_ERROR_CHECK(esp_lcd_rgb_panel_get_frame_buffer(handle, kBuffers, &buffers[0], &buffers[1]));
-  gpio_set_level(kBacklight, 1);
+}
+
+void set_brightness(int percent) {
+  ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, percent * 1024 / 100);
+  ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
 }
 
 uint16_t *buffer(int index) { return static_cast<uint16_t *>(buffers[index]); }

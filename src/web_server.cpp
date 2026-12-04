@@ -8,14 +8,19 @@
 #include <string>
 #include <string_view>
 
+#include "auth.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
+#include "esp_littlefs.h"
+#include "esp_system.h"
 #include "esp_timer.h"
+#include "mbedtls/base64.h"
 #include "frame.h"
 #include "names.h"
-#include "page.gen.h"
+#include "pages.gen.h"
 #include "png.h"
+#include "saved.h"
 #include "settings.h"
 #include "stage.h"
 #include "wifi.h"
@@ -64,12 +69,14 @@ std::string query(httpd_req_t *request, const char *name) {
   return httpd_query_key_value(all, name, value, sizeof value) == ESP_OK ? value : "";
 }
 
+bool from_hotspot(httpd_req_t *request) { return wifi::from_hotspot(httpd_req_to_sockfd(request)); }
+
 // Other websites must not reach the device through a visitor's browser: by its real address, they would send their own
 // Origin; by a name that points here, they would send that name as Host.
 bool allowed(httpd_req_t *request) {
   const std::string host = header(request, "Host"), name = host.substr(0, host.find(':'));
   const std::string local = wifi::hostname() + ".local";
-  if (name != wifi::address() && strcasecmp(name.c_str(), local.c_str()) != 0) return false;
+  if (name != wifi::address() && !(from_hotspot(request) && name == wifi::hotspot_address()) && strcasecmp(name.c_str(), local.c_str()) != 0) return false;
   const std::string origin = header(request, "Origin");
   return request->method == HTTP_GET || origin.empty() || strcasecmp(origin.c_str(), ("http://" + host).c_str()) == 0;
 }
@@ -87,19 +94,23 @@ bool read_body(httpd_req_t *request, JsonDocument &body) {
   return false;
 }
 
-// ---- the Character Lab ----
+// ---- pages ----
 
-esp_err_t get_page(httpd_req_t *request) {
-  httpd_resp_set_hdr(request, "ETag", kPageTag);
+esp_err_t send_page(httpd_req_t *request, const Page &page) {
+  httpd_resp_set_hdr(request, "ETag", page.tag);
   httpd_resp_set_hdr(request, "Cache-Control", "no-cache");  // keep it, but check for changes
-  if (header(request, "If-None-Match") == kPageTag) {
+  if (header(request, "If-None-Match") == page.tag) {
     httpd_resp_set_status(request, "304 Not Modified");
     return httpd_resp_send(request, nullptr, 0);
   }
   httpd_resp_set_type(request, "text/html; charset=utf-8");
   httpd_resp_set_hdr(request, "Content-Encoding", "gzip");
-  return httpd_resp_send(request, reinterpret_cast<const char *>(kPage), sizeof kPage);
+  return httpd_resp_send(request, reinterpret_cast<const char *>(page.data), page.size);
 }
+
+esp_err_t get_lab(httpd_req_t *request) { return send_page(request, kLabPage); }
+esp_err_t get_setup(httpd_req_t *request) { return send_page(request, kSetupPage); }
+esp_err_t get_settings_page(httpd_req_t *request) { return send_page(request, kSettingsPage); }
 
 // ---- the API ----
 
@@ -122,6 +133,9 @@ esp_err_t get_info(httpd_req_t *request) {
   body["limits"]["request_bytes"] = kMaxBody;
   body["limits"]["saved_characters"] = Characters::kMostSaved;
   body["saved_characters"] = characters->saved();
+  body["storage_ok"] = esp_littlefs_mounted("characters");
+  body["free_memory"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
+  body["least_free_memory"] = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
   return send(request, "200 OK", body);
 }
 
@@ -155,6 +169,16 @@ esp_err_t post_express(httpd_req_t *request) {
   if (problem) return fail(request, "422 Unprocessable Content", "invalid", problem->message, problem->field);
   add_warnings(body, warnings);
   return send(request, "200 OK", body);
+}
+
+// For showing off the device: ten characters and every expression in about 15 seconds. Takes {"step_ms"}, 200 to 5000.
+esp_err_t post_demo(httpd_req_t *request) {
+  JsonDocument message;
+  if (request->content_len > 0 && !read_body(request, message)) return ESP_OK;
+  const int step = std::clamp(message["step_ms"] | 700, 200, 5000);
+  stage::with_director([&](Director &d, double now) { d.play_demo(step / 1000.0, now); });
+  httpd_resp_set_status(request, "204 No Content");
+  return httpd_resp_send(request, nullptr, 0);
 }
 
 esp_err_t get_characters(httpd_req_t *request) {
@@ -235,7 +259,7 @@ esp_err_t put_character(httpd_req_t *request, const CharacterEntry *old, std::st
     return fail(request, "422 Unprocessable Content", "invalid", problem->message, problem->field);
   if (!old && characters->saved() >= Characters::kMostSaved) return fail(request, "409 Conflict", "full", "The device holds 100 saved characters. Delete one first");
   const char *status = old ? "200 OK" : "201 Created";
-  if (!characters->save(std::move(entry))) return fail(request, "500 Internal Server Error", "storage", "The character could not be stored");
+  if (!characters->save(std::move(entry))) return fail(request, "500 Internal Server Error", "storage", esp_littlefs_mounted("characters") ? "The character could not be stored" : "The storage for characters is damaged. Only a factory reset erases it");
   const CharacterEntry &saved = *characters->find(id);
   stage::with_director([&](Director &d, double) { d.character_saved(saved); });
   return send_character(request, status, saved, &warnings);
@@ -244,7 +268,10 @@ esp_err_t put_character(httpd_req_t *request, const CharacterEntry *old, std::st
 esp_err_t delete_character(httpd_req_t *request, std::string_view id) {
   if (!characters->remove(id)) return fail(request, "500 Internal Server Error", "storage", "The character could not be deleted");
   Settings settings = load_settings();
-  if (settings.default_character == id) save_settings({});
+  if (settings.default_character == id) {
+    settings.default_character = Settings().default_character;
+    save_settings(settings);
+  }
   httpd_resp_set_status(request, "204 No Content");
   return httpd_resp_send(request, nullptr, 0);
 }
@@ -268,31 +295,111 @@ esp_err_t handle_character(httpd_req_t *request, std::string_view rest) {
 
 esp_err_t send_settings(httpd_req_t *request, const Settings &settings) {
   JsonDocument body;
-  body["default_character"] = settings.default_character;
+  write_settings(settings, body.to<JsonObject>());
   return send(request, "200 OK", body);
 }
 
 esp_err_t get_settings(httpd_req_t *request) { return send_settings(request, load_settings()); }
 
-// Changes everything named, or nothing.
 esp_err_t patch_settings(httpd_req_t *request) {
   JsonDocument body;
   if (!read_body(request, body)) return ESP_OK;
   Settings settings = load_settings();
-  for (const JsonPairConst pair : body.as<JsonObjectConst>()) {
-    const std::string key = pair.key().c_str(), text = pair.value() | "";
-    const char *problem = nullptr;
-    if (key != "default_character") problem = "is not a setting";
-    else if (!characters->find(text)) problem = "is not a character on this device";
-    else settings.default_character = text;
-    if (problem) return fail(request, "422 Unprocessable Content", "invalid", problem, key);
-  }
+  auto problem = read_settings(body.as<JsonObjectConst>(), settings);
+  if (!problem && !characters->find(settings.default_character)) problem = Problem{"default_character", "is not a character on this device"};
+  if (problem) return fail(request, "422 Unprocessable Content", "invalid", problem->message, problem->field);
   if (!save_settings(settings)) return fail(request, "500 Internal Server Error", "storage", "The settings could not be stored");
+  apply_settings(settings);
   return send_settings(request, settings);
+}
+
+// ---- protected ----
+
+// Answers the request and returns false if the caller may not go on.
+bool has_access(httpd_req_t *request) {
+  if (from_hotspot(request)) return true;  // the hotspot's password is on the display
+  // The password is in Base64, because headers only carry plain letters.
+  const std::string given = header(request, "Authorization");
+  constexpr std::string_view kBearer = "Bearer ";
+  unsigned char password[260];
+  size_t size = 0;
+  auth::Answer answer = auth::Answer::wrong;
+  if (given.starts_with(kBearer) && mbedtls_base64_decode(password, sizeof password, &size, reinterpret_cast<const unsigned char *>(given.data()) + kBearer.size(), given.size() - kBearer.size()) == 0 && size > 0)
+    answer = auth::check({reinterpret_cast<const char *>(password), size});
+  if (answer == auth::Answer::locked) {
+    httpd_resp_set_hdr(request, "Retry-After", "30");
+    fail(request, "429 Too Many Requests", "locked", "Too many wrong passwords. Wait 30 seconds");
+  } else if (answer == auth::Answer::wrong) {
+    fail(request, "401 Unauthorized", "password", "The device password is missing or wrong");
+  }
+  return answer == auth::Answer::right;
+}
+
+esp_err_t get_wifi(httpd_req_t *request) {
+  const wifi::Status status = wifi::status();
+  JsonDocument body;
+  body["network"] = status.network;
+  body["joining"] = status.joining;
+  body["problem"] = status.problem;
+  body["password_set"] = auth::has_password();
+  return send(request, "200 OK", body);
+}
+
+esp_err_t get_networks(httpd_req_t *request) {
+  std::vector<wifi::Nearby> found;
+  if (!wifi::scan(found)) return fail(request, "503 Service Unavailable", "busy", "The device is joining a network. Try again in a moment");
+  JsonDocument body;
+  const JsonArray list = body["networks"].to<JsonArray>();
+  for (const wifi::Nearby &n : found) {
+    const JsonObject item = list.add<JsonObject>();
+    item["name"] = n.name;
+    item["signal"] = n.signal;
+    item["open"] = n.open;
+  }
+  return send(request, "200 OK", body);
+}
+
+esp_err_t put_wifi(httpd_req_t *request) {
+  JsonDocument body;
+  if (!read_body(request, body)) return ESP_OK;
+  const Network network = {body["name"] | "", body["password"] | ""};
+  if (network.name.empty() || network.name.size() > 32) return fail(request, "422 Unprocessable Content", "invalid", "must be the name of a network", "name");
+  if (!network.password.empty() && (network.password.size() < 8 || network.password.size() > 64))
+    return fail(request, "422 Unprocessable Content", "invalid", "must be 8 to 64 characters, or empty", "password");
+  wifi::join(network);
+  JsonDocument reply;
+  reply["joining"] = network.name;
+  return send(request, "202 Accepted", reply);
+}
+
+esp_err_t put_password(httpd_req_t *request) {
+  JsonDocument body;
+  if (!read_body(request, body)) return ESP_OK;
+  const std::string password = body["password"] | "";
+  if (password.size() < 8 || password.size() > 256) return fail(request, "422 Unprocessable Content", "invalid", "must be at least 8 characters", "password");
+  if (!auth::set_password(password)) return fail(request, "500 Internal Server Error", "storage", "The password could not be stored");
+  httpd_resp_set_status(request, "204 No Content");
+  return httpd_resp_send(request, nullptr, 0);
+}
+
+esp_err_t factory_reset(httpd_req_t *request) {
+  httpd_resp_set_status(request, "204 No Content");
+  httpd_resp_send(request, nullptr, 0);
+  vTaskDelay(pdMS_TO_TICKS(500));  // for the reply to leave
+  esp_littlefs_format("characters");
+  saved::erase_all();
+  esp_restart();
 }
 
 // Every request goes through here.
 esp_err_t handle(httpd_req_t *request) {
+  if (!allowed(request) && request->method == HTTP_GET && from_hotspot(request)) {
+    // Phones check for the internet when they join. This makes them open the setup page.
+    const std::string page = "http://" + wifi::hotspot_address() + "/setup";
+    httpd_resp_set_status(request, "302 Found");
+    httpd_resp_set_hdr(request, "Location", page.c_str());
+    return httpd_resp_sendstr(request, "Set up ESPBuddy");  // iPhones ignore an empty reply
+  }
   if (!allowed(request)) return fail(request, "403 Forbidden", "forbidden", "Use the device's own address");
   if (request->content_len > kMaxBody) {
     httpd_resp_set_hdr(request, "Connection", "close");
@@ -305,20 +412,29 @@ esp_err_t handle(httpd_req_t *request) {
     httpd_method_t method;
     std::string_view path;
     esp_err_t (*run)(httpd_req_t *);
+    bool guarded = false;  // needs the device password
   } routes[] = {
-      {HTTP_GET, "/", get_page},
+      {HTTP_GET, "/", get_lab},
+      {HTTP_GET, "/setup", get_setup},
+      {HTTP_GET, "/settings", get_settings_page},
       {HTTP_GET, "/api/info", get_info},
       {HTTP_GET, "/api/catalog", get_catalog},
       {HTTP_GET, "/api/state", get_state},
       {HTTP_POST, "/api/express", post_express},
+      {HTTP_POST, "/api/demo", post_demo},
       {HTTP_GET, "/api/characters", get_characters},
       {HTTP_GET, "/api/settings", get_settings},
       {HTTP_PATCH, "/api/settings", patch_settings},
+      {HTTP_GET, "/api/wifi", get_wifi},
+      {HTTP_GET, "/api/wifi/networks", get_networks},
+      {HTTP_PUT, "/api/wifi", put_wifi, true},
+      {HTTP_PUT, "/api/password", put_password, true},
+      {HTTP_POST, "/api/factory-reset", factory_reset, true},
   };
   bool exists = false;
   for (const auto &r : routes) {
     if (path != r.path) continue;
-    if (request->method == r.method) return r.run(request);
+    if (request->method == r.method) return r.guarded && !has_access(request) ? ESP_OK : r.run(request);
     exists = true;
   }
   if (exists) return wrong_method(request);

@@ -11,7 +11,7 @@ h1,h2,h3{font-family:"Chakra Petch",system-ui,sans-serif;line-height:1.05;margin
 h1{font-size:clamp(32px,4.5vw,48px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:15px;letter-spacing:.01em}
 .band{padding:clamp(24px,3.5vw,52px) max(4vw,16px)}
 .wrap{max-width:1280px;margin:0 auto}
-.lead{color:var(--mute);max-width:70ch;margin:10px 0 0}
+.lead a{color:inherit}.lead{color:var(--mute);max-width:70ch;margin:10px 0 0}
 .top{padding-bottom:8px}
 .lab{display:grid;gap:24px;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}
 @media(max-width:900px){.lab{grid-template-columns:minmax(0,1fr)}}
@@ -85,6 +85,13 @@ dialog::backdrop{background:#0008}
 dialog input{margin-bottom:16px}
 #loading{padding:40px max(4vw,16px)}
 [hidden]{display:none!important}
+
+/* the setup and settings pages */
+.form{display:grid;gap:16px;max-width:560px;margin:0 auto;padding:24px 16px 48px}
+.form h2{font-size:20px}.form p{margin:0}.form a{color:inherit}
+.form label{font-size:14px}.form input[type=password]{font:16px system-ui,sans-serif;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;width:100%}
+.form button{min-height:44px;justify-self:start}
+#result:empty{display:none}#result.warn{color:var(--warn);font-weight:600}
 
 /* layout areas */
 .lab{grid-template-areas:"pv ct" "un ct" "js ct";grid-template-rows:auto auto 1fr}

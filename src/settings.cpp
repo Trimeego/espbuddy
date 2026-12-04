@@ -1,24 +1,33 @@
 #include "settings.h"
 
-#include "nvs_handle.hpp"
+#include "panel.h"
+#include "saved.h"
+#include "stage.h"
+#include "wifi.h"
 
 namespace {
 
-constexpr char kSpace[] = "espbuddy", kCharacter[] = "character";
+constexpr char kKey[] = "settings";
 
 }  // namespace
 
 Settings load_settings() {
   Settings settings;
-  esp_err_t err;
-  const auto nvs = nvs::open_nvs_handle(kSpace, NVS_READONLY, &err);
-  char text[33];
-  if (err == ESP_OK && nvs->get_string(kCharacter, text, sizeof text) == ESP_OK) settings.default_character = text;
+  JsonDocument doc;
+  if (!deserializeJson(doc, saved::get(kKey))) read_settings(doc.as<JsonObjectConst>(), settings);
   return settings;
 }
 
 bool save_settings(const Settings &settings) {
-  esp_err_t err;
-  const auto nvs = nvs::open_nvs_handle(kSpace, NVS_READWRITE, &err);
-  return err == ESP_OK && nvs->set_string(kCharacter, settings.default_character.c_str()) == ESP_OK && nvs->commit() == ESP_OK;
+  JsonDocument doc;
+  write_settings(settings, doc.to<JsonObject>());
+  std::string text;
+  serializeJson(doc, text);
+  return saved::set(kKey, text);
+}
+
+void apply_settings(const Settings &settings) {
+  panel::set_brightness(settings.brightness);
+  stage::set_orientation(settings.orientation);
+  wifi::set_name(settings.name);
 }

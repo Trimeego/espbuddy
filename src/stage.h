@@ -1,6 +1,8 @@
 // The director, shared safely between the task that draws and the web server.
 #pragma once
 #include <functional>
+#include <string>
+#include <vector>
 
 #include "director.h"
 
@@ -8,6 +10,11 @@ namespace stage {
 
 // Starts drawing, with the character called `id`. The display must be ready.
 void start(const Characters &characters, std::string_view id);
+
+// Lines to show under the face instead of the caption. None to go back to it.
+void set_notice(const std::vector<std::string> &lines);
+
+void set_orientation(int degrees);
 
 // Runs `work` while nothing else uses the director. Keep it short: the picture waits.
 void with_director(const std::function<void(Director &, double now)> &work);

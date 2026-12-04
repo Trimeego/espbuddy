@@ -1,6 +1,6 @@
 # ESPBuddy API
 
-ESPBuddy shows a character's face and lets any program on your network change it. Send JSON over HTTP to `http://espbuddy.local`, or to the device's IP address. There is nothing to log in to.
+ESPBuddy shows a character's face and lets any program on your network change it. Send JSON over HTTP to `http://espbuddy.local`, or to the device's IP address. There is nothing to log in to, except for changing Wi-Fi, the password and firmware.
 
 ## Show a face
 
@@ -94,13 +94,6 @@ curl --json '{"character":"night_owl","state":"sleepy"}' http://espbuddy.local/a
 
 Saved characters work everywhere that built-in ones do. Saving one that is on the display shows the new version at once.
 
-Choose the character shown when the device starts:
-
-```sh
-curl -X PATCH --json '{"default_character":"night_owl"}' http://espbuddy.local/api/settings
-curl http://espbuddy.local/api/settings
-```
-
 Delete a character. If it is on the display, it stays there until a caller picks another:
 
 ```sh
@@ -111,6 +104,36 @@ curl -X DELETE http://espbuddy.local/api/characters/night_owl
 - Saving is strict: a value the device cannot use returns 422 and names the field, and nothing is saved.
 - Built-in characters cannot be changed. The device holds 100 saved ones.
 - To avoid overwriting someone else's change, send the character's `ETag` header back as `If-Match`, or `If-None-Match: *` to only create. If the character is not as you expected, you get 412.
+
+## Settings
+
+```sh
+curl http://espbuddy.local/api/settings
+curl -X PATCH --json '{"brightness":60,"default_character":"alley_cat"}' http://espbuddy.local/api/settings
+```
+
+| Setting | Meaning |
+|---|---|
+| `name` | The address is `http://<name>.local`. Lowercase letters, digits and hyphens |
+| `default_character` | Shown when the device starts |
+| `orientation` | 0, 90, 180 or 270 degrees |
+| `brightness` | 5 to 100 percent |
+| `idle_minutes` | Before the face falls asleep; 0 for never |
+
+If any value is wrong, nothing changes.
+
+### Protected
+
+These need the device password, in Base64, as a bearer token. Someone connected to the device's own hotspot does not need it.
+
+```text
+PASSWORD=$(printf %s 'the device password' | base64)
+curl -X PUT -H "Authorization: Bearer $PASSWORD" --json '{"name":"My Wi-Fi","password":"its password"}' http://espbuddy.local/api/wifi
+curl -X PUT -H "Authorization: Bearer $PASSWORD" --json '{"password":"a new device password"}' http://espbuddy.local/api/password
+curl -X POST -H "Authorization: Bearer $PASSWORD" http://espbuddy.local/api/factory-reset
+```
+
+The device goes back to its old Wi-Fi if the new one does not work. `GET /api/wifi` says how it went, and `GET /api/wifi/networks` lists the networks nearby. Five wrong passwords block everyone for 30 seconds.
 
 ## Show a character to your users
 

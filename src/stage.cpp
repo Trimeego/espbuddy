@@ -1,5 +1,6 @@
 #include "stage.h"
 
+#include <atomic>
 #include <mutex>
 
 #include "esp_attr.h"
@@ -14,6 +15,8 @@ namespace {
 
 std::mutex lock;
 Director *director;
+std::vector<std::string> notice;
+std::atomic<int> quarter_turns;
 DRAM_ATTR face::Canvas canvas;
 
 double now() { return static_cast<double>(esp_timer_get_time()) / 1e6; }
@@ -24,15 +27,21 @@ void draw(void *) {
     face::Pose pose;
     face::Character character;
     std::string caption;
+    std::vector<std::string> lines;
     const double t = now();
     {
       const std::lock_guard guard(lock);
       pose = director->step(t);
       character = director->character();
       caption = director->caption();
+      lines = notice;
     }
-    face::draw(canvas, character, pose, t);
-    face::draw_caption(canvas, character, caption);
+    if (lines.empty()) {
+      face::draw(canvas, character, pose, t, quarter_turns);
+      face::draw_caption(canvas, character, caption);
+    } else {
+      face::draw_notice(canvas, character, pose, t, lines, quarter_turns);
+    }
     screen::show(canvas);
   }
 }
@@ -43,6 +52,13 @@ void start(const Characters &characters, std::string_view id) {
   director = new Director(esp_random(), characters, id);
   xTaskCreatePinnedToCore(draw, "draw", 8192, nullptr, 5, nullptr, 1);
 }
+
+void set_notice(const std::vector<std::string> &lines) {
+  const std::lock_guard guard(lock);
+  notice = lines;
+}
+
+void set_orientation(int degrees) { quarter_turns = degrees / 90; }
 
 void with_director(const std::function<void(Director &, double now)> &work) {
   const std::lock_guard guard(lock);
