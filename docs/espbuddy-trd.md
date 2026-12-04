@@ -72,7 +72,7 @@ A character emotion platform on a small display: a web-based character builder s
 
 ### 3.1. Reference design
 
-The [ESPBuddy Character Lab](https://claude.ai/artifact/BnbxWJbahbacdBhvw2JsHJ) (version `1796253774-c46d`) is the reference for geometry, the parameter model, state values, motion, timing and presets. It supersedes `Gemini-trd.md` where they differ, including that document's states, part names, `/api/state` payload and MQTT topics. This TRD also replaces the unfinished sections of the Character Factory design spec.
+The [ESPBuddy Character Lab](../web/reference/character-lab.html) (version `1796253774-c46d`) is the reference for geometry, the parameter model, state values, motion, timing and presets. It supersedes the first draft of these requirements where they differ, including that document's states, part names, `/api/state` payload and MQTT topics. This TRD also replaces the unfinished sections of the Character Factory design spec.
 
 The first implementation task is to commit the Lab's source to this repository, so the reference cannot change underneath the firmware.
 

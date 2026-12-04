@@ -1,53 +1,175 @@
 # ESPBuddy
 
-A character that lives on a small display and shows how it feels. Build faces in your browser, and let any program on your network change the expression with one request.
+**A character on a small display that any program can make feel something.**
+
+Design a face in your browser, watch it appear on the display as you edit, and change its expression with one HTTP request.
 
 ![The ten built-in characters](docs/guide/characters.webp)
 
 ```sh
-curl --json '{"character":"alley_cat","state":"happy","caption":"Hello"}' http://espbuddy.local/api/express
+curl --json '{"character":"alley_cat","state":"curious","caption":"Hello there"}' http://espbuddy.local/api/express
 ```
 
-- **Ten characters, 21 expressions,** with speaking, gestures and captions
-- **Character Lab,** to make your own and see them on the display while you edit
-- **Demo reel,** to show it all off
-- **No cloud:** everything is served by the device, and works without the internet
+- **10 characters and 21 expressions.** Any expression works on any character, at any intensity.
+- **Alive by itself.** It blinks, looks around, talks, reacts to touch and falls asleep.
+- **Character Lab.** Build, save and share your own characters in the browser.
+- **Plain HTTP and JSON.** No SDK, account or cloud. It works without the internet.
+- **Updates over Wi-Fi.** If new firmware fails to start, the device goes back to the one before.
 
-## What you need
+**Contents:** [Quick start](#quick-start) · [Use the API](#use-the-api) · [How it works](#how-it-works) · [Develop](#develop) · [Troubleshooting](#troubleshooting) · [Security](#security)
 
-An ESP32-S3-4848S040 board: 4 inches, 480 × 480, with touch. Boards sold under this name vary. The pins and settings that work are in the [requirements](docs/espbuddy-trd.md#41-hardware).
+> **Status:** 1.0.0 runs on real hardware. A 7-day endurance test is in progress.
 
-## Install
+## Quick start
 
-1. Install [PlatformIO](https://platformio.org), connect the board over USB and run `pio run -t upload`.
-2. On your phone, join the Wi-Fi network the display names, and follow the page that opens. Stay close to the device.
-3. Open `http://espbuddy.local`.
+You need an **ESP32-S3-4848S040** board (4 inches, 480 × 480, touch, 16 MB flash, 8 MB PSRAM), a USB cable and [PlatformIO](https://docs.platformio.org/en/latest/core/installation/index.html). Boards sold under this name vary, so compare yours with the [pins](docs/espbuddy-trd.md#41-hardware) if the display stays dark.
 
-Later updates need no cable: use the settings page, or run `pio run -t ota`. If new firmware does not start properly, the device goes back to the one before.
+```sh
+git clone https://github.com/Trimeego/espbuddy.git
+cd espbuddy
+pio run -t upload
+```
 
-**Forgot the device password, or changed routers?** Type `setup` in `pio device monitor` to open the device's own Wi-Fi again.
+The first build downloads the ESP32 tools and takes several minutes. Then:
 
-## Use it from a program
+1. On your phone, join the Wi-Fi network named on the display. Stay close to the device.
+2. Follow the page that opens to choose your Wi-Fi and a device password.
+3. Open **http://espbuddy.local** and make a face.
 
-- [Guide](docs/guide.md): characters, expressions, intensity, speaking, and how to make a face
-- [API reference](docs/api.md): every request and field
+| Page | What it is for |
+|---|---|
+| `/` | Character Lab |
+| `/demo` | Demo reel of every character and expression |
+| `/settings` | Display, name, Wi-Fi, password and firmware |
+| `/guide`, `/api` | The documentation, served by the device |
 
-The device serves both too, at `/guide` and `/api`.
+## Use the API
 
-## Security
+Show something for 5 seconds, then go back to neutral:
 
-Anyone on your network can show faces and change saved characters. Firmware, Wi-Fi and factory reset need the device password. Other websites cannot reach the device through your browser. There is no HTTPS, so use it on a network you trust.
+```sh
+curl --json '{"state":"surprised","duration_ms":5000}' http://espbuddy.local/api/express
+```
+
+Grow more annoyed the longer nobody responds:
+
+```sh
+curl --json '{"state":"annoyed","escalate":[{"after_ms":10000,"intensity":0.6},{"after_ms":45000,"state":"furious"}]}' http://espbuddy.local/api/express
+```
+
+Save a character of your own, and use it like a built-in one:
+
+```sh
+curl -X PUT --json '{"name":"Night Owl","parts":{"eye":"ring"},"palette":{"bg":"#0b0d10","eye":"#ffcc00"}}' http://espbuddy.local/api/characters/night_owl
+curl --json '{"character":"night_owl","state":"sleepy"}' http://espbuddy.local/api/express
+```
+
+From Python, with nothing to install:
+
+```python
+import json, urllib.request
+
+def express(**message):
+    request = urllib.request.Request("http://espbuddy.local/api/express", json.dumps(message).encode(), {"Content-Type": "application/json"})
+    return json.load(urllib.request.urlopen(request, timeout=5))
+
+express(gesture="wink")
+```
+
+| Request | What it does |
+|---|---|
+| `POST /api/express` | Change the face |
+| `GET /api/state` | What is showing now |
+| `GET /api/catalog` | Every expression, gesture, part and character |
+| `GET /api/characters/{id}/image` | A picture of a character, for your own interface |
+| `PUT`, `DELETE /api/characters/{id}` | Save or delete a character |
+| `POST /api/demo` | Play the demo reel |
+
+**Start with the [guide](docs/guide.md)** to choose characters, expressions and intensity. The **[API reference](docs/api.md)** has every request and field.
+
+![All 21 expressions on one character](docs/guide/expressions.webp)
+
+## How it works
+
+```mermaid
+flowchart LR
+  you[Your program] -->|JSON| api[Web server]
+  lab[Character Lab] -->|JSON| api
+  api --> director[Director: what to show now]
+  touch[Touch] --> director
+  saved[(Saved characters)] --> director
+  director --> face[Face renderer]
+  face -->|30 pictures a second| panel[Display]
+```
+
+Faces are drawn from simple shapes, not stored as pictures. That is why any expression works on any character.
+
+| Folder | Contents |
+|---|---|
+| `lib/face` | Draws and animates faces. Runs on your computer too |
+| `lib/director` | Decides what to show: messages, demo reel, sleep and touch |
+| `lib/characters`, `lib/recipe` | Saved characters, and reading them from JSON |
+| `lib/network`, `lib/settings` | Connecting to Wi-Fi, and checking settings |
+| `src` | The device: display, touch, Wi-Fi, web server and updates |
+| `web` | The pages the device serves |
+| `vocabulary` | The characters and expressions, shared by the firmware and the Lab |
+| `test`, `tools` | Tests and build scripts |
+| `docs`, `plans` | Guide, API, requirements and design decisions |
 
 ## Develop
 
-| Command | What it does |
-|---|---|
-| `test/run.sh` | Builds the face code on your computer and compares every picture with the Lab. Needs Node (`npm install`), Chrome and one firmware build first |
-| `test/device.py` | Runs every example in the documentation on a device |
-| `node test/lab.mjs` | Uses the Lab in a browser |
-| `node test/other_sites.mjs` | Checks that other websites cannot change the device |
-| `test/stress.py <firmware.bin>` | Saves, uploads and downloads while the heaviest face animates |
-| `test/soak.py` | Sends a message every 5 seconds for 7 days, and reports on it |
-| `test/update.py` | Installs good, damaged and crashing firmware |
+```sh
+pio run             # build
+pio run -t upload   # install over USB
+pio run -t ota      # install over Wi-Fi
+```
 
-Tests on a device put back what they change. The [plan](plans/espbuddy-plan.md) says how the code is organized. Third-party licenses are in [THIRD_PARTY.md](THIRD_PARTY.md).
+Installing over Wi-Fi needs the device password, from `ESPBUDDY_PASSWORD` or from the Mac keychain:
+
+```sh
+security add-generic-password -a espbuddy -s espbuddy -w
+```
+
+Set `ESPBUDDY_HOST` if you renamed the device.
+
+### Tests
+
+**Without a device.** This compares the firmware's faces with the Lab's, picture by picture. It needs Python 3, Node, Google Chrome and a C++20 compiler:
+
+```sh
+pio run             # once, to download a library the tests use
+npm install
+test/run.sh
+```
+
+**With a device** at `espbuddy.local`. These show test faces while they run, then put back what they change. They were written on a Mac.
+
+| Command | What it checks |
+|---|---|
+| `python3 test/device.py` | Every example in the documentation |
+| `node test/lab.mjs` | The Lab, in Chrome. Add `firefox` or `webkit` for others |
+| `node test/other_sites.mjs` | Other websites cannot change the device |
+| `python3 test/stress.py .pio/build/device/firmware.bin` | Smooth animation during saves, uploads and downloads |
+| `python3 test/soak.py` | 7 days of messages. Add `report` for the results |
+
+### Contributing
+
+Issues and pull requests are welcome. Run `test/run.sh` first, and say which board you tried it on. The [requirements](docs/espbuddy-trd.md) and [plan](plans/espbuddy-plan.md) explain why things are the way they are.
+
+## Troubleshooting
+
+| Problem | Try |
+|---|---|
+| `espbuddy.local` does not open | Use the IP address, which your router lists. Some networks block `.local` names |
+| `curl` works but your program gets "No route to host" | On a Mac, allow it in System Settings > Privacy & Security > Local Network |
+| Your phone does not list the setup network | Move closer. The signal is weak |
+| You changed routers or forgot the device password | Connect USB, run `pio device monitor` and type `setup`. The device opens its own Wi-Fi again |
+| USB upload fails | Lower `upload_speed` in `platformio.ini` to 115200 |
+
+## Security
+
+Use ESPBuddy on a network you trust. Anyone on it can show faces and change saved characters, and there is no HTTPS. Firmware, Wi-Fi and factory reset need the device password. The device refuses requests from other websites.
+
+## License
+
+[MIT](LICENSE). Libraries and fonts have their [own licenses](THIRD_PARTY.md).
