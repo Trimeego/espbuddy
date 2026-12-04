@@ -85,7 +85,7 @@ async function test() {
   await sleep(2500);
   check(await page.getAttribute('#live', 'aria-pressed') === 'true', 'stays on while nobody else changes the display');
   await express({character: 'cyclops', state: 'happy', caller: 'Doorbell'});
-  await page.waitForFunction(() => /Doorbell/.test(document.querySelector('#status').textContent), null, {timeout: 15000}).catch(() => {});
+  await sleep(3000);
   check(await page.getAttribute('#live', 'aria-pressed') === 'false' && /Doorbell/.test(await status()), 'turns off when another caller takes over: ' + await status());
   check((await state()).character === 'cyclops', 'leaves the other caller on the display');
 

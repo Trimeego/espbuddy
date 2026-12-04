@@ -332,7 +332,7 @@ struct Expression {            // everything a message with `state` replaces
 ### Phase 9: Hardening and release
 
 > [!NOTE]
-> Known issue (2026-12-03): some requests stall for 1 to 2 seconds, with phase 5 and phase 6 firmware alike. The radio link and free memory look fine. On the computer, connections stay half closed after each request.
+> Known issue (2026-12-03), cause unknown: for minutes at a time, many replies take 1 to 3 seconds, although connecting stays fast. It stops by itself, without a restart. Seen with phase 5 and phase 6 firmware; both also ran without it. Separately, the computer's connections to the device stay half closed after each request.
 
 **Delivers:** Version 1.0.
 
