@@ -73,7 +73,7 @@ Use whichever name fits your program. `/api/state` reports both the main name (`
 ![Four expressions at intensity 0.2 to 1](guide/intensity.png)
 
 - The default is 0.7. Some of the other names above have their own: `annoyed` is `angry` at 0.35, and `furious` is `angry` at 1. An `intensity` in your message always wins.
-- Higher intensity means a stronger pose and more movement. Extras such as tears and sparkles appear at the levels in the table above.
+- Higher intensity means a stronger pose and more movement. Extras such as tears and sparkles appear at the levels in the table above, whoever the character is.
 - A character's expressiveness multiplies the pose, so Stoic Veteran reacts less than Kawaii Pet to the same message.
 
 To react more the longer something goes on, let the device raise the intensity, so your program does not have to keep sending:
@@ -136,7 +136,7 @@ A **caption** is one line of up to 64 characters under the face. If it is too wi
 | `{"gesture":"nod"}` | Nods; still thinking, with the caption |
 | `{"caption":"Almost done"}` | Only the caption changes |
 | `{"state":"happy"}` | Happy, and the caption is gone |
-| `{"state":"happy","duration_ms":5000}` | Happy for 5 seconds, then neutral, or the state in `then` |
+| `{"state":"happy","duration_ms":5000}` | Happy for 5 seconds, then neutral, or the state in `then`. A caption goes away with it |
 
 ## Make your own character
 
@@ -196,7 +196,7 @@ Values: `none`, `round`, `visor`
 
 ### Layout
 
-Positions are in pixels on the 480 × 480 display. X grows to the right and Y grows downward.
+Positions are in pixels on the 480 × 480 display. Eyes and mouth are measured from the middle of the face, with X to the right and Y downward. Brows and cheeks follow the eyes: a larger `browX` moves the brows closer together, and a larger `cheekX` moves the cheeks apart.
 
 | Field | Range | Default | Meaning |
 |---|---|---|---|
