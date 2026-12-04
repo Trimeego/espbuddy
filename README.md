@@ -30,7 +30,9 @@ cd espbuddy
 pio run -t upload
 ```
 
-The first build downloads the ESP32 tools and takes several minutes. Then:
+The first build downloads the ESP32 tools and takes several minutes. To skip building, install the [latest release](https://github.com/Trimeego/espbuddy/releases/latest) instead.
+
+Then:
 
 1. On your phone, join the Wi-Fi network named on the display. Stay close to the device.
 2. Follow the page that opens to choose your Wi-Fi and a device password.
