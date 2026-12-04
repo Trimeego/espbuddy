@@ -251,7 +251,7 @@ The trust model is a home network: anyone on it can show faces and manage charac
 | Memory | 16 MB flash, 8 MB octal PSRAM | **Confirmed** on the connected board, 2026-12-03 |
 | Display | ST7701S, 16-bit RGB, 16 MHz pixel clock (61 Hz refresh) | **Confirmed**, clean and steady |
 | Touch | GT911 over I²C (SDA 19, SCL 45, address 0x5D), turned 180 degrees from the picture | **Confirmed** |
-| Backlight | GPIO38 | **Confirmed** on and off; dimming not tested yet |
+| Backlight | GPIO38 | **Confirmed**, including dimming |
 | Data pins, lowest bit first | Red 11, 12, 13, 14, 0; green 8, 20, 3, 46, 9, 10; blue 4, 5, 6, 7, 15 | **Confirmed** |
 
 Pin sources: [ESPHome](https://devices.esphome.io/devices/guition-esp32-s3-4848s040) and [HomeDing](https://homeding.github.io/boards/esp32s3/panel-4848S040.htm). Boards sold under this name vary between revisions.

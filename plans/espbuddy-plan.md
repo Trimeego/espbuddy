@@ -318,7 +318,7 @@ struct Expression {            // everything a message with `state` replaces
 ### Phase 8: Sleep and touch
 
 > [!NOTE]
-> **Status: in-progress** (started 2026-12-03). Done first, on request: the guide and API reference served from the device, and a demo reel page. Sleep works on the device. Touch runs on it, but nobody has tried it with a finger yet.
+> **Status: complete** (2026-12-04). Notes: touch and sleep confirmed on the device. Added on request: the guide and API reference served from the device, and a demo reel page.
 
 **Delivers:** The display rests when nothing is happening and reacts when touched.
 
@@ -338,6 +338,8 @@ struct Expression {            // everything a message with `state` replaces
 ### Phase 9: Hardening and release
 
 > [!NOTE]
+> **Status: in-progress** (started 2026-12-04).
+>
 > Known issue (2026-12-03), cause unknown: for minutes at a time, many replies take 1 to 3 seconds, although connecting stays fast. It stops by itself, without a restart. Seen with phase 5 and phase 6 firmware; both also ran without it. Separately, the computer's connections to the device stay half closed after each request.
 
 **Delivers:** Version 1.0.
@@ -352,7 +354,7 @@ struct Expression {            // everything a message with `state` replaces
 4. Try to change the device from a page on another website.
 5. Finish `README.md` and `docs/api.md`, and include third-party licenses.
 
-**Done when:** All 10 acceptance criteria in the TRD pass.
+**Done when:** All 11 acceptance criteria in the TRD pass.
 
 ## Backlog
 
@@ -373,4 +375,5 @@ struct Expression {            // everything a message with `state` replaces
 | 7. Live edits within 200 ms | 4 |
 | 8. Other websites cannot control it | 3, 9 |
 | 9. Bad firmware rolls back | 7 |
-| 10. Runs for 7 days | 9 |
+| 10. Pictures of every character | 3 |
+| 11. Runs for 7 days | 9 |
