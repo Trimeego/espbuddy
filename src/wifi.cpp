@@ -92,8 +92,11 @@ void set_hotspot(bool on) {
     config.ap.ssid_len = hotspot_name.size();
     std::memcpy(config.ap.password, hotspot_password.data(), hotspot_password.size());
     config.ap.authmode = WIFI_AUTH_WPA2_PSK;
+    config.ap.pairwise_cipher = WIFI_CIPHER_TYPE_CCMP;  // the default also offers TKIP, which is outdated
+    config.ap.pmf_cfg.capable = true;
     config.ap.max_connection = 4;
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
+    ESP_ERROR_CHECK(esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW20));  // like most 2.4 GHz networks; the default is 40 MHz
     ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &config));
   } else {
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));

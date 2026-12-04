@@ -271,7 +271,7 @@ struct Expression {            // everything a message with `state` replaces
 ### Phase 6: Setup and settings
 
 > [!NOTE]
-> **Status: in-progress** (started 2026-12-03). Built and tested from a computer. Still to do: setup from a real phone, the router switched off and back on, a forgotten password, and two devices with one name. Added on request: `POST /api/demo`, a hidden reel of every character and expression.
+> **Status: in-progress** (started 2026-12-03). Set up from an iPhone on 2026-12-03. The phone has to be near the device: the hotspot was not listed from 40 feet away. Still to do: the router switched off and back on, a forgotten password, factory reset, and two devices with one name. Added on request: `POST /api/demo`, a hidden reel of every character and expression.
 
 **Delivers:** A new device goes from power-on to working using only a phone.
 
