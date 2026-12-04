@@ -89,7 +89,10 @@ void files() {
 
   // The list has the same order after a restart.
   std::string order, later;
-  for (const char *id : {"owl", "owl_2", "ant"}) e.id = id, CHECK(all.save(e));
+  for (const char *id : {"owl", "owl_2", "ant"}) {
+    e.id = id;
+    CHECK(all.save(e));
+  }
   for (const CharacterEntry &c : all.all()) order += c.id + " ";
   for (const CharacterEntry &c : Characters(kFolder, skipped).all()) later += c.id + " ";
   CHECK(order == later && order.ends_with(" ant owl owl_2 "));
