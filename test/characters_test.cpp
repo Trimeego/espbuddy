@@ -86,6 +86,13 @@ void files() {
   d.express(message.as<JsonObjectConst>(), 1, warnings);
   CHECK(d.character().layout.eye_x == 7);
   CHECK(Characters("build/nowhere", skipped).save(e) == false);
+
+  // The list has the same order after a restart.
+  std::string order, later;
+  for (const char *id : {"owl", "owl_2", "ant"}) e.id = id, CHECK(all.save(e));
+  for (const CharacterEntry &c : all.all()) order += c.id + " ";
+  for (const CharacterEntry &c : Characters(kFolder, skipped).all()) later += c.id + " ";
+  CHECK(order == later && order.ends_with(" ant owl owl_2 "));
 }
 
 }  // namespace

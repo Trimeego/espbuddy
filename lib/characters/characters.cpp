@@ -100,7 +100,10 @@ bool Characters::save(CharacterEntry entry) {
   if (!replace_file(path(entry.id), text)) return false;
   entry.etag = etag(text);
   if (const CharacterEntry *old = find(entry.id)) all_[old - all_.data()] = std::move(entry);
-  else all_.push_back(std::move(entry));
+  else {  // in the same order as after a restart
+    const auto after = std::find_if(all_.begin(), all_.end(), [&](const CharacterEntry &e) { return !e.built_in && e.id > entry.id; });
+    all_.insert(after, std::move(entry));
+  }
   return true;
 }
 
