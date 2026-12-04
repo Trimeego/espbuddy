@@ -22,8 +22,11 @@ class Director {
   // Call after saving a character, in case it is the one showing.
   void character_saved(const CharacterEntry &entry);
 
-  // Runs through every character and expression, then goes back to what was showing. Any message stops it.
-  void play_demo(double seconds_each, double now);
+  // Plays the reel that a message to POST /api/demo describes, then goes back to what was showing. Any other message stops it.
+  void play_demo(JsonObjectConst options, double now, std::vector<Problem> &warnings);
+  void stop_demo();
+  int demo_scenes() const { return static_cast<int>(reel_.scenes.size()); }
+  double demo_seconds() const { return 2 * reel_.title_time() + reel_.each * demo_scenes(); }
 
   // The body of GET /api/state.
   void write_state(JsonObject out, double now) const;
@@ -31,7 +34,7 @@ class Director {
   // The pose to draw now. Call once per frame.
   face::Pose step(double now);
   const face::Character &character() const { return animator_.character(); }
-  std::string caption() const { return reel_.empty() ? shown_.caption : ""; }
+  std::string caption() const { return reel_.scenes.empty() ? shown_.caption : reel_.caption; }
 
  private:
   struct Step {
@@ -65,6 +68,7 @@ class Director {
   void expire(double now);  // moves on from a face whose time is up
   void show(double now);
   void wear(const face::Character &look);
+  bool show_reel(double now);  // false once it is over
 
   face::Animator animator_;
   const Characters &characters_;
@@ -72,11 +76,20 @@ class Director {
   face::Character look_;  // and a copy of it, because it may be deleted
   face::Character worn_;  // look_ with any overrides
   struct Scene {
-    face::Character look;
-    Now now;
+    uint8_t who, state;
   };
-  std::vector<Scene> reel_;  // the demo, while it plays
-  double reel_started_ = 0, reel_each_ = 1;
+  // The demo. It has no scenes unless it plays.
+  struct Reel {
+    std::vector<CharacterEntry> cast;  // copied, because characters can be saved or deleted while it plays
+    std::vector<Scene> scenes;
+    double started = 0, each = 1;
+    float intensity = .9f;
+    bool loop = false, speak = false, gestures = false, names = true, states = true;
+    std::string title, caption;
+    int at = -2;  // the scene showing, with the title before the first (-1) and after the last
+    double title_time() const { return title.empty() ? 0 : 2.5; }
+  } reel_;
+  face::Random random_;
   Expression shown_;
   Now posed_;
   double last_message_ = 0;

@@ -40,29 +40,29 @@ def wrap(cells, n):
 
 
 def save(name, picture):
-    picture.save(OUT / name, optimize=True)
+    picture.save(OUT / f"{name}.webp", lossless=True, quality=100, method=6)
 
 
 def movie(name, rows, size, frames):
     """Rows of (label, frames)."""
     stills = [sheet([[(label, f[i]) for label, f in row] for row in rows], size) for i in range(frames)]
-    palette = stills[frames // 2].quantize(128)
-    stills = [s.quantize(palette=palette, dither=Image.Dither.NONE) for s in stills]
-    stills[0].save(OUT / name, save_all=True, append_images=stills[1:], duration=66, loop=0, optimize=True)
+    palette = stills[frames // 2].quantize(64)  # fewer colors pack better
+    stills = [s.quantize(palette=palette, dither=Image.Dither.NONE).convert("RGB") for s in stills]
+    stills[0].save(OUT / f"{name}.webp", save_all=True, append_images=stills[1:], duration=66, loop=0, lossless=True, quality=100, method=6)
 
 
 STATES, MODEL = list(VOCABULARY["states"]), "friendly_companion"
 CHARACTERS = list(VOCABULARY["characters"])
 OUT.mkdir(exist_ok=True)
 
-save("characters.png", sheet(wrap([(c, draw(c)) for c in CHARACTERS], 5), 180))
-save("expressions.png", sheet(wrap([(s, draw("alley_cat", s)) for s in STATES], 7), 150))
-save("intensity.png", sheet([[(f"{s} {n}", draw("alley_cat", s, n)) for n in (0.2, 0.4, 0.6, 0.8, 1)] for s in ("happy", "sad", "angry", "scared")], 180))
+save("characters", sheet(wrap([(c, draw(c)) for c in CHARACTERS], 5), 180))
+save("expressions", sheet(wrap([(s, draw("alley_cat", s)) for s in STATES], 7), 150))
+save("intensity", sheet([[(f"{s} {n}", draw("alley_cat", s, n)) for n in (0.2, 0.4, 0.6, 0.8, 1)] for s in ("happy", "sad", "angry", "scared")], 180))
 for part, spec in VOCABULARY["parts"].items():
     if part != "highlight":
         who, more = {"eye": ("classic_bot", {}), "mouth": (MODEL, {"mouthOpen": 0.35}), "cheeks": (MODEL, {"blush": 0.6})}.get(part, (MODEL, {}))
         cells = [(v, draw(who, **{part: v}, **more)) for v in spec["values"]]
-        save(f"{part}.png", sheet(wrap(cells, 6), 150))
+        save(part, sheet(wrap(cells, 6), 150))
 speakers = ["friendly_companion", "alley_cat", "pixel_pal", "classic_bot"]
-movie("speaking.gif", [[(c, tool("animate", c, "happy", 0.5, 45, "speak")) for c in speakers]], 180, 45)
-movie("gestures.gif", wrap([(g, tool("animate", MODEL, "neutral", 0.7, 27, g)) for g in VOCABULARY["gestures"]], 6), 150, 27)
+movie("speaking", [[(c, tool("animate", c, "happy", 0.5, 45, "speak")) for c in speakers]], 180, 45)
+movie("gestures", wrap([(g, tool("animate", MODEL, "neutral", 0.7, 27, g)) for g in VOCABULARY["gestures"]], 6), 150, 27)

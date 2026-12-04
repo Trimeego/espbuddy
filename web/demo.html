@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ESPBuddy demo reel</title>
+<link rel="stylesheet" href="lab.css">
+<style>
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 12px}
+.form .checks label,.form .switches label{display:flex;align-items:center;gap:8px;min-height:36px;color:var(--ink)}
+.checks input,.switches input{width:20px;height:20px;accent-color:var(--acc);flex:none}
+.switches{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:0 12px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.play{position:sticky;bottom:0;background:var(--bg);padding:12px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.play p{flex:1 1 180px}
+#play{background:var(--accbg);border-color:var(--acc)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main class="form">
+<p><a href="/">Character Lab</a></p>
+<h1>Demo reel</h1>
+<p>Pick a reel and it plays on the display. Change anything below to make it your own.</p>
+<div class="chips" id="presets"></div>
+
+<section class="card ctl">
+ <h2>Show</h2>
+ <label>Each face stays for <span><output id="secondsout"></output> seconds</span><input type="range" id="seconds" min="0.2" max="5" step="0.1"></label>
+ <label>Intensity <output id="intensityout"></output><input type="range" id="intensity" min="0.1" max="1" step="0.05"></label>
+ <label>Order<select id="style"><option value="mix">Each expression on the next character</option><option value="every">Every character in every expression</option></select></label>
+ <label>Captions<select id="captions"><option value="both">Character and expression</option><option value="character">Character</option><option value="expression">Expression</option><option value="off">None</option></select></label>
+ <label>Title, at the start and end<input type="text" id="title" maxlength="64" placeholder="Meet ESPBuddy" autocomplete="off"></label>
+ <div class="switches">
+  <label><input type="checkbox" id="shuffle">Shuffle</label>
+  <label><input type="checkbox" id="loop">Repeat until stopped</label>
+  <label><input type="checkbox" id="speak">Talking</label>
+  <label><input type="checkbox" id="gestures">Gestures</label>
+ </div>
+</section>
+<section class="card ctl"><div class="head"><h2>Characters</h2><button type="button" data-all="characters">All or none</button></div><div class="checks" id="characters"></div></section>
+<section class="card ctl"><div class="head"><h2>Expressions</h2><button type="button" data-all="states">All or none</button></div><div class="checks" id="states"></div></section>
+<section class="card ctl"><h2>From a program</h2><pre id="command"></pre></section>
+
+<div class="play"><button id="play">Play</button><button id="stop">Stop</button><p id="result" role="status">Loading…</p></div>
+</main>
+<script src="device.js"></script>
+<script>
+const say = (text, warn) => { $('#result').textContent = text; $('#result').classList.toggle('warn', !!warn); };
+const BASE = {seconds: 1, intensity: .9, style: 'mix', captions: 'both', title: '', shuffle: false, loop: false, speak: false, gestures: false, characters: null, states: null};
+const PRESETS = {
+  Highlights: {},
+  'Meet the cast': {title: 'Meet the cast', seconds: 2, captions: 'character', speak: true, characterEach: true},
+  'Every emotion': {captions: 'expression', one: true},
+  'Full show': {style: 'every', seconds: .6, title: 'Every face, every feeling'},
+  'Rapid fire': {seconds: .3, shuffle: true, intensity: 1, captions: 'off'},
+  Party: {seconds: .8, shuffle: true, loop: true, gestures: true, intensity: 1, captions: 'off', states: ['happy', 'excited', 'love', 'smug', 'surprised', 'dizzy']},
+  'Surprise me': {random: true},
+};
+const CHEERFUL = ['happy', 'excited', 'curious', 'smug', 'love', 'surprised', 'listening'];
+const any = list => list[Math.floor(Math.random() * list.length)];
+const boxes = (id, on) => [...$('#' + id).querySelectorAll('input')].filter(b => !on || b.checked);
+const picked = id => boxes(id, true).map(b => b.value);
+
+function options() {
+  const o = {style: $('#style').value, step_ms: Math.round($('#seconds').value * 1000), intensity: +$('#intensity').value, captions: $('#captions').value};
+  if ($('#title').value.trim()) o.title = $('#title').value.trim();
+  for (const k of ['shuffle', 'loop', 'speak', 'gestures']) if ($('#' + k).checked) o[k] = true;
+  for (const k of ['characters', 'states']) if (picked(k).length < boxes(k).length) o[k] = picked(k);
+  return o;
+}
+const time = s => s < 60 ? `${Math.round(s)} seconds` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
+function update() {
+  $('#secondsout').textContent = (+$('#seconds').value).toFixed(1);
+  $('#intensityout').textContent = (+$('#intensity').value).toFixed(2);
+  const o = options(), who = picked('characters').length, states = picked('states').length;
+  const scenes = o.style === 'every' ? who * states : Math.max(who, states);
+  $('#play').disabled = !who || !states;
+  say(!who || !states ? 'Pick at least one character and one expression.' : `${scenes} faces, ${time(scenes * o.step_ms / 1000 + (o.title ? 5 : 0))}${o.loop ? ', repeating' : ''}`);
+  $('#command').textContent = `curl --json '${JSON.stringify(o).replaceAll("'", "'\\''")}' ${location.origin}/api/demo`;
+}
+function use(preset) {
+  const p = {...BASE, ...preset}, all = boxes('characters').map(b => b.value);
+  if (p.characterEach) p.states = CHEERFUL;
+  if (p.one) p.characters = [any(all)];
+  if (p.random) Object.assign(p, {seconds: any([.5, .8, 1, 1.5]), style: 'mix', shuffle: true, speak: any([true, false]), gestures: any([true, false]), captions: any(['both', 'character', 'expression'])});
+  for (const k of ['seconds', 'intensity', 'style', 'captions', 'title']) $('#' + k).value = p[k];
+  for (const k of ['shuffle', 'loop', 'speak', 'gestures']) $('#' + k).checked = p[k];
+  for (const k of ['characters', 'states']) for (const b of boxes(k)) b.checked = !p[k] || p[k].includes(b.value);
+  update();
+}
+async function play() {
+  try {
+    const r = await api('demo', options());
+    say(`Playing ${r.scenes} faces, ${$('#loop').checked ? 'until you stop it' : time(r.seconds)}.`);
+  } catch (e) { say(e.message, true); }
+}
+$('#play').onclick = play;
+$('#stop').onclick = async () => { try { await api('demo', undefined, 'DELETE'); say('Stopped.'); } catch (e) { say(e.message, true); } };
+for (const b of document.querySelectorAll('[data-all]'))
+  b.onclick = () => { const list = boxes(b.dataset.all), on = !list.every(x => x.checked); for (const x of list) x.checked = on; update(); };
+document.querySelector('main').addEventListener('input', update);
+$('#presets').replaceChildren(...Object.entries(PRESETS).map(([name, preset]) => {
+  const b = document.createElement('button');
+  b.textContent = name;
+  b.onclick = () => { use(preset); play(); };
+  return b;
+}));
+const check = (value, name) => {
+  const l = document.createElement('label'), i = document.createElement('input');
+  i.type = 'checkbox'; i.value = value; i.checked = true;
+  l.append(i, name);
+  return l;
+};
+(async () => {
+  const c = await api('catalog');
+  $('#characters').replaceChildren(...c.characters.map(x => check(x.id, x.name)));
+  $('#states').replaceChildren(...Object.keys(c.states).map(s => check(s, s[0].toUpperCase() + s.slice(1))));
+  use({});
+})().catch(e => say(e.message, true));
+</script>
+</body>
+</html>

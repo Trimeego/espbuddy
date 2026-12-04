@@ -1,6 +1,6 @@
 # Using ESPBuddy characters
 
-This guide is for anyone, human or coding agent, adding ESPBuddy to a program. It explains what a face is made of and how to choose what to show. [api.md](api.md) is the reference for every request and field.
+This guide is for anyone, human or coding agent, adding ESPBuddy to a program. It explains what a face is made of and how to choose what to show. The [API reference](api.md) covers every request and field.
 
 Every face is a combination of:
 
@@ -21,7 +21,7 @@ There is nothing to log in to. The lists below match the firmware this guide cam
 
 ## Characters
 
-![The ten built-in characters](guide/characters.png)
+![The ten built-in characters](guide/characters.webp)
 
 | Id | Name | Looks like | Mouth | Expressiveness |
 |---|---|---|---|---|
@@ -40,7 +40,7 @@ Leave out `character` to keep whoever is showing. To let your users choose, show
 
 ## Expressions
 
-![Every expression on Alley Cat, at the default intensity](guide/expressions.png)
+![Every expression on Alley Cat, at the default intensity](guide/expressions.webp)
 
 | State | Use it for | Other names (with their own intensity) | Appears as intensity rises |
 |---|---|---|---|
@@ -70,7 +70,7 @@ Use whichever name fits your program. `/api/state` reports both the main name (`
 
 ## Intensity
 
-![Four expressions at intensity 0.2 to 1](guide/intensity.png)
+![Four expressions at intensity 0.2 to 1](guide/intensity.webp)
 
 - The default is 0.7. Some of the other names above have their own: `annoyed` is `angry` at 0.35, and `furious` is `angry` at 1. An `intensity` in your message always wins.
 - Higher intensity means a stronger pose and more movement. Extras such as tears and sparkles appear at the levels in the table above, whoever the character is.
@@ -86,7 +86,7 @@ This adds 0.15 after 10 seconds and 0.3 after 45. You can also set [your own ste
 
 ## Speaking
 
-![Three characters speaking, and Classic Bot, which has no mouth](guide/speaking.gif)
+![Three characters speaking, and Classic Bot, which has no mouth](guide/speaking.webp)
 
 Start speaking without changing the expression, and stop:
 
@@ -107,7 +107,7 @@ curl --json '{"state":"happy","speak":{"mode":"babble","duration_ms":4000}}' htt
 
 ## Gestures, gaze and captions
 
-![Every gesture](guide/gestures.gif)
+![Every gesture](guide/gestures.webp)
 
 A **gesture** plays once on top of the current expression: `nod`, `shake`, `bounce`, `wink`, `blink`, `startle`, `glance_left`, `glance_right`, `eyeroll`, `sigh`, `glitch`.
 
@@ -158,37 +158,37 @@ curl --json '{"character":"classic_bot","state":"happy","overrides":{"palette":{
 
 **`eye`**: the shape of the eyes
 
-![Every eye value](guide/eye.png)
+![Every eye value](guide/eye.webp)
 
 Values: `rounded_rect`, `tall_oval`, `wide_visor`, `soft_circle`, `almond`, `anime`, `ring`, `heavy_lid`, `square`, `diamond`, `hexagon`
 
 **`pupil`**: what moves inside the eye when it looks around
 
-![Every pupil value](guide/pupil.png)
+![Every pupil value](guide/pupil.webp)
 
 Values: `none`, `dot`, `iris`, `slit`, `ring`
 
 **`brow`**: eyebrows, which carry much of the expression
 
-![Every brow value](guide/brow.png)
+![Every brow value](guide/brow.webp)
 
 Values: `none`, `flat_bar`, `arched_thin`, `thick_block`, `tapered_blade`, `chevron`, `pill`, `brush`, `maro`, `dotted`
 
 **`mouth`**: needed for speaking
 
-![Every mouth value](guide/mouth.png)
+![Every mouth value](guide/mouth.webp)
 
 Values: `none`, `line`, `arc`, `open`, `tiny`, `cat`, `grille`, `teeth`, `fang`, `wave`, `pixel`, `equalizer`, `ring`
 
 **`cheeks`**: `blush` and `lines` come and go with the expression; the others are always visible
 
-![Every cheeks value](guide/cheeks.png)
+![Every cheeks value](guide/cheeks.webp)
 
 Values: `none`, `blush`, `lines`, `dots`, `rings`, `stripes`, `whiskers`
 
 **`plate`**: a shape behind the face
 
-![Every plate value](guide/plate.png)
+![Every plate value](guide/plate.webp)
 
 Values: `none`, `round`, `visor`
 

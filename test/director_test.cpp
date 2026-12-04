@@ -32,6 +32,13 @@ struct Device {
     director.step(now);
     return *this;
   }
+  Device &play(const char *json) {
+    JsonDocument doc;
+    CHECK(!deserializeJson(doc, json));
+    warnings.clear();
+    director.play_demo(doc.as<JsonObjectConst>(), now, warnings);
+    return *this;
+  }
   std::string get(const char *key) {
     JsonDocument doc;
     director.write_state(doc.to<JsonObject>(), now);
@@ -150,14 +157,34 @@ void demo() {
   Device d;
   d.send("{\"character\":\"cyclops\",\"state\":\"smug\",\"caption\":\"Hi\"," OVERRIDE "}");
   const auto eye = d.director.character().parts.eye;
-  d.director.play_demo(.5, d.now);
-  d.wait(.1);
-  CHECK(!d.custom() && d.director.caption().empty() && d.get("state") == "smug");
-  d.wait(20);
-  CHECK(d.custom() && d.director.character().parts.eye == eye && d.director.caption() == "Hi");
-  d.director.play_demo(.5, d.now);
-  d.wait(.1).send(R"({"gesture":"wink"})");
+  d.play("{}").wait(.1);
+  CHECK(!d.custom() && d.director.caption() == "Classic Bot \u00b7 Neutral" && d.get("state") == "smug" && d.get("demo") == "true");
+  CHECK(d.director.demo_scenes() == 21 && d.director.demo_seconds() == 21);
+  d.wait(20.8);
+  CHECK(d.get("demo") == "true");
+  d.wait(.2);
+  CHECK(d.get("demo") == "false" && d.custom() && d.director.character().parts.eye == eye && d.director.caption() == "Hi");
+  d.play("{}").wait(.1).send(R"({"gesture":"wink"})");
   CHECK(d.custom() && d.director.caption() == "Hi");
+
+  d.play(R"({"style":"every","characters":["cyclops","alley_cat"],"states":["happy","furious"],"step_ms":500,"captions":"character","title":"Hello"})").wait(.1);
+  CHECK(d.warnings.empty() && d.director.demo_scenes() == 4 && d.director.demo_seconds() == 7 && d.director.caption() == "Hello");
+  d.wait(2.5);
+  CHECK(d.director.caption() == "Cyclops");
+  d.wait(1);
+  CHECK(d.director.caption() == "Alley Cat");
+  d.wait(1.5);
+  CHECK(d.director.caption() == "Hello" && d.get("demo") == "true");
+
+  d.play(R"({"shuffle":true,"loop":true,"speak":true,"gestures":true,"captions":"off","step_ms":200})");
+  for (int i = 0; i < 100; i++) d.wait(.1);
+  CHECK(d.get("demo") == "true" && d.director.caption().empty());
+  d.director.stop_demo();
+  CHECK(d.get("demo") == "false" && d.director.caption() == "Hi");
+
+  d.play(R"({"style":"fast","characters":["nobody"],"states":7,"step_ms":1,"captions":"loud","sparkles":1,"loop":"yes"})");
+  for (const char *field : {"style", "characters", "states", "step_ms", "captions", "sparkles", "loop"}) CHECK(d.warned(field));
+  CHECK(d.director.demo_scenes() == 21);
 }
 
 }  // namespace

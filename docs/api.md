@@ -2,7 +2,7 @@
 
 ESPBuddy shows a character's face and lets any program on your network change it. Send JSON over HTTP to `http://espbuddy.local`, or to the device's IP address. There is nothing to log in to, except for changing Wi-Fi, the password and firmware.
 
-For what the characters and expressions look like, and how to choose between them, see [the guide](guide.md).
+For what the characters and expressions look like, and how to choose between them, see [the guide](guide.md). The device serves both, at `/guide` and `/api`, and as Markdown at `/guide.md` and `/api.md`.
 
 ## Show a face
 
@@ -65,9 +65,31 @@ curl http://espbuddy.local/api/state
 {
   "character": "alley_cat", "state": "curious", "requested_state": "curious",
   "intensity": 0.7, "caption": "Hello there", "caller": "",
-  "state_ms": 1250, "last_message_ms": 1250, "asleep": false
+  "state_ms": 1250, "last_message_ms": 1250, "asleep": false, "demo": false
 }
 ```
+
+## Play a demo reel
+
+Every character and every expression, a second each, with captions. The page at `http://espbuddy.local/demo` has the same options as buttons.
+
+```sh
+curl -X POST http://espbuddy.local/api/demo
+curl --json '{"characters":["alley_cat","cyclops"],"style":"every","step_ms":700,"title":"Meet the cast"}' http://espbuddy.local/api/demo
+curl -X DELETE http://espbuddy.local/api/demo
+```
+
+| Field | Default | Meaning |
+|---|---|---|
+| `style` | `mix` | `mix` gives each expression to the next character in turn. `every` shows each character in every expression |
+| `characters`, `states` | all | Lists of what to include |
+| `step_ms` | 1000 | Time for each face, 200 to 10000 |
+| `intensity` | 0.9 | 0 to 1 |
+| `captions` | `both` | `both`, `character`, `expression` or `off` |
+| `title` | none | Shown at the start and end |
+| `shuffle`, `loop`, `speak`, `gestures` | `false` | Random order, play until stopped, move the mouth, add a gesture to each face |
+
+The reply gives the number of `scenes` and the `seconds` they take. Afterwards the display goes back to what it showed. Any message to `/api/express` also stops the reel.
 
 ## See what is available
 

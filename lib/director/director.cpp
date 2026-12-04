@@ -36,7 +36,7 @@ void read_text(JsonVariantConst value, const char *field, int most, std::string 
 }  // namespace
 
 Director::Director(uint32_t seed, const Characters &characters, std::string_view id)
-    : animator_(seed), characters_(characters), shown_(start(find_state("neutral"), 0)), posed_(current(0)) {
+    : animator_(seed), characters_(characters), random_(seed), shown_(start(find_state("neutral"), 0)), posed_(current(0)) {
   const CharacterEntry *who = characters.find(id);
   if (!who) who = &characters.all()[0];
   who_ = who->id;
@@ -90,10 +90,7 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
     if (!word) return Problem{"state", "is not a state or alias; GET /api/catalog lists them"};
   }
   // From here on, the message always applies.
-  if (!reel_.empty()) {
-    reel_.clear();
-    wear(worn_);
-  }
+  stop_demo();
   expire(now);
   const bool asks_for_look = !message["overrides"].isNull();
   bool new_character = false;
@@ -194,32 +191,110 @@ Director::Now Director::current(double now) const {
 
 void Director::wear(const Character &look) {
   worn_ = look;
-  if (reel_.empty()) animator_.set_character(look);
+  if (reel_.scenes.empty()) animator_.set_character(look);
 }
 
-void Director::play_demo(double seconds_each, double now) {
-  // Copied, because characters can be saved or deleted while it plays.
-  const std::vector<CharacterEntry> &all = characters_.all();
-  const size_t states = std::size(kStateNames);
-  reel_.clear();
-  for (size_t i = 0; i < std::max(all.size(), states); i++)
-    reel_.push_back({all[i % all.size()].look, {static_cast<State>(i % states), .9f}});
-  reel_started_ = now;
-  reel_each_ = seconds_each;
+void Director::play_demo(JsonObjectConst options, double now, std::vector<Problem> &warnings) {
+  Reel reel;
+  reel.started = now;
+  std::vector<Scene> states;
+  bool every = false, shuffle = false;
+  for (const JsonPairConst pair : options) {
+    const std::string key = pair.key().c_str();
+    const JsonVariantConst value = pair.value();
+    const std::string_view word = text(value);
+    double n;
+    bool *const choice = key == "shuffle" ? &shuffle : key == "loop" ? &reel.loop : key == "speak" ? &reel.speak : key == "gestures" ? &reel.gestures : nullptr;
+    if (choice) {
+      if (value.is<bool>()) *choice = value.as<bool>();
+      else warnings.push_back({key, "must be true or false"});
+    } else if (key == "step_ms") {
+      if (read_number(value, key, 200, 10000, n, warnings)) reel.each = n / 1000;
+    } else if (key == "intensity") {
+      if (read_number(value, key, 0, 1, n, warnings)) reel.intensity = static_cast<float>(n);
+    } else if (key == "title") {
+      read_text(value, "title", 64, reel.title, warnings);
+    } else if (key == "style") {
+      every = word == "every";
+      if (!every && word != "mix") warnings.push_back({key, "must be mix or every"});
+    } else if (key == "captions") {
+      reel.names = word == "both" || word == "character";
+      reel.states = word == "both" || word == "expression";
+      if (!reel.names && !reel.states && word != "off") warnings.push_back({key, "must be both, character, expression or off"});
+    } else if (key == "characters" || key == "states") {
+      if (!value.is<JsonArrayConst>()) warnings.push_back({key, "must be a list"});
+      for (const JsonVariantConst item : value.as<JsonArrayConst>()) {
+        const StateWord *state = key == "states" ? find_state(text(item)) : nullptr;
+        const CharacterEntry *who = key == "characters" ? characters_.find(text(item)) : nullptr;
+        if (state && states.size() < std::size(kStateNames)) states.push_back({0, static_cast<uint8_t>(state->state)});
+        else if (who && reel.cast.size() < characters_.all().size()) reel.cast.push_back(*who);
+        else warnings.push_back({key, std::string(text(item)) + " was left out"});
+      }
+    } else {
+      warnings.push_back({key, "is not a known field", true});
+    }
+  }
+  if (reel.cast.empty()) reel.cast = characters_.all();
+  if (states.empty())
+    for (size_t i = 0; i < std::size(kStateNames); i++) states.push_back({0, static_cast<uint8_t>(i)});
+
+  const auto mix_up = [&](auto &list) {
+    for (size_t i = list.size(); i > 1; i--) std::swap(list[i - 1], list[random_.bits() % i]);
+  };
+  if (shuffle) mix_up(reel.cast), mix_up(states);
+  const size_t cast = reel.cast.size(), count = every ? cast * states.size() : std::max(cast, states.size());
+  for (size_t i = 0; i < count; i++)
+    reel.scenes.push_back({static_cast<uint8_t>(every ? i / states.size() : i % cast), states[i % states.size()].state});
+  if (shuffle && every) mix_up(reel.scenes);
+  reel_ = std::move(reel);
+}
+
+void Director::stop_demo() {
+  if (reel_.scenes.empty()) return;
+  reel_ = {};
+  wear(worn_);
+  animator_.set_state(posed_.state, posed_.intensity);
+}
+
+bool Director::show_reel(double now) {
+  const int count = demo_scenes();
+  double t = now - reel_.started;
+  if (t >= demo_seconds()) {
+    if (!reel_.loop) return false;
+    reel_.started = now;
+    t = 0;
+  }
+  t -= reel_.title_time();
+  const int at = t < 0 ? -1 : std::min(count, static_cast<int>(t / reel_.each));
+  if (at == reel_.at) return true;
+  reel_.at = at;
+  const bool title = at < 0 || at == count;
+  const Scene scene = reel_.scenes[std::clamp(at, 0, count - 1)];
+  const CharacterEntry &who = reel_.cast[scene.who];
+  const State state = !title ? static_cast<State>(scene.state) : at < 0 ? State::excited : State::love;
+  if (title) {
+    reel_.caption = reel_.title;
+  } else {
+    std::string feeling = kStateNames[scene.state];
+    feeling[0] = static_cast<char>(feeling[0] - 'a' + 'A');
+    reel_.caption = (reel_.names ? who.name : "") + (reel_.names && reel_.states ? " \u00b7 " : "") + (reel_.states ? feeling : "");
+  }
+  animator_.set_character(who.look);
+  animator_.set_state(state, reel_.intensity);
+  if (title && at < 0) animator_.play(Gesture::bounce, now);
+  else if (reel_.gestures && !title) animator_.play(static_cast<Gesture>(at % std::size(kGestureNames)), now);
+  return true;
 }
 
 void Director::show(double now) {
-  Now n = current(now);
-  if (!reel_.empty()) {
-    const auto scene = static_cast<size_t>((now - reel_started_) / reel_each_);
-    if (scene < reel_.size()) {
-      animator_.set_character(reel_[scene].look);
-      n = reel_[scene].now;
-    } else {
-      reel_.clear();
-      wear(worn_);
+  if (!reel_.scenes.empty()) {
+    if (show_reel(now)) {
+      animator_.set_gaze({});
+      return animator_.set_speaking(reel_.speak);
     }
+    stop_demo();
   }
+  const Now n = current(now);
   if (n != posed_) animator_.set_state(n.state, n.intensity);
   posed_ = n;
   animator_.set_gaze(shown_.gaze);
@@ -259,4 +334,5 @@ void Director::write_state(JsonObject out, double now) const {
   out["state_ms"] = ms(shown_.started);
   out["last_message_ms"] = ms(last_message_);
   out["asleep"] = false;
+  out["demo"] = !reel_.scenes.empty();
 }

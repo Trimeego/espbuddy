@@ -104,14 +104,10 @@ esp_err_t send_page(httpd_req_t *request, const Page &page) {
     httpd_resp_set_status(request, "304 Not Modified");
     return httpd_resp_send(request, nullptr, 0);
   }
-  httpd_resp_set_type(request, "text/html; charset=utf-8");
-  httpd_resp_set_hdr(request, "Content-Encoding", "gzip");
+  httpd_resp_set_type(request, page.type);
+  if (page.gzipped) httpd_resp_set_hdr(request, "Content-Encoding", "gzip");
   return httpd_resp_send(request, reinterpret_cast<const char *>(page.data), page.size);
 }
-
-esp_err_t get_lab(httpd_req_t *request) { return send_page(request, kLabPage); }
-esp_err_t get_setup(httpd_req_t *request) { return send_page(request, kSetupPage); }
-esp_err_t get_settings_page(httpd_req_t *request) { return send_page(request, kSettingsPage); }
 
 // ---- the API ----
 
@@ -175,12 +171,21 @@ esp_err_t post_express(httpd_req_t *request) {
   return send(request, "200 OK", body);
 }
 
-// For showing off the device: ten characters and every expression in about 15 seconds. Takes {"step_ms"}, 200 to 5000.
 esp_err_t post_demo(httpd_req_t *request) {
-  JsonDocument message;
-  if (request->content_len > 0 && !read_body(request, message)) return ESP_OK;
-  const int step = std::clamp(message["step_ms"] | 700, 200, 5000);
-  stage::with_director([&](Director &d, double now) { d.play_demo(step / 1000.0, now); });
+  JsonDocument options, body;
+  if (request->content_len > 0 && !read_body(request, options)) return ESP_OK;
+  std::vector<Problem> warnings;
+  stage::with_director([&](Director &d, double now) {
+    d.play_demo(options.as<JsonObjectConst>(), now, warnings);
+    body["scenes"] = d.demo_scenes();
+    body["seconds"] = d.demo_seconds();
+  });
+  add_warnings(body, warnings);
+  return send(request, "200 OK", body);
+}
+
+esp_err_t stop_demo(httpd_req_t *request) {
+  stage::with_director([](Director &d, double) { d.stop_demo(); });
   httpd_resp_set_status(request, "204 No Content");
   return httpd_resp_send(request, nullptr, 0);
 }
@@ -435,20 +440,20 @@ esp_err_t handle(httpd_req_t *request) {
     // The server reads the rest so that the caller gets the reply, unless that would take long.
     return request->content_len > 8 * kMaxBody ? ESP_FAIL : ESP_OK;
   }
+  for (const Page &page : kPages)
+    if (path == page.path) return request->method == HTTP_GET ? send_page(request, page) : wrong_method(request);
   const struct {
     httpd_method_t method;
     std::string_view path;
     esp_err_t (*run)(httpd_req_t *);
     bool guarded = false;  // needs the device password
   } routes[] = {
-      {HTTP_GET, "/", get_lab},
-      {HTTP_GET, "/setup", get_setup},
-      {HTTP_GET, "/settings", get_settings_page},
       {HTTP_GET, "/api/info", get_info},
       {HTTP_GET, "/api/catalog", get_catalog},
       {HTTP_GET, "/api/state", get_state},
       {HTTP_POST, "/api/express", post_express},
       {HTTP_POST, "/api/demo", post_demo},
+      {HTTP_DELETE, "/api/demo", stop_demo},
       {HTTP_GET, "/api/characters", get_characters},
       {HTTP_GET, "/api/settings", get_settings},
       {HTTP_PATCH, "/api/settings", patch_settings},
@@ -481,6 +486,7 @@ void start_web_server(Characters &all_characters) {
   config.task_priority = 4;
   config.stack_size = 10240;
   config.lru_purge_enable = true;  // a forgotten connection must not lock others out
+  config.keep_alive_enable = true;  // notices when a client has gone away
   config.uri_match_fn = httpd_uri_match_wildcard;
   ESP_ERROR_CHECK(httpd_start(&server, &config));
   for (const httpd_method_t method : {HTTP_GET, HTTP_POST, HTTP_PUT, HTTP_PATCH, HTTP_DELETE}) {

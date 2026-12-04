@@ -24,3 +24,5 @@ CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
 
 # Network work stays on core 0; core 1 draws.
 CONFIG_LWIP_TCPIP_TASK_AFFINITY_CPU0=y
+# The web server uses 10, and the hotspot name service 1.
+CONFIG_LWIP_MAX_SOCKETS=16

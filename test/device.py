@@ -73,6 +73,16 @@ for id in characters:
     check(len(device) == len(mac) and off < 20, f"{id}: {off} pixels differ")
 print(len(characters), "pictures match the renderer")
 
+for path, kind in [("guide", "html"), ("api", "html"), ("guide.md", "markdown"), ("api.md", "markdown")] + [(f"guide/{p.name}", "webp") for p in (ROOT / "docs/guide").iterdir()]:
+    said = subprocess.run(["curl", "-s", "-o", "/dev/null", "-m", "15", "-w", "%{http_code} %{content_type}", URL.replace("api/", path)], capture_output=True, text=True).stdout
+    check(said.startswith("200") and kind in said, f"/{path}: {said}")
+idle = [subprocess.Popen(["nc", "espbuddy.local", "80"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL) for _ in range(12)]
+time.sleep(3)
+answered = [subprocess.run(["curl", "-s", "-o", "/dev/null", "-m", "10", URL + "state"]).returncode == 0 for _ in range(5)]
+for p in idle:
+    p.kill()
+check(all(answered), f"answers while 12 others stay connected: {answered}")
+
 times = sorted(float(subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{time_total}", "--json", '{"state":"happy"}', URL + "express"], capture_output=True, check=True).stdout) for _ in range(50))
 print(f"a message alone takes {times[25] * 1000:.0f} ms, at most {times[-1] * 1000:.0f} ms")
 
