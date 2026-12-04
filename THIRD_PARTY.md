@@ -1,5 +1,20 @@
 # Third-party material
 
+The firmware contains these. The license texts are in [licenses/](licenses).
+
+| Material | Used for | License |
+|---|---|---|
+| [ESP-IDF](https://github.com/espressif/esp-idf), with its mDNS, touchscreen and Mbed TLS components | System software | [Apache 2.0](licenses/Apache-2.0.txt) |
+| FreeRTOS, in ESP-IDF | Scheduling | [MIT](licenses/FreeRTOS.txt) |
+| lwIP, in ESP-IDF | Networking | [BSD](licenses/lwIP.txt) |
+| wpa_supplicant, in ESP-IDF | Wi-Fi security | [BSD](licenses/wpa_supplicant.txt) |
+| newlib | C library | [BSD and similar](licenses/newlib.txt) |
+| [ArduinoJson](https://arduinojson.org) | JSON | [MIT](licenses/ArduinoJson.txt) |
+| [esp_littlefs](https://github.com/joltwallet/esp_littlefs) | Character storage | [MIT](licenses/esp_littlefs.txt) |
+| [littlefs](https://github.com/littlefs-project/littlefs) | Character storage | [BSD](licenses/littlefs.txt) |
+| [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) | Captions, effects and pages | [Open Font License](licenses/ChakraPetch-OFL.txt) |
+| ESPHome | Display settings | MIT, below |
+
 - **ESPHome** (`src/panel.cpp`): ST7701S startup register values and panel timing, from the Python files
   `esphome/components/mipi_rgb/models/`. MIT License, Copyright (c) 2019 ESPHome.
 

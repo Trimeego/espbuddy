@@ -1,12 +1,13 @@
-// Uses the Character Lab in Chrome against a running device. Usage: node test/lab.mjs
+// Uses the Character Lab in a browser against a running device. Usage: node test/lab.mjs [chromium|firefox|webkit]
+// The last two need: npx playwright-core install firefox webkit. WebKit is what Safari is built on.
 // Requests go through curl, because macOS keeps other programs off the local network until someone allows them.
 import {execFile} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {promisify} from 'node:util';
-import {chromium} from 'playwright-core';
+import * as playwright from 'playwright-core';
 
 const run = promisify(execFile), URL = 'http://espbuddy.local/';
-const browser = await chromium.launch({channel: 'chrome'});
+const kind = process.argv[2] ?? 'chromium', browser = await playwright[kind].launch(kind === 'chromium' ? {channel: 'chrome'} : {});
 let failures = 0, reachable = true;
 const check = (ok, text) => { if (!ok) failures++; console.log(ok ? 'ok  ' : 'FAIL', text); };
 const sleep = ms => new Promise(done => setTimeout(done, ms));
