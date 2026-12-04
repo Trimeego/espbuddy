@@ -292,7 +292,7 @@ void Director::show(double now) {
   if (!reel_.scenes.empty()) {
     if (show_reel(now)) {
       last_active_ = now;
-      animator_.set_gaze({});
+      animator_.set_gaze(finger_.gaze);
       return animator_.set_speaking(reel_.speak);
     }
     stop_demo();
@@ -301,8 +301,22 @@ void Director::show(double now) {
   const Now n = asleep_ ? Now{State::sleeping, 1} : current(now);
   if (n != posed_) animator_.set_state(n.state, n.intensity);
   posed_ = n;
-  animator_.set_gaze(asleep_ ? std::nullopt : shown_.gaze);
+  animator_.set_gaze(asleep_ ? std::nullopt : finger_.gaze ? finger_.gaze : shown_.gaze);
   animator_.set_speaking(!asleep_ && shown_.speaks_until && now < *shown_.speaks_until);
+}
+
+void Director::touch(std::optional<Point> finger, int quarter_turns, double now) {
+  constexpr double kTap = .4;
+  if (!finger) {
+    if (finger_.down && !finger_.woke && now - finger_.since < kTap) animator_.play(finger_.on_eye ? Gesture::blink : Gesture::startle, now);
+    finger_ = {};
+    return;
+  }
+  const Touched t = touched(character(), *finger, quarter_turns);
+  if (!finger_.down) finger_ = {true, asleep_, t.on_eye, now, {}};
+  if (asleep_) wake(now);
+  last_active_ = now;
+  if (!finger_.woke) finger_.gaze = t.gaze;
 }
 
 void Director::wake(double now) {

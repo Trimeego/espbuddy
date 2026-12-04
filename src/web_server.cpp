@@ -23,6 +23,7 @@
 #include "saved.h"
 #include "settings.h"
 #include "stage.h"
+#include "touch.h"
 #include "updater.h"
 #include "wifi.h"
 
@@ -129,7 +130,7 @@ esp_err_t get_info(httpd_req_t *request) {
   body["frames"] = stage::frames();
   body["api"] = 1;
   body["uptime_s"] = esp_timer_get_time() / 1000000;
-  body["features"]["touch"] = true;
+  body["features"]["touch"] = touch::found();
   body["limits"]["request_bytes"] = kMaxBody;
   body["limits"]["saved_characters"] = Characters::kMostSaved;
   body["saved_characters"] = characters->saved();

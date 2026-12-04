@@ -17,6 +17,13 @@ struct Pose : Params {
   uint32_t glitch = 0;  // random seed for the glitch bars; 0 draws none
 };
 
+// What a finger at `at`, in pixels on the panel, means to a face: where to look, and whether it is on an eye.
+struct Touched {
+  Point gaze;
+  bool on_eye;
+};
+Touched touched(const Character &character, Point at, int quarter_turns = 0);
+
 // Records the picture on `canvas`, ready to render. `t` is in seconds.
 void draw(Canvas &canvas, const Character &character, const Pose &pose, double t, int quarter_turns = 0);
 

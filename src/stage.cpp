@@ -73,6 +73,11 @@ void set_brightness(int percent) { brightness = percent; }
 
 void set_orientation(int degrees) { quarter_turns = degrees / 90; }
 
+void touch(std::optional<face::Point> finger) {
+  const std::lock_guard guard(lock);
+  director->touch(finger, quarter_turns, now());
+}
+
 uint32_t frames() { return drawn; }
 
 void with_director(const std::function<void(Director &, double now)> &work) {

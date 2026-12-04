@@ -529,6 +529,20 @@ void draw_fx(Canvas &c, const Character &ch, const Pose &p, double t) {
 
 }  // namespace
 
+Touched touched(const Character &ch, Point at, int quarter_turns) {
+  // The steps of draw(), backwards.
+  const auto &l = ch.layout;
+  float x = at.x - 240, y = at.y - 240;
+  for (int i = 0; i < (quarter_turns & 3); i++) std::swap(x, y), y = -y;
+  const float angle = radians(l.rotation), s = std::sin(angle), c = std::cos(angle);
+  const float fx = (x * c + y * s - l.face_x) / l.face_scale - l.eye_x, fy = (y * c - x * s - l.face_y) / l.face_scale - l.eye_y;
+  const auto eye = eye_dims(ch, Params());
+  constexpr float kFinger = 12, kFar = 160;  // a little outside still counts, and this far away is a full glance
+  const float from_eye = l.mono ? std::fabs(fx) : std::fabs(std::fabs(fx) - l.spacing);
+  return {{std::clamp(fx / kFar, -1.0f, 1.0f), std::clamp(fy / kFar, -1.0f, 1.0f)},
+          from_eye < eye.w / 2 + kFinger && std::fabs(fy) < eye.h / 2 + kFinger};
+}
+
 void draw(Canvas &c, const Character &ch, const Pose &p, double t, int quarter_turns) {
   const auto &pal = ch.palette;
   const auto &l = ch.layout;

@@ -33,6 +33,9 @@ class Director {
   void keep_awake(double now) { last_active_ = now; }
   bool asleep() const { return asleep_; }
 
+  // Call often while a finger is down, with its place on the panel, and once when it lifts.
+  void touch(std::optional<face::Point> finger, int quarter_turns, double now);
+
   // The body of GET /api/state.
   void write_state(JsonObject out, double now) const;
 
@@ -100,4 +103,9 @@ class Director {
   Now posed_;
   double last_message_ = 0, last_active_ = 0, idle_ = 0;
   bool asleep_ = false;
+  struct {
+    bool down = false, woke = false, on_eye = false;
+    double since = 0;
+    std::optional<face::Point> gaze;
+  } finger_;
 };

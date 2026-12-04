@@ -318,7 +318,7 @@ struct Expression {            // everything a message with `state` replaces
 ### Phase 8: Sleep and touch
 
 > [!NOTE]
-> **Status: in-progress** (started 2026-12-03). Done first, on request: the guide and API reference served from the device, and a demo reel page.
+> **Status: in-progress** (started 2026-12-03). Done first, on request: the guide and API reference served from the device, and a demo reel page. Sleep works on the device. Touch runs on it, but nobody has tried it with a finger yet.
 
 **Delivers:** The display rests when nothing is happening and reacts when touched.
 

@@ -66,6 +66,8 @@ bool init() {
   return true;
 }
 
+bool found() { return handle != nullptr; }
+
 bool read(uint16_t &x, uint16_t &y) {
   if (handle == nullptr || esp_lcd_touch_read_data(handle) != ESP_OK) return false;
   esp_lcd_touch_point_data_t point;

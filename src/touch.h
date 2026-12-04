@@ -6,6 +6,7 @@ namespace touch {
 
 // False if no touchscreen answers.
 bool init();
+bool found();
 // True while a finger is down.
 bool read(uint16_t &x, uint16_t &y);
 

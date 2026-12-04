@@ -10,6 +10,7 @@
 #include "saved.h"
 #include "settings.h"
 #include "stage.h"
+#include "touch.h"
 #include "updater.h"
 #include "web_server.h"
 #include "wifi.h"
@@ -29,6 +30,20 @@ void read_commands(void *) {
       line.clear();
     }
     std::clearerr(stdin);
+  }
+}
+
+void watch_touch(void *) {
+  if (!touch::init()) return vTaskDelete(nullptr);
+  constexpr int kMisses = 3;  // the touchscreen sometimes has nothing new while a finger is down
+  for (int misses = kMisses;; vTaskDelay(pdMS_TO_TICKS(25))) {
+    uint16_t x, y;
+    if (touch::read(x, y)) {
+      stage::touch(face::Point{static_cast<float>(x), static_cast<float>(y)});
+      misses = 0;
+    } else if (misses < kMisses && ++misses == kMisses) {
+      stage::touch({});
+    }
   }
 }
 
@@ -57,4 +72,5 @@ extern "C" void app_main() {
   start_web_server(characters);
   updater::started();
   xTaskCreatePinnedToCore(read_commands, "commands", 3072, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(watch_touch, "touch", 4096, nullptr, 2, nullptr, 0);
 }

@@ -255,6 +255,10 @@ Positions are in pixels on the 480 × 480 display. Eyes and mouth are measured f
 - **Make the address a setting.** The device can be renamed, and there may be more than one. Programs can also find them through the mDNS service `_espbuddy._tcp`.
 - **On a Mac,** your program may need [permission to reach the device](api.md#if-your-program-cannot-connect).
 
+## Touch
+
+The eyes follow a finger on the display. A tap on an eye makes it blink, and a tap anywhere else startles it. Programs are not told, and what they set stays as it was.
+
 ## Sleep
 
 After 15 minutes without a message or a touch, the face falls asleep and the display dims. The owner can change that time.
@@ -262,3 +266,4 @@ After 15 minutes without a message or a touch, the face falls asleep and the dis
 - A message with a `state` wakes it and shows what you asked for. Any other message wakes it to neutral.
 - `help`, and `error` under any of its names, stay on the display. To keep another face up, send `"stay_awake":true`.
 - While it sleeps, `/api/state` reports `"asleep": true` and still has the last state a program set.
+- The first touch only wakes it, to neutral.

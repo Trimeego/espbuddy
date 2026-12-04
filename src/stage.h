@@ -2,6 +2,7 @@
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -19,6 +20,9 @@ void set_orientation(int degrees);
 
 // In percent. The backlight is dimmer than this while the face sleeps.
 void set_brightness(int percent);
+
+// Where a finger is on the panel. None once it lifts.
+void touch(std::optional<face::Point> finger);
 
 // Pictures drawn since startup.
 uint32_t frames();

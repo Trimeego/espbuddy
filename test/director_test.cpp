@@ -1,5 +1,6 @@
 // The rules in section 3.4 of the TRD: what a message replaces, escalation and lenient handling.
 #include <cstdio>
+#include <memory>
 #include <string>
 
 #include "director.h"
@@ -227,9 +228,72 @@ void sleeping() {
   CHECK(d.get("asleep") == "false" && d.get("state") == "neutral");
 }
 
+void touching() {
+  Device d;
+  const auto press = [&](float x, float y, double seconds) {
+    d.director.touch(face::Point{x, y}, 0, d.now);
+    const face::Pose held = d.wait(seconds).director.step(d.now);
+    d.director.touch({}, 0, d.now);
+    return held;
+  };
+  // Classic Bot's eyes are at 140 and 340 across, 250 down.
+  d.director.set_idle(900);
+  d.send(R"({"state":"happy","gaze":{"x":-1,"y":0}})").wait(800);
+  press(340, 250, .2);
+  d.wait(.11);
+  CHECK(d.director.step(d.now).blink > .9f && d.get("state") == "happy");
+  const float eyes = d.wait(2).director.step(d.now).eye_sy;
+  press(240, 40, .2);
+  d.wait(.12);
+  CHECK(d.director.step(d.now).eye_sy > eyes + .1f);
+
+  // The eyes follow a finger that stays, then go back to where the caller wants them.
+  d.director.touch(face::Point{440, 250}, 0, d.now);
+  for (int i = 0; i < 60; i++) d.wait(.03);
+  CHECK(d.director.step(d.now).gaze_x > .8f);
+  d.director.touch({}, 0, d.now);
+  for (int i = 0; i < 60; i++) d.wait(.03);
+  CHECK(d.director.step(d.now).gaze_x < -.8f);
+
+  // A touch keeps it awake. Asleep, the first one only wakes it.
+  d.wait(850);
+  CHECK(d.get("asleep") == "false");
+  d.wait(100);
+  CHECK(d.get("asleep") == "true");
+  press(340, 250, .2);
+  d.wait(.11);
+  CHECK(d.get("asleep") == "false" && d.get("state") == "neutral" && d.director.step(d.now).blink < .9f);
+
+  // Whichever way the picture is turned, a finger on an eye as drawn is on that eye.
+  auto canvas = std::make_unique<face::Canvas>();
+  std::vector<uint16_t> pixels(480 * 480);
+  for (const face::BuiltIn &b : face::kCharacters)
+    for (int turns = 0; turns < 4; turns++) {
+      face::Character look = b.character;
+      look.layout.rotation = 20, look.layout.face_x = 15, look.layout.face_scale = .8f;
+      look.palette = {};
+      look.palette.eye = look.palette.pupil = look.palette.iris = look.palette.hl = {255, 255, 255};
+      look.parts.brow = face::Brow::none, look.parts.mouth = face::Mouth::none, look.parts.cheeks = face::Cheeks::none;
+      look.parts.plate = face::Plate::none;
+      face::draw(*canvas, look, face::pose_for(face::State::neutral, 0, look), 1, turns);
+      canvas->render(pixels.data(), 0, 480);
+      int drawn = 0, missed = 0, felt = 0;
+      for (int y = 0; y < 480; y += 4)
+        for (int x = 0; x < 480; x += 4) {
+          const bool on = face::touched(look, {static_cast<float>(x), static_cast<float>(y)}, turns).on_eye;
+          felt += on;
+          if (pixels[static_cast<size_t>(y * 480 + x)] != 0xFFFF) continue;
+          drawn++;
+          missed += !on;
+        }
+      if (missed || drawn < 100 || felt > drawn * 3) failures++, std::printf("FAIL %s turned %d: %d of %d missed, %d felt\n", b.id, turns, missed, drawn, felt);
+    }
+}
+
 }  // namespace
 
 int main() {
+  touching();
   sleeping();
   demo();
   replacing();
