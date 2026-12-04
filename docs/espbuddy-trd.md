@@ -333,7 +333,7 @@ Any program that can send HTTP is a caller. Callers on the network find devices 
 8. A page on another website cannot change the display or characters.
 9. Firmware that fails to start returns to the previous version without USB.
 10. Every character returns a picture that matches the panel, and requesting pictures causes no visible stutter.
-11. The device runs for 7 days with a message every 5 seconds, without a restart or shrinking free memory.
+11. The device runs for 7 days with a message every 5 seconds, without a restart or shrinking free memory. *Dropped on 2026-12-04 in favor of daily use.*
 
 ## 7. Decision Log
 

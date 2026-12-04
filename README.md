@@ -18,7 +18,7 @@ curl --json '{"character":"alley_cat","state":"curious","caption":"Hello there"}
 
 **Contents:** [Quick start](#quick-start) · [Use the API](#use-the-api) · [How it works](#how-it-works) · [Develop](#develop) · [Troubleshooting](#troubleshooting) · [Security](#security)
 
-> **Status:** 1.0.0 runs on real hardware. A 7-day endurance test is in progress.
+> **Status:** 1.0.0, in daily use.
 
 ## Quick start
 

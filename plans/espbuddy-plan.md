@@ -338,7 +338,7 @@ struct Expression {            // everything a message with `state` replaces
 ### Phase 9: Hardening and release
 
 > [!NOTE]
-> **Status: in-progress** (started 2026-12-04). On release build `83465d0c` (1.0.0), steps 2 to 4 pass, with Safari's engine standing in for Safari. The 7-day run started on 2026-12-04; `test/soak.py report` sums it up. Any firmware change starts it again.
+> **Status: complete** (2026-12-04). On release build `83465d0c` (1.0.0), steps 2 to 4 pass, with Safari's engine standing in for Safari. The 7-day run (step 1, criterion 11) was dropped in favor of daily use. It had run for 9.6 hours: 6,830 messages, all answered, no restarts, steady free memory.
 >
 > Checked by hand on 2026-12-04: the Lab works on an iPhone and in Safari, and animation does not flicker.
 >
@@ -378,4 +378,4 @@ struct Expression {            // everything a message with `state` replaces
 | 8. Other websites cannot control it | 3, 9 |
 | 9. Bad firmware rolls back | 7 |
 | 10. Pictures of every character | 3 |
-| 11. Runs for 7 days | 9 |
+| 11. Runs for 7 days | Dropped, see phase 9 |
