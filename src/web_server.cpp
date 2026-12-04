@@ -355,7 +355,8 @@ esp_err_t get_wifi(httpd_req_t *request) {
   return send(request, "200 OK", body);
 }
 
-esp_err_t get_networks(httpd_req_t *request) {
+// POST, because looking interrupts Wi-Fi for a moment and other websites could cause a GET.
+esp_err_t find_networks(httpd_req_t *request) {
   std::vector<wifi::Nearby> found;
   if (!wifi::scan(found)) return fail(request, "503 Service Unavailable", "busy", "The device is joining a network. Try again in a moment");
   JsonDocument body;
@@ -459,7 +460,7 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_GET, "/api/settings", get_settings},
       {HTTP_PATCH, "/api/settings", patch_settings},
       {HTTP_GET, "/api/wifi", get_wifi},
-      {HTTP_GET, "/api/wifi/networks", get_networks},
+      {HTTP_POST, "/api/wifi/networks", find_networks},
       {HTTP_PUT, "/api/wifi", put_wifi, true},
       {HTTP_PUT, "/api/password", put_password, true},
       {HTTP_POST, "/api/update", post_update, true},

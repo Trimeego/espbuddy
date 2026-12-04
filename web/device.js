@@ -21,7 +21,7 @@ const btoaUtf8 = text => btoa(String.fromCharCode(...new TextEncoder().encode(te
 async function listNetworks(select, current) {
   select.innerHTML = '<option value="">Looking for networks…</option>';
   let found = [];
-  for (let i = 0; i < 5 && !found.length; i++) try { found = (await api('wifi/networks')).networks; } catch (e) { await sleep(1500); }
+  for (let i = 0; i < 5 && !found.length; i++) try { found = (await api('wifi/networks', undefined, 'POST')).networks; } catch (e) { await sleep(1500); }
   select.replaceChildren(...found.map(n => new Option(n.name + (n.open ? ' (no password)' : ''), n.name)), new Option('Another network…', ''));
   if (found.some(n => n.name === current)) select.value = current;
   select.onchange?.();

@@ -158,7 +158,7 @@ curl -X POST -H "Authorization: Bearer $PASSWORD" http://espbuddy.local/api/fact
 curl -H "Authorization: Bearer $PASSWORD" -H 'Content-Type: application/octet-stream' --data-binary @firmware.bin http://espbuddy.local/api/update
 ```
 
-The device goes back to its old Wi-Fi if the new one does not work. `GET /api/wifi` says how it went, and `GET /api/wifi/networks` lists the networks nearby. Five wrong passwords block everyone for 30 seconds.
+The device goes back to its old Wi-Fi if the new one does not work. `GET /api/wifi` says how it went, and `POST /api/wifi/networks` lists the networks nearby. Five wrong passwords block everyone for 30 seconds.
 
 Firmware is checked before it is used, and the device answers nothing else while it arrives. Then it restarts. `GET /api/info` gives the running `build`, and `on_trial` while new firmware proves itself. If it fails, the device returns to the firmware before.
 
