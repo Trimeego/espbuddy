@@ -47,6 +47,7 @@ Anyone on your network can show faces and change saved characters. Firmware, Wi-
 | `node test/lab.mjs` | Uses the Lab in a browser |
 | `node test/other_sites.mjs` | Checks that other websites cannot change the device |
 | `test/stress.py <firmware.bin>` | Saves, uploads and downloads while the heaviest face animates |
+| `test/soak.py` | Sends a message every 5 seconds for 7 days, and reports on it |
 | `test/update.py` | Installs good, damaged and crashing firmware |
 
 Tests on a device put back what they change. The [plan](plans/espbuddy-plan.md) says how the code is organized. Third-party licenses are in [THIRD_PARTY.md](THIRD_PARTY.md).

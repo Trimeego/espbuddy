@@ -338,7 +338,9 @@ struct Expression {            // everything a message with `state` replaces
 ### Phase 9: Hardening and release
 
 > [!NOTE]
-> **Status: in-progress** (started 2026-12-04).
+> **Status: in-progress** (started 2026-12-04). On release build `83465d0c` (1.0.0), steps 2 to 4 pass, with Safari's engine standing in for Safari. The 7-day run started on 2026-12-04; `test/soak.py report` sums it up. Any firmware change starts it again.
+>
+> Still to do by hand: the Lab on a real phone and in Safari.
 >
 > Known issue (2026-12-03), cause unknown: for minutes at a time, many replies take 1 to 3 seconds, although connecting stays fast. It stops by itself, without a restart. Seen with phase 5 and phase 6 firmware; both also ran without it. Separately, the computer's connections to the device stay half closed after each request.
 
