@@ -23,6 +23,7 @@
 #include "saved.h"
 #include "settings.h"
 #include "stage.h"
+#include "updater.h"
 #include "wifi.h"
 
 namespace {
@@ -127,6 +128,9 @@ esp_err_t get_info(httpd_req_t *request) {
   JsonDocument body;
   body["name"] = wifi::hostname();
   body["firmware"] = esp_app_get_description()->version;
+  body["build"] = updater::build();
+  body["on_trial"] = updater::on_trial();
+  body["frames"] = stage::frames();
   body["api"] = 1;
   body["uptime_s"] = esp_timer_get_time() / 1000000;
   body["features"]["touch"] = true;
@@ -382,6 +386,29 @@ esp_err_t put_password(httpd_req_t *request) {
   return httpd_resp_send(request, nullptr, 0);
 }
 
+// The body is the firmware file itself. Other requests wait until it has arrived.
+esp_err_t post_update(httpd_req_t *request) {
+  const updater::Result result = updater::install(request->content_len, [&](char *data, size_t size) {
+    for (int tries = 0; tries < 6; tries++) {  // 5 seconds each
+      const int got = httpd_req_recv(request, data, size);
+      if (got != HTTPD_SOCK_ERR_TIMEOUT) return got;
+    }
+    return -1;
+  });
+  switch (result.problem) {
+    case updater::Problem::none: break;
+    case updater::Problem::lost: return ESP_FAIL;
+    case updater::Problem::busy: return fail(request, "409 Conflict", "busy", result.message);
+    case updater::Problem::invalid: return fail(request, "422 Unprocessable Content", "invalid", result.message);
+    case updater::Problem::storage: return fail(request, "500 Internal Server Error", "storage", result.message);
+  }
+  JsonDocument body;
+  body["build"] = result.build;
+  send(request, "200 OK", body);
+  vTaskDelay(pdMS_TO_TICKS(500));  // for the reply to leave
+  esp_restart();
+}
+
 esp_err_t factory_reset(httpd_req_t *request) {
   httpd_resp_set_status(request, "204 No Content");
   httpd_resp_send(request, nullptr, 0);
@@ -401,13 +428,13 @@ esp_err_t handle(httpd_req_t *request) {
     return httpd_resp_sendstr(request, "Set up ESPBuddy");  // iPhones ignore an empty reply
   }
   if (!allowed(request)) return fail(request, "403 Forbidden", "forbidden", "Use the device's own address");
-  if (request->content_len > kMaxBody) {
+  const std::string_view uri = request->uri, path = uri.substr(0, uri.find('?'));
+  if (request->content_len > (path == "/api/update" ? updater::kMaxSize : kMaxBody)) {
     httpd_resp_set_hdr(request, "Connection", "close");
-    fail(request, "413 Content Too Large", "too_large", "The body may be up to 8 KB");
+    fail(request, "413 Content Too Large", "too_large", path == "/api/update" ? "Firmware may be up to 4 MB" : "The body may be up to 8 KB");
     // The server reads the rest so that the caller gets the reply, unless that would take long.
     return request->content_len > 8 * kMaxBody ? ESP_FAIL : ESP_OK;
   }
-  const std::string_view uri = request->uri, path = uri.substr(0, uri.find('?'));
   const struct {
     httpd_method_t method;
     std::string_view path;
@@ -429,6 +456,7 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_GET, "/api/wifi/networks", get_networks},
       {HTTP_PUT, "/api/wifi", put_wifi, true},
       {HTTP_PUT, "/api/password", put_password, true},
+      {HTTP_POST, "/api/update", post_update, true},
       {HTTP_POST, "/api/factory-reset", factory_reset, true},
   };
   bool exists = false;

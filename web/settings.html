@@ -44,6 +44,11 @@
   <label>New password<input type="password" id="newpassword" required minlength="8" maxlength="64" autocomplete="new-password"></label>
   <button>Change password</button>
  </form>
+ <form class="ctl sub" id="updateform">
+  <h3>Update <small id="build"></small></h3>
+  <label>Firmware file<input type="file" id="file" accept=".bin" required></label>
+  <button>Install</button>
+ </form>
  <form class="ctl sub" id="resetform">
   <h3>Factory reset</h3>
   <label>Deletes every saved character and all settings. To confirm, type the name of this device.<input type="text" id="confirm" required autocapitalize="off" autocorrect="off" autocomplete="off"></label>
@@ -68,7 +73,8 @@ function show(s) {
   $('#now').textContent = s.name;
 }
 (async () => {
-  const [s, list, wifi] = await Promise.all([api('settings'), api('characters'), api('wifi')]);
+  const [s, list, wifi, info] = await Promise.all([api('settings'), api('characters'), api('wifi'), api('info')]);
+  $('#build').textContent = info.build;
   $('#default_character').replaceChildren(...list.characters.map(c => new Option(c.name, c.id)));
   show(s);
   $('#network').textContent = wifi.network;
@@ -92,6 +98,17 @@ $('#wifiform').onsubmit = e => {
 $('#passwordform').onsubmit = e => {
   e.preventDefault();
   doing(async () => { await guarded('password', {password: $('#newpassword').value}, 'PUT'); $('#password').value = $('#newpassword').value; $('#newpassword').value = ''; });
+};
+$('#updateform').onsubmit = e => {
+  e.preventDefault();
+  doing(async () => {
+    const {build} = await upload($('#file').files[0], $('#password').value, percent => say(percent < 100 ? `Sending… ${percent}%` : 'Checking the file…'));
+    say('Restarting. This takes about half a minute…');
+    const info = await updated();
+    $('#build').textContent = info.build;
+    if (info.build !== build) throw new Error('The new firmware did not start properly, so the device went back to the one before.');
+    return 'Updated.';
+  });
 };
 $('#resetform').onsubmit = e => {
   e.preventDefault();

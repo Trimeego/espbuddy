@@ -271,7 +271,7 @@ struct Expression {            // everything a message with `state` replaces
 ### Phase 6: Setup and settings
 
 > [!NOTE]
-> **Status: in-progress** (started 2026-12-03). Set up from an iPhone on 2026-12-03. The phone has to be near the device: the hotspot was not listed from 40 feet away. Still to do: the router switched off and back on, a forgotten password, factory reset, and two devices with one name. Added on request: `POST /api/demo`, a hidden reel of every character and expression.
+> **Status: complete** (2026-12-03). Set up from an iPhone; the router outage test passed. The phone has to be near the device: the hotspot was not listed from 40 feet away. The other tests are in the backlog. Added on request: `POST /api/demo`, a hidden reel of every character and expression.
 
 **Delivers:** A new device goes from power-on to working using only a phone.
 
@@ -295,6 +295,9 @@ struct Expression {            // everything a message with `state` replaces
 **Done when:** Someone who has not read the documentation can set it up.
 
 ### Phase 7: Updates over Wi-Fi
+
+> [!NOTE]
+> **Status: complete** (2026-12-03). Notes: new firmware has 20 seconds to prove itself, otherwise the device goes back to the one before. `test/update.py` covers every case below on a running device. The face drew about 32 pictures a second during an upload.
 
 **Delivers:** New firmware installs from the settings page or PlatformIO.
 
@@ -347,6 +350,12 @@ struct Expression {            // everything a message with `state` replaces
 5. Finish `README.md` and `docs/api.md`, and include third-party licenses.
 
 **Done when:** All 10 acceptance criteria in the TRD pass.
+
+## Backlog
+
+- Test a forgotten device password: type `setup` over USB, join the hotspot from a phone while the device is still on its home Wi-Fi, and set a new one.
+- Test factory reset, including on damaged character storage.
+- Test two devices with the same name. Needs a second board.
 
 ## Acceptance criteria by phase
 

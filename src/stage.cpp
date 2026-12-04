@@ -17,6 +17,7 @@ std::mutex lock;
 Director *director;
 std::vector<std::string> notice;
 std::atomic<int> quarter_turns;
+std::atomic<uint32_t> drawn;
 DRAM_ATTR face::Canvas canvas;
 
 double now() { return static_cast<double>(esp_timer_get_time()) / 1e6; }
@@ -43,6 +44,7 @@ void draw(void *) {
       face::draw_notice(canvas, character, pose, t, lines, quarter_turns);
     }
     screen::show(canvas);
+    drawn++;
   }
 }
 
@@ -59,6 +61,8 @@ void set_notice(const std::vector<std::string> &lines) {
 }
 
 void set_orientation(int degrees) { quarter_turns = degrees / 90; }
+
+uint32_t frames() { return drawn; }
 
 void with_director(const std::function<void(Director &, double now)> &work) {
   const std::lock_guard guard(lock);

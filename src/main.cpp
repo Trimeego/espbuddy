@@ -10,6 +10,7 @@
 #include "saved.h"
 #include "settings.h"
 #include "stage.h"
+#include "updater.h"
 #include "web_server.h"
 #include "wifi.h"
 
@@ -34,6 +35,7 @@ void read_commands(void *) {
 }  // namespace
 
 extern "C" void app_main() {
+  updater::begin_trial();
   ESP_ERROR_CHECK(nvs_flash_init());
   esp_vfs_littlefs_conf_t storage = {};
   storage.base_path = "/characters";
@@ -41,7 +43,7 @@ extern "C" void app_main() {
   // Prepares the storage of a new device. Once used, it is never erased here, so that damaged characters can be rescued.
   storage.format_if_mount_failed = saved::get("storage").empty();
   if (const esp_err_t err = esp_vfs_littlefs_register(&storage)) ESP_LOGE("main", "characters cannot be read or saved: %s", esp_err_to_name(err));
-  else if (saved::get("storage").empty()) saved::set("storage", "used");
+  else if (saved::get("storage") != "used") saved::set("storage", "used");
 
   std::vector<std::string> skipped;
   static Characters characters(storage.base_path, skipped);
@@ -53,5 +55,6 @@ extern "C" void app_main() {
   wifi::start(settings.name);
   apply_settings(settings);
   start_web_server(characters);
+  updater::started();
   xTaskCreatePinnedToCore(read_commands, "commands", 3072, nullptr, 1, nullptr, 0);
 }

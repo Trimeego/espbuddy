@@ -38,3 +38,31 @@ async function joined(name) {
   }
   throw new Error('Look at the display to see whether it worked.');
 }
+
+// Sends firmware. fetch cannot report progress.
+const upload = (file, password, progress) => new Promise((done, failed) => {
+  const r = new XMLHttpRequest();
+  r.open('POST', '/api/update');
+  if (password) r.setRequestHeader('Authorization', 'Bearer ' + btoaUtf8(password));
+  r.upload.onprogress = e => progress(Math.floor(100 * e.loaded / e.total));
+  r.onerror = () => failed(new Error('The connection was lost. Nothing was changed.'));
+  r.onload = () => {
+    let reply;
+    try { reply = JSON.parse(r.responseText); } catch (e) { return failed(new Error('The device did not answer properly.')); }
+    r.status === 200 ? done(reply) : failed(new Error(reply.error.message));
+  };
+  r.send(file);
+});
+
+// Waits until new firmware has proved itself or the device has gone back.
+async function updated() {
+  await sleep(4000);
+  for (let i = 0; i < 60; i++) {
+    try {
+      const info = await api('info');
+      if (!info.on_trial) return info;
+    } catch (e) { /* restarting */ }
+    await sleep(2000);
+  }
+  throw new Error('The device has not come back. Look at its display.');
+}
