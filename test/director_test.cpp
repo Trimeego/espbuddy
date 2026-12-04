@@ -13,7 +13,9 @@ int failures = 0;
 
 // A device that receives messages at chosen times.
 struct Device {
-  Director director{1};
+  std::vector<std::string> skipped;
+  Characters characters{"", skipped};
+  Director director{1, characters, "classic_bot"};
   double now = 100;
   std::vector<Problem> warnings;
   std::optional<Problem> error;

@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Tests a running device: every example in docs/api.md, every character's picture, and a minute of constant requests.
 
+Leaves saved characters, settings and the face showing as they were.
+
 Usage: test/device.py [seconds]. Run test/run.sh first.
 """
+import atexit
 import json
 import pathlib
 import re
@@ -47,13 +50,21 @@ def pixels(png):
     return out
 
 
+def restore(settings, shown):
+    subprocess.run(["curl", "-s", "-o", "/dev/null", "-m", "15", "-X", "DELETE", URL + "characters/api_test_owl"])
+    subprocess.run(["curl", "-s", "-o", "/dev/null", "-m", "15", "-X", "PATCH", "--json", json.dumps(settings), URL + "settings"])
+    get("express", {k: shown[k] for k in ("character", "state", "intensity", "caption", "caller")})
+
+
+atexit.register(restore, json.loads(get("settings")), json.loads(get("state")))
 examples = [line for block in re.findall(r"```sh\n(.*?)```", (ROOT / "docs/api.md").read_text(), re.S) for line in block.strip().split("\n")]
 for line in examples:
+    line = line.replace("night_owl", "api_test_owl")  # someone may have a Night Owl
     run = subprocess.run(line.replace("curl", "curl -sS --fail-with-body -m 15", 1), shell=True, capture_output=True)
     check(run.returncode == 0 and b'"warnings":[{' not in run.stdout, f"{line}\n  {run.stdout[:200]} {run.stderr[:200]}")
 print(len(examples), "documented examples ran")
 
-characters = [c["id"] for c in json.loads(get("characters"))["characters"]]
+characters = [c["id"] for c in json.loads(get("characters"))["characters"] if c["built_in"]]  # what the Mac can draw
 for id in characters:
     device = pixels(get(f"characters/{id}/image"))
     raw = subprocess.run([ROOT / "build/face_tool", "draw", id, "neutral", "0.7", "1.3"], capture_output=True).stdout
@@ -76,6 +87,5 @@ while time.time() - start < (int(sys.argv[1]) if len(sys.argv) > 1 else 60):
     count += 1
 after = json.loads(get("info"))
 check(after["uptime_s"] >= before["uptime_s"] + time.time() - start - 3, "the device restarted")
-get("express", {"character": "classic_bot", "state": "happy"})
 print(f"{count} messages without a restart, slowest {slowest:.2f} s")
 sys.exit(failures > 0)

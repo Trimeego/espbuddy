@@ -81,7 +81,8 @@ button.primary{background:var(--ink);border-color:var(--ink);color:var(--bg)}
 button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
 dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);padding:20px;max-width:min(420px,90vw)}
 dialog::backdrop{background:#0008}
-dialog p{margin:0 0 16px}
+#ask p{margin:0 0 16px;outline:none;overflow-wrap:anywhere}
+dialog input{margin-bottom:16px}
 #loading{padding:40px max(4vw,16px)}
 [hidden]{display:none!important}
 

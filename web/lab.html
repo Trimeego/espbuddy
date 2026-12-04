@@ -15,6 +15,7 @@
 
 <div class="device"><div class="wrap">
  <p id="status" role="status">Connecting…</p>
+ <button id="undo" hidden>Undo</button>
  <button id="live" aria-pressed="false" disabled>Live follow</button>
  <button id="show" class="primary" disabled>Show on device</button>
 </div></div>
@@ -37,7 +38,14 @@
  <div class="card ctl ct">
   <div class="grp">
    <h3>Character <small id="modified"></small></h3>
-   <select id="preset" aria-label="Preset character"></select>
+   <select id="preset" aria-label="Character"></select>
+   <div class="row scroller">
+    <button id="save">Save</button>
+    <button id="saveas">Save as…</button>
+    <button id="rename">Rename</button>
+    <button id="default">Make default</button>
+    <button id="delete">Delete</button>
+   </div>
   </div>
   <div class="ptabs scroller" id="ptabs" role="tablist"></div>
   <div class="grp" data-panel="mood">
@@ -90,7 +98,8 @@
 </div></section>
 
 <section class="band"><div class="wrap">
- <div class="sec-h"><div><h2>Presets</h2><p>Characters are data: part choices, layout, palette and personality. Load one, then tweak it; the Express tab shows only your changes as overrides.</p></div></div>
+ <div class="sec-h"><div><h2>Characters</h2><p>Load one, then make it your own. Saved characters work for every program that uses this device.</p></div>
+  <div class="row"><button id="exportone">Export this one</button><button id="exportall">Export all saved</button><button id="import">Import…</button><input type="file" id="file" accept=".json,application/json" hidden></div></div>
  <div class="grid" id="presets"></div>
 </div></section>
 
@@ -100,7 +109,7 @@
 </div></section>
 </main>
 
-<dialog id="ask"><p></p><form method="dialog" class="row"><button value="">Keep editing</button><button value="yes">Discard changes</button></form></dialog>
+<dialog id="ask"><form method="dialog"><p tabindex="-1" autofocus></p><input type="text" maxlength="40" required autocomplete="off"><div class="row"></div></form></dialog>
 <script type="module" src="lab.js"></script>
 </body>
 </html>

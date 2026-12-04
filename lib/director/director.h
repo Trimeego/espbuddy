@@ -7,15 +7,20 @@
 #include <vector>
 
 #include "animator.h"
+#include "characters.h"
 #include "recipe.h"
 
 class Director {
  public:
-  explicit Director(uint32_t seed);
+  // Starts with the character called `id`, or the first one if there is none. Keep `characters` as long as the director.
+  Director(uint32_t seed, const Characters &characters, std::string_view id);
 
   // Applies a message to POST /api/express. Returns what stopped it, in which case nothing changed.
   // Smaller problems are added to `warnings`.
   std::optional<Problem> express(JsonObjectConst message, double now, std::vector<Problem> &warnings);
+
+  // Call after saving a character, in case it is the one showing.
+  void character_saved(const CharacterEntry &entry);
 
   // The body of GET /api/state.
   void write_state(JsonObject out, double now) const;
@@ -58,7 +63,9 @@ class Director {
   void show(double now);
 
   face::Animator animator_;
-  const face::BuiltIn *who_;
+  const Characters &characters_;
+  std::string who_;       // the id of the character showing,
+  face::Character look_;  // and a copy of it, because it may be deleted
   Expression shown_;
   Now posed_;
   double last_message_ = 0;

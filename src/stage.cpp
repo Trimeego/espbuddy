@@ -39,8 +39,8 @@ void draw(void *) {
 
 }  // namespace
 
-void start() {
-  director = new Director(esp_random());
+void start(const Characters &characters, std::string_view id) {
+  director = new Director(esp_random(), characters, id);
   xTaskCreatePinnedToCore(draw, "draw", 8192, nullptr, 5, nullptr, 1);
 }
 

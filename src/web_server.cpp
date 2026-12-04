@@ -16,12 +16,15 @@
 #include "names.h"
 #include "page.gen.h"
 #include "png.h"
+#include "settings.h"
 #include "stage.h"
 #include "wifi.h"
 
 namespace {
 
 constexpr size_t kMaxBody = 8192;
+
+Characters *characters;
 
 // ---- replies ----
 
@@ -42,6 +45,10 @@ esp_err_t fail(httpd_req_t *request, const char *status, const char *code, const
 }
 
 esp_err_t not_found(httpd_req_t *request) { return fail(request, "404 Not Found", "not_found", "There is nothing at this address"); }
+
+esp_err_t wrong_method(httpd_req_t *request) {
+  return fail(request, "405 Method Not Allowed", "wrong_method", "This address does not accept that method");
+}
 
 // ---- requests ----
 
@@ -105,21 +112,6 @@ void add_warnings(JsonDocument &body, const std::vector<Problem> &warnings) {
   }
 }
 
-void write_summary(const face::BuiltIn &character, JsonObject out) {
-  out["id"] = character.id;
-  out["name"] = character.name;
-  out["blurb"] = character.blurb;
-  out["built_in"] = true;
-}
-
-void write_characters(JsonArray out, bool full) {
-  for (const face::BuiltIn &b : face::kCharacters) {
-    const JsonObject item = out.add<JsonObject>();
-    write_summary(b, item);
-    if (full) write_recipe(b.character, item);
-  }
-}
-
 esp_err_t get_info(httpd_req_t *request) {
   JsonDocument body;
   body["name"] = wifi::hostname();
@@ -128,15 +120,16 @@ esp_err_t get_info(httpd_req_t *request) {
   body["uptime_s"] = esp_timer_get_time() / 1000000;
   body["features"]["touch"] = true;
   body["limits"]["request_bytes"] = kMaxBody;
-  body["saved_characters"] = 0;
+  body["limits"]["saved_characters"] = Characters::kMostSaved;
+  body["saved_characters"] = characters->saved();
   return send(request, "200 OK", body);
 }
 
 esp_err_t get_catalog(httpd_req_t *request) {
-  JsonDocument characters;
-  write_characters(characters.to<JsonArray>(), false);
+  JsonDocument list;
+  for (const CharacterEntry &e : characters->all()) write_summary(e, list.add<JsonObject>());
   std::string text;
-  serializeJson(characters, text);
+  serializeJson(list, text);
   text = "{\"characters\":" + text + ",";
   httpd_resp_set_type(request, "application/json");
   httpd_resp_send_chunk(request, text.data(), text.size());
@@ -165,12 +158,28 @@ esp_err_t post_express(httpd_req_t *request) {
 }
 
 esp_err_t get_characters(httpd_req_t *request) {
-  JsonDocument body;
-  write_characters(body["characters"].to<JsonArray>(), query(request, "full") == "1");
-  return send(request, "200 OK", body);
+  // One at a time, because 110 whole recipes are too much to hold at once.
+  const bool full = query(request, "full") == "1";
+  httpd_resp_set_type(request, "application/json");
+  std::string text = "{\"characters\":[";
+  for (const CharacterEntry &e : characters->all()) {
+    JsonDocument item;
+    if (full) write_character(e, item.to<JsonObject>());
+    else write_summary(e, item.to<JsonObject>());
+    if (&e != &characters->all()[0]) text += ',';
+    std::string one;
+    serializeJson(item, one);
+    text += one;
+    if (text.size() < 2048) continue;
+    if (const esp_err_t err = httpd_resp_send_chunk(request, text.data(), text.size())) return err;
+    text.clear();
+  }
+  text += "]}";
+  httpd_resp_send_chunk(request, text.data(), text.size());
+  return httpd_resp_send_chunk(request, nullptr, 0);
 }
 
-esp_err_t get_picture(httpd_req_t *request, const face::BuiltIn &who) {
+esp_err_t get_picture(httpd_req_t *request, const CharacterEntry &who) {
   const std::string asked = query(request, "state");
   const face::StateWord *word = face::find_state(asked.empty() ? "neutral" : asked);
   if (!word) return fail(request, "422 Unprocessable Content", "invalid", "is not a state or alias", "state");
@@ -180,7 +189,7 @@ esp_err_t get_picture(httpd_req_t *request, const face::BuiltIn &who) {
   static auto *const strip =
       static_cast<uint16_t *>(heap_caps_malloc(face::Canvas::kSize * face::Frame::kRows * 2, MALLOC_CAP_SPIRAM));
   constexpr double kMoment = 1.3;  // when effects such as floating hearts are well spread
-  face::draw(*canvas, who.character, face::pose_for(word->state, word->intensity < 0 ? .7f : word->intensity, who.character), kMoment);
+  face::draw(*canvas, who.look, face::pose_for(word->state, word->intensity < 0 ? .7f : word->intensity, who.look), kMoment);
 
   uint32_t hash = canvas->background();
   for (int i = 0; i < canvas->shape_count(); i++) hash = (hash ^ canvas->stamp(i).hash) * 0x9E3779B1u;
@@ -206,20 +215,80 @@ esp_err_t get_picture(httpd_req_t *request, const face::BuiltIn &who) {
   return result == ESP_OK ? httpd_resp_send_chunk(request, nullptr, 0) : result;
 }
 
+esp_err_t send_character(httpd_req_t *request, const char *status, const CharacterEntry &entry, const std::vector<Problem> *warnings = nullptr) {
+  const std::string tag = '"' + entry.etag + '"';
+  httpd_resp_set_hdr(request, "ETag", tag.c_str());
+  JsonDocument body;
+  write_character(entry, body.to<JsonObject>());
+  if (warnings) add_warnings(body, *warnings);
+  return send(request, status, body);
+}
+
+esp_err_t put_character(httpd_req_t *request, const CharacterEntry *old, std::string_view id) {
+  if (!Characters::valid_id(id)) return fail(request, "422 Unprocessable Content", "invalid", "must be 1 to 32 lowercase letters, digits or _", "id");
+  JsonDocument body;
+  if (!read_body(request, body)) return ESP_OK;
+  CharacterEntry entry;
+  entry.id = id;
+  std::vector<Problem> warnings;
+  if (const auto problem = read_character(body.as<JsonObjectConst>(), entry, warnings))
+    return fail(request, "422 Unprocessable Content", "invalid", problem->message, problem->field);
+  if (!old && characters->saved() >= Characters::kMostSaved) return fail(request, "409 Conflict", "full", "The device holds 100 saved characters. Delete one first");
+  const char *status = old ? "200 OK" : "201 Created";
+  if (!characters->save(std::move(entry))) return fail(request, "500 Internal Server Error", "storage", "The character could not be stored");
+  const CharacterEntry &saved = *characters->find(id);
+  stage::with_director([&](Director &d, double) { d.character_saved(saved); });
+  return send_character(request, status, saved, &warnings);
+}
+
+esp_err_t delete_character(httpd_req_t *request, std::string_view id) {
+  if (!characters->remove(id)) return fail(request, "500 Internal Server Error", "storage", "The character could not be deleted");
+  Settings settings = load_settings();
+  if (settings.default_character == id) save_settings({});
+  httpd_resp_set_status(request, "204 No Content");
+  return httpd_resp_send(request, nullptr, 0);
+}
+
 // Everything under /api/characters/.
 esp_err_t handle_character(httpd_req_t *request, std::string_view rest) {
   const std::string_view id = rest.substr(0, rest.find('/')), what = rest.substr(id.size());
-  for (const face::BuiltIn &b : face::kCharacters) {
-    if (id != b.id) continue;
-    if (request->method != HTTP_GET) return fail(request, "403 Forbidden", "read_only", "Built-in characters cannot be changed");
-    if (what == "/image") return get_picture(request, b);
-    if (!what.empty()) return not_found(request);
-    JsonDocument body;
-    write_summary(b, body.to<JsonObject>());
-    write_recipe(b.character, body.as<JsonObject>());
-    return send(request, "200 OK", body);
+  const CharacterEntry *entry = characters->find(id);
+  const bool reading = request->method == HTTP_GET, putting = request->method == HTTP_PUT;
+  if (!entry && !putting) return fail(request, "404 Not Found", "unknown_character", "There is no such character");
+  if (reading && what == "/image") return get_picture(request, *entry);
+  if (!what.empty()) return not_found(request);
+  if (reading) return send_character(request, "200 OK", *entry);
+  if (!putting && request->method != HTTP_DELETE) return wrong_method(request);
+  if (entry && entry->built_in) return fail(request, "403 Forbidden", "read_only", "Built-in characters cannot be changed");
+  const std::string match = header(request, "If-Match");
+  if ((entry && header(request, "If-None-Match") == "*") || (!match.empty() && (!entry || match != '"' + entry->etag + '"')))
+    return fail(request, "412 Precondition Failed", "changed", "The character is not as you expected");
+  return putting ? put_character(request, entry, id) : delete_character(request, id);
+}
+
+esp_err_t send_settings(httpd_req_t *request, const Settings &settings) {
+  JsonDocument body;
+  body["default_character"] = settings.default_character;
+  return send(request, "200 OK", body);
+}
+
+esp_err_t get_settings(httpd_req_t *request) { return send_settings(request, load_settings()); }
+
+// Changes everything named, or nothing.
+esp_err_t patch_settings(httpd_req_t *request) {
+  JsonDocument body;
+  if (!read_body(request, body)) return ESP_OK;
+  Settings settings = load_settings();
+  for (const JsonPairConst pair : body.as<JsonObjectConst>()) {
+    const std::string key = pair.key().c_str(), text = pair.value() | "";
+    const char *problem = nullptr;
+    if (key != "default_character") problem = "is not a setting";
+    else if (!characters->find(text)) problem = "is not a character on this device";
+    else settings.default_character = text;
+    if (problem) return fail(request, "422 Unprocessable Content", "invalid", problem, key);
   }
-  return fail(request, "404 Not Found", "unknown_character", "There is no such character");
+  if (!save_settings(settings)) return fail(request, "500 Internal Server Error", "storage", "The settings could not be stored");
+  return send_settings(request, settings);
 }
 
 // Every request goes through here.
@@ -243,6 +312,8 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_GET, "/api/state", get_state},
       {HTTP_POST, "/api/express", post_express},
       {HTTP_GET, "/api/characters", get_characters},
+      {HTTP_GET, "/api/settings", get_settings},
+      {HTTP_PATCH, "/api/settings", patch_settings},
   };
   bool exists = false;
   for (const auto &r : routes) {
@@ -250,7 +321,7 @@ esp_err_t handle(httpd_req_t *request) {
     if (request->method == r.method) return r.run(request);
     exists = true;
   }
-  if (exists) return fail(request, "405 Method Not Allowed", "wrong_method", "This address does not accept that method");
+  if (exists) return wrong_method(request);
   constexpr std::string_view kCharacter = "/api/characters/";
   if (path.starts_with(kCharacter)) return handle_character(request, path.substr(kCharacter.size()));
   return not_found(request);
@@ -258,7 +329,8 @@ esp_err_t handle(httpd_req_t *request) {
 
 }  // namespace
 
-void start_web_server() {
+void start_web_server(Characters &all_characters) {
+  characters = &all_characters;
   httpd_handle_t server;
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.core_id = 0;  // core 1 draws

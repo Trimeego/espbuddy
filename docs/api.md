@@ -83,6 +83,35 @@ curl 'http://espbuddy.local/api/characters?full=1'
 curl http://espbuddy.local/api/characters/cyclops
 ```
 
+## Save your own characters
+
+The easiest way is the Character Lab, at `http://espbuddy.local`. To do it from a program, send a recipe. Anything you leave out gets a default:
+
+```sh
+curl -X PUT --json '{"name":"Night Owl","parts":{"eye":"ring"},"palette":{"bg":"#0b0d10","eye":"#ffcc00"}}' http://espbuddy.local/api/characters/night_owl
+curl --json '{"character":"night_owl","state":"sleepy"}' http://espbuddy.local/api/express
+```
+
+Saved characters work everywhere that built-in ones do. Saving one that is on the display shows the new version at once.
+
+Choose the character shown when the device starts:
+
+```sh
+curl -X PATCH --json '{"default_character":"night_owl"}' http://espbuddy.local/api/settings
+curl http://espbuddy.local/api/settings
+```
+
+Delete a character. If it is on the display, it stays there until a caller picks another:
+
+```sh
+curl -X DELETE http://espbuddy.local/api/characters/night_owl
+```
+
+- An id is 1 to 32 lowercase letters, digits or `_`, and never changes. A name is 1 to 40 characters.
+- Saving is strict: a value the device cannot use returns 422 and names the field, and nothing is saved.
+- Built-in characters cannot be changed. The device holds 100 saved ones.
+- To avoid overwriting someone else's change, send the character's `ETag` header back as `If-Match`, or `If-None-Match: *` to only create. If the character is not as you expected, you get 412.
+
 ## Show a character to your users
 
 A 480 × 480 PNG, neutral unless you name a state. Asking for a picture does not change the display.

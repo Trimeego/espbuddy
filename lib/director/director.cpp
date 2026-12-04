@@ -35,8 +35,13 @@ void read_text(JsonVariantConst value, const char *field, int most, std::string 
 
 }  // namespace
 
-Director::Director(uint32_t seed) : animator_(seed), who_(&kCharacters[0]), shown_(start(find_state("neutral"), 0)), posed_(current(0)) {
-  animator_.set_character(who_->character);
+Director::Director(uint32_t seed, const Characters &characters, std::string_view id)
+    : animator_(seed), characters_(characters), shown_(start(find_state("neutral"), 0)), posed_(current(0)) {
+  const CharacterEntry *who = characters.find(id);
+  if (!who) who = &characters.all()[0];
+  who_ = who->id;
+  look_ = who->look;
+  animator_.set_character(look_);
   animator_.set_state(posed_.state, posed_.intensity);
 }
 
@@ -87,12 +92,15 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
   // From here on, the message always applies.
   expire(now);
   const bool asks_for_look = !message["overrides"].isNull();
-  const BuiltIn *who = who_;
+  bool new_character = false;
   if (!message["character"].isNull()) {
-    const BuiltIn *found = std::find_if(std::begin(kCharacters), std::end(kCharacters),
-                                        [&](const BuiltIn &b) { return std::string_view(b.id) == text(message["character"]); });
-    if (found != std::end(kCharacters)) who = found;
-    else warnings.push_back({"character", "is not a character on this device, so the current one stays"});
+    if (const CharacterEntry *who = characters_.find(text(message["character"]))) {
+      new_character = who->id != who_;
+      who_ = who->id;
+      look_ = who->look;
+    } else {
+      warnings.push_back({"character", "is not a character on this device, so the current one stays"});
+    }
   }
 
   Expression next = word ? start(word, now) : shown_;
@@ -150,11 +158,11 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
     next.steps = steps;
   }
   // Sending the same thing again does not start its steps over.
-  if (word && who == who_ && word->state == shown_.word->state && next.intensity == shown_.intensity && next.steps == shown_.steps)
+  if (word && !new_character && word->state == shown_.word->state && next.intensity == shown_.intensity && next.steps == shown_.steps)
     next.started = shown_.started;
 
-  if (word || who != who_ || asks_for_look) {
-    Character look = who->character;
+  if (word || new_character || asks_for_look) {
+    Character look = look_;
     if (message["overrides"].is<JsonObjectConst>()) {
       std::vector<Problem> problems;
       read_recipe(message["overrides"], look, problems);
@@ -164,7 +172,6 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
     }
     animator_.set_character(look);
   }
-  who_ = who;
   shown_ = std::move(next);
   last_message_ = now;
   show(now);
@@ -194,8 +201,14 @@ void Director::expire(double now) {
     std::string caller = std::move(shown_.caller);
     shown_ = start(shown_.then, *shown_.ends);
     shown_.caller = std::move(caller);
-    animator_.set_character(who_->character);
+    animator_.set_character(look_);
   }
+}
+
+void Director::character_saved(const CharacterEntry &entry) {
+  if (entry.id != who_) return;
+  look_ = entry.look;
+  animator_.set_character(look_);
 }
 
 Pose Director::step(double now) {
@@ -207,7 +220,7 @@ Pose Director::step(double now) {
 void Director::write_state(JsonObject out, double now) const {
   const Now n = current(now);
   const auto ms = [&](double since) { return static_cast<int64_t>((now - since) * 1000 + .5); };
-  out["character"] = who_->id;
+  out["character"] = who_;
   out["state"] = kStateNames[static_cast<int>(n.state)];
   out["requested_state"] = shown_.word->name;
   out["intensity"] = n.intensity;

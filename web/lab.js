@@ -5,30 +5,31 @@ const $=s=>document.querySelector(s),sleep=ms=>new Promise(done=>setTimeout(done
 const dpr=Math.min(2,window.devicePixelRatio||1);
 
 // Calls the device. Throws when it cannot be reached, or with `reply` when it refuses.
-async function api(path,body){
- const r=await fetch('/api/'+path,{signal:AbortSignal.timeout(5000),...(body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});
- const reply=await r.json();if(!r.ok)throw Object.assign(new Error(r.status),{reply});return reply}
+async function api(path,body,method=body?'POST':'GET',headers={}){
+ const r=await fetch('/api/'+path,{method,signal:AbortSignal.timeout(5000),headers:{...(body&&{'Content-Type':'application/json'}),...headers},body:body&&JSON.stringify(body)});
+ const reply=r.status===204?null:await r.json();if(!r.ok)throw Object.assign(new Error(r.status),{reply,status:r.status});return reply}
 
-let catalog;
+let catalog,defaultId;
 for(;;)try{
- const [c,all]=await Promise.all([api('catalog'),api('characters?full=1')]);
- catalog=c;loadVocabulary(c,Object.fromEntries(all.characters.map(p=>[p.id,p])));break
+ const [c,all,settings]=await Promise.all([api('catalog'),api('characters?full=1'),api('settings')]);
+ catalog=c;defaultId=settings.default_character;loadVocabulary(c,Object.fromEntries(all.characters.map(p=>[p.id,p])));break
 }catch(e){$('#loading').textContent="Can't reach the device. Trying again…";await sleep(2000)}
 $('#loading').remove();$('main').hidden=false;
 
 /* ---------- state ---------- */
-let recId=Object.keys(PRESETS)[0],rec=clone(PRESETS[recId]);
+let recId=defaultId,rec=clone(PRESETS[recId]);
 const ui={state:'neutral',alias:null,intensity:.7,duration:0,then:'neutral',holdUntil:0,talking:false,alive:true,overlay:false,gaze:null,lastGesture:null,tab:'express',caption:''};
 let tgt=targetsFor('neutral',.7,rec);const cur={...NEUTRAL};const gest=[];
 const alive={nextBlink:2,blinkAt:-1,sacAt:1,sx:0,sy:0,csx:0,csy:0,lookAt:6,lx:0,ly:0,lookUntil:0,talkAt:0,tv:0,ctv:0};
 
 /* ---------- UI build ---------- */
+// Names come from anyone on the network.
+const esc=s=>s.replace(/[&<>"']/g,c=>`&#${c.charCodeAt()};`);
 const opt=(v,l)=>`<option value="${v}">${l}</option>`;
 const groups=[...new Set(Object.values(ST).map(s=>s.g))];
 const stateOpts=groups.map(g=>`<optgroup label="${g}">${Object.keys(ST).filter(k=>ST[k].g===g).map(k=>opt(k,k)).join('')}</optgroup>`).join('');
 $('#state').innerHTML=stateOpts;$('#then').innerHTML=stateOpts;
 $('#aliases').innerHTML=Object.keys(ALIAS).sort().map(a=>`<option value="${a}">`).join('');
-$('#preset').innerHTML=Object.entries(PRESETS).map(([k,p])=>opt(k,p.name)).join('');
 $('#gestures').innerHTML=Object.keys(GESTURES).map(g=>`<button data-g="${g}">${g.replace('_',' ')}</button>`).join('');
 $('#parts').innerHTML=Object.keys(PARTS).map(p=>`<label>${p}<select data-part="${p}">${PARTS[p].map(v=>opt(v,v)).join('')}</select></label>`).join('');
 $('#layout').innerHTML=LAYOUT.map(([title,part,items])=>`<div class="sub" data-sub="${part}"><h4>${title}</h4><div class="two">${items.map(([k,a,b,st,l])=>`<label>${l} <input type="range" data-lay="${k}" min="${a}" max="${b}" step="${st}"></label>`).join('')}${part==='eye'?`<label>Count<select data-lay="mono">${opt('false','Two eyes')}${opt('true','One (cyclops)')}</select></label>`:''}</div>${part==='face'?`<div class="row" style="margin-top:6px">${[0,90,180,-90].map(r=>`<button data-rot="${r}">${r}°</button>`).join('')}</div>`:''}</div>`).join('');
@@ -63,7 +64,7 @@ const NOTES={express:'POST /api/express',recipe:'The whole character, with your 
 function renderJson(){const data=ui.tab==='express'?expressMsg():ui.tab==='recipe'?recipe():catalog;
  $('#json').textContent=JSON.stringify(data,null,2);$('#tabnote').textContent=NOTES[ui.tab];
  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',b.dataset.tab===ui.tab));
- $('#copycurl').hidden=ui.tab!=='express';$('#modified').textContent=modified()?'modified':'';keep();follow()}
+ $('#copycurl').hidden=ui.tab!=='express';$('#modified').textContent=modified()?'modified':'';keep();status();follow()}
 
 /* ---------- thumbnails ---------- */
 function viewFor(R,part){const L=R.layout,{h}=eyeDims(R,NEUTRAL),f=L.faceScale,X=v=>L.faceX+v*f,Y=v=>L.faceY+v*f;
@@ -76,7 +77,10 @@ function thumb(cv,R,state,inten,view){const S=Math.round(cv.clientWidth*dpr)||20
  const P=targetsFor(state,inten,R);drawFace(cv.getContext('2d'),S,R,P,1.3,{view:view===undefined?viewFor(R):view})}
 function buildGallery(){$('#gallery').innerHTML=Object.entries(ST).map(([k,s])=>`<button class="tile" data-st="${k}"><canvas></canvas><b>${k}</b><span>${s.a.slice(0,4).map(a=>a.replace('@',' @')).join(', ')}</span></button>`).join('')}
 function buildMatrix(){$('#matrix').innerHTML=Object.keys(PARTS).map(p=>`<div class="mrow"><div><h3>${p}</h3><p>${PART_NOTE[p]}</p></div><div class="mtiles">${PARTS[p].map(v=>`<button class="tile" data-mp="${p}" data-mv="${v}"><canvas></canvas><b>${v}</b></button>`).join('')}</div></div>`).join('')}
-function buildPresets(){$('#presets').innerHTML=Object.entries(PRESETS).map(([k,p])=>`<button class="tile" data-pr="${k}"><canvas></canvas><b>${p.name}</b><span>${p.blurb}</span></button>`).join('')}
+function buildPresets(){const all=Object.values(PRESETS),mine=all.filter(p=>!p.built_in).sort((a,b)=>a.name.localeCompare(b.name)),rest=all.filter(p=>p.built_in);
+ const group=(label,list)=>list.length?`<optgroup label="${label}">${list.map(p=>opt(p.id,esc(p.name)+(p.id===defaultId?' (default)':''))).join('')}</optgroup>`:'';
+ $('#preset').innerHTML=group('Saved',mine)+group('Built-in',rest);$('#preset').value=recId;
+ $('#presets').innerHTML=[...mine,...rest].map(p=>`<button class="tile" data-pr="${p.id}"><canvas></canvas><b>${esc(p.name)}</b><span>${esc(p.blurb)}</span></button>`).join('')}
 $('#ramp').innerHTML=[0,.25,.5,.75,1].map(v=>`<div><canvas data-ri="${v}"></canvas>${v.toFixed(2)}</div>`).join('');
 buildGallery();buildMatrix();buildPresets();
 let thumbTimer=0;
@@ -93,8 +97,10 @@ function setState(name,inten,alias){ui.state=name;ui.alias=alias||null;ui.lastGe
  syncChips&&syncChips();tgt=targetsFor(name,ui.intensity,rec);ui.holdUntil=ui.duration?performance.now()/1000+ui.duration/1000:0;
  renderJson();redrawThumbs()}
 function changed(){tgt=targetsFor(ui.state,ui.intensity,rec);renderJson();redrawThumbs()}
-async function loadPreset(id){if(modified()&&!await discard()){syncControls();return}
- recId=id;rec=clone(PRESETS[id]);syncControls();changed()}
+async function loadPreset(id){
+ if(modified()&&await ask(`Discard your changes to ${PRESETS[recId].name}?`,{'':'Keep editing',yes:'Discard changes'})!=='yes'){syncControls();return}
+ load(id)}
+function load(id){recId=id;rec=clone(PRESETS[id]);syncControls();changed()}
 function resolveAlias(v){v=v.trim().toLowerCase().replace(/\s+/g,'_');const r=ALIAS[v];
  if(!r){$('#resolve').textContent=v?`"${v}" is not a known state or alias`:'';return}
  $('#resolve').textContent=`${v} → ${r.state}${r.intensity!=null?' @ '+r.intensity:''}`;setState(r.state,r.intensity,v)}
@@ -153,20 +159,26 @@ mcv.onpointerup=mcv.onpointercancel=()=>{ui.gaze=null;dot.style.left='50%';dot.s
 
 /* ---------- the device ---------- */
 const me='Character Lab '+Math.random().toString(36).slice(2,6);  // tells two open pages apart
-let online=false,live=false,busy=false,sent='',notice='',showing='';
+let online=true,live=false,busy=false,sent='',note={text:''},noteTimer,showing='';
 
 function status(){
- const problem=online?notice:"Can't reach the device. Your edits are kept in this browser.";
- $('#status').textContent=problem||showing;$('#status').classList.toggle('warn',!!problem);
- $('#show').disabled=$('#live').disabled=!online;
+ const n=online?note:{text:"Can't reach the device. Your edits are kept in this browser.",warn:true};
+ $('#status').textContent=n.text||showing;$('#status').classList.toggle('warn',!!n.warn);
+ for(const id of ['show','live','saveas','rename','default','delete','import','undo'])$('#'+id).disabled=!online;
+ $('#save').disabled=!online||!modified();
+ for(const id of ['save','rename','delete'])$('#'+id).hidden=PRESETS[recId].built_in;
+ $('#default').hidden=recId===defaultId;$('#exportall').disabled=Object.values(PRESETS).every(p=>p.built_in);
  $('#live').classList.toggle('on',live);$('#live').setAttribute('aria-pressed',live)}
+
+function say(text,warn=false,lasts=8000){note={text,warn};clearTimeout(noteTimer);if(lasts)noteTimer=setTimeout(say,lasts,'',false,0);status()}
 
 async function send(message){
  try{const reply=await api('express',{...message,caller:me});online=true;
-  notice=reply.warnings.map(w=>`${w.field} ${w.message}`).join('. ');if(reply.character)seen(reply);return reply}
- catch(e){if(e.reply)notice=e.reply.error.message;else online=false;throw e}
+  if(reply.warnings.length)say(reply.warnings.map(w=>`${w.field} ${w.message}`).join('. '),true);seen(reply);return reply}
+ catch(e){if(e.reply)say(problem(e),true);else online=false;throw e}
  finally{status()}}
 
+const problem=e=>e.status===412?'This character was changed somewhere else. Reload the page to see it.':e.reply?`${e.reply.error.field??''} ${e.reply.error.message}`.trim():"Can't reach the device";
 function seen(s){showing=`On the display: ${PRESETS[s.character]?.name??s.character}, ${s.requested_state}`}
 
 // What live follow sends. The page plays gestures and timed faces itself, so they must not start again at every edit.
@@ -185,13 +197,13 @@ async function poll(){
   const mine=live&&!busy&&sent;
   try{const s=await api('state');online=true;seen(s);
    // Only judge a reply that cannot be older than our own last message.
-   if(mine&&live&&!busy&&sent===mine&&(s.caller!==me||s.character!==recId)){live=false;notice=`Live follow is off: ${s.caller&&s.caller!==me?s.caller:'something else'} changed the display.`}}
+   if(mine&&live&&!busy&&sent===mine&&(s.caller!==me||s.character!==recId)){live=false;say(`Live follow is off: ${s.caller&&s.caller!==me?s.caller:'something else'} changed the display.`,true,0)}}
   catch(e){online=false}
   status();follow()}
  setTimeout(poll,2000)}
 
-$('#live').onclick=()=>{live=!live;sent=notice='';status();follow()};
-$('#show').onclick=async e=>{const b=e.target;try{await send(expressMsg());sent=JSON.stringify(liveMessage());b.textContent='Shown'}catch(_){b.textContent='Not shown'}
+$('#live').onclick=()=>{live=!live;sent='';say('');follow()};
+$('#show').onclick=async e=>{const b=e.target;say('');try{await send(expressMsg());sent=JSON.stringify(liveMessage());b.textContent='Shown'}catch(_){b.textContent='Not shown'}
  setTimeout(()=>b.textContent='Show on device',1500)};
 
 /* ---------- unsaved work ---------- */
@@ -201,8 +213,76 @@ function restore(){ui.state='happy';
  try{const k=JSON.parse(localStorage[KEEP]);if(!PRESETS[k.id]||!ST[k.state])return;
   recId=k.id;rec=clone(PRESETS[recId]);for(const s in k.changes)Object.assign(rec[s],k.changes[s]);
   Object.assign(ui,{state:k.state,alias:k.alias,intensity:k.intensity,caption:k.caption});$('#caption').value=ui.caption}catch(_){}}
-function discard(){const d=$('#ask');d.querySelector('p').textContent=`Discard your changes to ${PRESETS[recId].name}?`;d.returnValue='';d.showModal();
- return new Promise(done=>d.onclose=()=>done(d.returnValue==='yes'))}
+
+/* ---------- saved characters ---------- */
+// Asks with the given buttons, by value, and resolves to the one pressed, or '' on Escape. With `name`, also asks for a name.
+function ask(text,buttons,name){const d=$('#ask'),input=d.querySelector('input');
+ d.querySelector('p').textContent=text;input.hidden=input.disabled=name==null;input.value=name??'';
+ d.querySelector('.row').innerHTML=Object.entries(buttons).map(([v,l])=>`<button value="${v}"${v?'':' formnovalidate'}>${l}</button>`).join('');
+ d.returnValue='';d.showModal();if(name!=null)input.select();
+ return new Promise(done=>d.onclose=()=>done(d.returnValue))}
+async function askName(text,name){return await ask(text,{save:'Save','':'Cancel'},name)?$('#ask input').value.trim():''}
+
+const content=({name,blurb,parts,layout,palette,personality})=>({name,blurb,parts,layout,palette,personality});
+const edited=()=>content({...PRESETS[recId],...rec,name:PRESETS[recId].name});
+
+// Saves unless the character has changed since this page last saw it, which throws with status 412.
+async function store(id,character,anyway=false){
+ const condition=anyway?{}:PRESETS[id]?{'If-Match':`"${PRESETS[id].etag}"`}:{'If-None-Match':'*'};
+ const {warnings,...saved}=await api('characters/'+id,character,'PUT',condition);PRESETS[id]=saved;listed()}
+function listed(){buildPresets();changed()}
+
+// Saves under a new id made from the name, and returns the id.
+async function create(character){
+ const plain=character.name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_/,'').slice(0,28).replace(/_$/,'')||'character';
+ for(let n=1;;n++){const id=n>1?`${plain}_${n}`:plain;if(PRESETS[id])continue;
+  try{await store(id,character);return id}catch(e){if(e.status!==412)throw e}}}  // taken since this page loaded
+
+const action=(id,run)=>$('#'+id).onclick=async()=>{try{await run()}catch(e){say(problem(e),true)}};
+action('save',async()=>{const id=recId,name=PRESETS[id].name;
+ try{await store(id,edited())}catch(e){if(e.status!==412)throw e;
+  if(await ask(`${name} was changed or deleted somewhere else. Replace it with this version?`,{'':'Keep editing',yes:'Replace'})!=='yes')return;
+  await store(id,edited(),true)}
+ say(`Saved ${name}.`)});
+action('saveas',async()=>{const name=await askName('Name for the new character',PRESETS[recId].name+' 2');if(!name)return;
+ const id=await create({...edited(),name});load(id);say(`Saved ${name}. Its id is ${id}.`)});
+action('rename',async()=>{const id=recId,name=await askName('New name',PRESETS[id].name);if(name)await store(id,{...content(PRESETS[id]),name})});
+action('default',async()=>{defaultId=(await api('settings',{default_character:recId},'PATCH')).default_character;listed();say(`${PRESETS[recId].name} now appears when the device starts.`)});
+
+let undoTimer;
+action('delete',async()=>{const id=recId,old=PRESETS[id],edits=rec,wasDefault=id===defaultId;
+ await api('characters/'+id,null,'DELETE',{'If-Match':`"${old.etag}"`});
+ if(wasDefault)defaultId=(await api('settings')).default_character;
+ delete PRESETS[id];load(defaultId);listed();say(`Deleted ${old.name}.`,false,10000);
+ $('#undo').hidden=false;clearTimeout(undoTimer);undoTimer=setTimeout(()=>$('#undo').hidden=true,10000);
+ action('undo',async()=>{$('#undo').hidden=true;await store(id,content(old));
+  if(wasDefault)defaultId=(await api('settings',{default_character:id},'PATCH')).default_character;
+  if(!modified()){recId=id;rec=edits;syncControls()}
+  listed();say(`${old.name} is back.`)})});
+
+function download(name,characters){const a=document.createElement('a');a.download=name+'.json';
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({schema:1,characters},null,1)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+$('#exportone').onclick=()=>download(recId,[{id:recId,...edited()}]);
+$('#exportall').onclick=()=>download('espbuddy-characters',Object.values(PRESETS).filter(p=>!p.built_in).map(p=>({id:p.id,...content(p)})));
+
+$('#import').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{const file=e.target.files[0];let list;
+ try{const data=JSON.parse(await file.text());list=data.characters??[data];if(!list.every(c=>typeof c.name==='string'))throw 0}
+ catch(_){say(`${file.name} does not hold characters.`,true);return}
+ finally{e.target.value=''}
+ const untouched=!modified(),failed=[];let added=0;
+ for(const c of list)try{
+  const old=PRESETS[c.id];
+  if(!c.id)await create(content(c));
+  else if(!old)await store(c.id,content(c));
+  else if(!Object.keys(diff(content(c),content(old))).length)continue;  // already here
+  else{const choice=await ask(`This device already has ${old.name} (${c.id}). What about the one in the file?`,{...(!old.built_in&&{replace:'Replace'}),both:'Keep both',skip:'Skip'});
+   if(!choice)break;
+   if(choice==='skip')continue;
+   if(choice==='both')await create(content(c));else await store(c.id,content(c),true)}
+  added++}catch(x){failed.push(`${c.name}: ${problem(x)}`)}
+ if(untouched){rec=clone(PRESETS[recId]);syncControls();changed()}
+ say([`Imported ${added} of ${list.length} characters.`,...failed].join(' '),failed.length>0)};
 
 /* ---------- loop ---------- */
 const mc=$('#main'),mctx=mc.getContext('2d');let last=performance.now()/1000,frames=0,fpsT=last,busTick=0;

@@ -144,6 +144,16 @@ inline constexpr StateWord kStateWords[] = {
 out += "".join(f"    {{{quoted(n)}, State::{k}, {number(-1 if at is None else at)}}},\n" for n, (k, at) in names.items()) + "};\n\n"
 out += f"inline constexpr uint16_t kGestureMs[] = {{{', '.join(map(str, v['gestures'].values()))}}};\n\n"
 
+def look(c):
+    full = {section: {**d, **c.get(section, {})} for section, d in defaults.items()}
+    p = [f"{title(k)}::{full['parts'][k]}" for k in parts] + [str(full["parts"]["highlight"] == "on").lower()]
+    l = [number(full["layout"][k]) for k in layout] + [str(full["layout"]["mono"]).lower()]
+    c_ = [color(full["palette"][k]) for k in v["palette"]]
+    e = [number(full["personality"][k]) for k in v["personality"]]
+    return "{" + ",\n      ".join("{" + ", ".join(x) + "}" for x in (p, l, c_, e)) + "}"
+
+
+out += f"// What a saved character gets for anything it leaves out.\ninline constexpr Character kDefaults = {look({})};\n\n"
 out += """struct BuiltIn {
   const char *id, *name, *blurb;
   Character character;
@@ -151,12 +161,7 @@ out += """struct BuiltIn {
 inline constexpr BuiltIn kCharacters[] = {
 """
 for id_, c in v["characters"].items():
-    full = {section: {**d, **c.get(section, {})} for section, d in defaults.items()}
-    p = [f"{title(k)}::{full['parts'][k]}" for k in parts] + [str(full["parts"]["highlight"] == "on").lower()]
-    l = [number(full["layout"][k]) for k in layout] + [str(full["layout"]["mono"]).lower()]
-    c_ = [color(full["palette"][k]) for k in v["palette"]]
-    e = [number(full["personality"][k]) for k in v["personality"]]
-    out += f"    {{{quoted(id_)}, {quoted(c['name'])}, {quoted(c['blurb'])},\n     {{" + ",\n      ".join("{" + ", ".join(x) + "}" for x in (p, l, c_, e)) + "}},\n"
+    out += f"    {{{quoted(id_)}, {quoted(c['name'])}, {quoted(c['blurb'])},\n     {look(c)}}},\n"
 out += "};\n\n"
 
 # Served as part of GET /api/catalog. Characters are added when it is sent, because saved ones belong there too.

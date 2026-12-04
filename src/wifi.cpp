@@ -7,7 +7,6 @@
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "mdns.h"
-#include "nvs_flash.h"
 #if __has_include("secrets.h")
 #include "secrets.h"  // defines WIFI_NAME and WIFI_PASSWORD; Git ignores it
 #else
@@ -38,7 +37,6 @@ void on_event(void *, esp_event_base_t base, int32_t id, void *data) {
 }  // namespace
 
 void start() {
-  ESP_ERROR_CHECK(nvs_flash_init());
   ESP_ERROR_CHECK(esp_netif_init());
   ESP_ERROR_CHECK(esp_event_loop_create_default());
   station = esp_netif_create_default_wifi_sta();

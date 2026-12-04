@@ -6,8 +6,8 @@
 
 namespace stage {
 
-// Starts drawing. The display must be ready.
-void start();
+// Starts drawing, with the character called `id`. The display must be ready.
+void start(const Characters &characters, std::string_view id);
 
 // Runs `work` while nothing else uses the director. Keep it short: the picture waits.
 void with_director(const std::function<void(Director &, double now)> &work);

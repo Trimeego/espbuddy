@@ -237,6 +237,9 @@ struct Expression {            // everything a message with `state` replaces
 
 ### Phase 5: Saved characters
 
+> [!NOTE]
+> **Status: complete** (2026-12-03). Notes: the store is in `lib/characters`, so its tests run on a Mac. `test/resets.py` restarts the board during saves. Real power cuts are still to be tried by hand.
+
 **Delivers:** Characters people create are kept on the device and usable by every caller.
 
 **Dependencies:** Phase 4
