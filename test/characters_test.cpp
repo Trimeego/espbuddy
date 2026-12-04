@@ -94,7 +94,8 @@ void files() {
     CHECK(all.save(e));
   }
   for (const CharacterEntry &c : all.all()) order += c.id + " ";
-  for (const CharacterEntry &c : Characters(kFolder, skipped).all()) later += c.id + " ";
+  const Characters restarted(kFolder, skipped);
+  for (const CharacterEntry &c : restarted.all()) later += c.id + " ";
   CHECK(order == later && order.ends_with(" ant owl owl_2 "));
 }
 
