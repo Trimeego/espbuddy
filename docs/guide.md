@@ -255,4 +255,10 @@ Positions are in pixels on the 480 × 480 display. Eyes and mouth are measured f
 - **Make the address a setting.** The device can be renamed, and there may be more than one. Programs can also find them through the mDNS service `_espbuddy._tcp`.
 - **On a Mac,** your program may need [permission to reach the device](api.md#if-your-program-cannot-connect).
 
-The device does not fall asleep by itself yet, so `stay_awake` and `idle_minutes` have no effect for now.
+## Sleep
+
+After 15 minutes without a message or a touch, the face falls asleep and the display dims. The owner can change that time.
+
+- A message with a `state` wakes it and shows what you asked for. Any other message wakes it to neutral.
+- `help`, and `error` under any of its names, stay on the display. To keep another face up, send `"stay_awake":true`.
+- While it sleeps, `/api/state` reports `"asleep": true` and still has the last state a program set.

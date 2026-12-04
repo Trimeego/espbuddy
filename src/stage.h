@@ -17,6 +17,9 @@ void set_notice(const std::vector<std::string> &lines);
 
 void set_orientation(int degrees);
 
+// In percent. The backlight is dimmer than this while the face sleeps.
+void set_brightness(int percent);
+
 // Pictures drawn since startup.
 uint32_t frames();
 

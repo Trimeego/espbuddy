@@ -187,9 +187,50 @@ void demo() {
   CHECK(d.director.demo_scenes() == 21);
 }
 
+void sleeping() {
+  Device d;
+  d.send("{}").wait(100000);
+  CHECK(d.get("asleep") == "false");  // never, unless asked
+  d.director.set_idle(900);
+  d.send(R"({"state":"happy","caption":"Hi","caller":"me",)" OVERRIDE "}").wait(899);
+  CHECK(d.get("asleep") == "false" && d.director.caption() == "Hi");
+  d.wait(2);
+  CHECK(d.get("asleep") == "true" && d.get("state") == "happy" && d.get("caption") == "Hi" && d.director.caption().empty());
+
+  // A mistake does not wake it. A message without a state wakes it to neutral; one with a state shows that.
+  d.send(R"({"state":"nonsense"})");
+  CHECK(d.get("asleep") == "true");
+  d.send(R"({"gesture":"wink"})");
+  CHECK(d.get("asleep") == "false" && d.get("state") == "neutral" && d.get("caption") == "" && !d.custom());
+  d.wait(901).send(R"({"state":"sad"})");
+  CHECK(d.get("asleep") == "false" && d.get("state") == "sad");
+
+  // Asking for help or reporting an error stays, unless the message says otherwise.
+  for (const char *awake : {R"({"state":"help"})", R"({"state":"crashed"})", R"({"state":"happy","stay_awake":true})"}) {
+    d.send(awake).wait(5000);
+    CHECK(d.get("asleep") == "false");
+  }
+  for (const char *tired : {R"({"state":"huh"})", R"({"state":"error","stay_awake":false})", R"({"state":"error","duration_ms":1000})"}) {
+    d.send(tired).wait(5000);
+    CHECK(d.get("asleep") == "true");
+  }
+  // Escalation starts over after a sleep.
+  const char *ramp = R"({"state":"curious","intensity":0.5,"escalate":true})";
+  d.send(ramp).wait(901).send(ramp);
+  CHECK(d.get("intensity") == "0.5");
+
+  // A demo wakes it, and it does not sleep during one.
+  d.wait(901).play(R"({"loop":true})").wait(2000);
+  CHECK(d.get("asleep") == "false" && d.get("demo") == "true");
+  d.director.stop_demo();
+  d.wait(1);
+  CHECK(d.get("asleep") == "false" && d.get("state") == "neutral");
+}
+
 }  // namespace
 
 int main() {
+  sleeping();
   demo();
   replacing();
   words();

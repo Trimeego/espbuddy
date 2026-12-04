@@ -28,13 +28,18 @@ class Director {
   int demo_scenes() const { return static_cast<int>(reel_.scenes.size()); }
   double demo_seconds() const { return 2 * reel_.title_time() + reel_.each * demo_scenes(); }
 
+  // The face falls asleep after this long without a message or touch. 0 for never.
+  void set_idle(double seconds) { idle_ = seconds; }
+  void keep_awake(double now) { last_active_ = now; }
+  bool asleep() const { return asleep_; }
+
   // The body of GET /api/state.
   void write_state(JsonObject out, double now) const;
 
   // The pose to draw now. Call once per frame.
   face::Pose step(double now);
   const face::Character &character() const { return animator_.character(); }
-  std::string caption() const { return reel_.scenes.empty() ? shown_.caption : reel_.caption; }
+  std::string caption() const { return !reel_.scenes.empty() ? reel_.caption : asleep_ ? "" : shown_.caption; }
 
  private:
   struct Step {
@@ -65,6 +70,7 @@ class Director {
   static Expression start(const face::StateWord *word, double now);
   static bool read_steps(JsonVariantConst value, float intensity, std::vector<Step> &steps, std::vector<Problem> &warnings);
   Now current(double now) const;
+  void wake(double now);    // to neutral, because what showed before is old
   void expire(double now);  // moves on from a face whose time is up
   void show(double now);
   void wear(const face::Character &look);
@@ -92,5 +98,6 @@ class Director {
   face::Random random_;
   Expression shown_;
   Now posed_;
-  double last_message_ = 0;
+  double last_message_ = 0, last_active_ = 0, idle_ = 0;
+  bool asleep_ = false;
 };

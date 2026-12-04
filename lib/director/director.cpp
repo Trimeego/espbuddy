@@ -92,6 +92,7 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
   // From here on, the message always applies.
   stop_demo();
   expire(now);
+  if (asleep_) wake(now);
   const bool asks_for_look = !message["overrides"].isNull();
   bool new_character = false;
   if (!message["character"].isNull()) {
@@ -174,7 +175,7 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
     wear(look);
   }
   shown_ = std::move(next);
-  last_message_ = now;
+  last_message_ = last_active_ = now;
   show(now);
   return {};
 }
@@ -246,6 +247,7 @@ void Director::play_demo(JsonObjectConst options, double now, std::vector<Proble
   for (size_t i = 0; i < count; i++)
     reel.scenes.push_back({static_cast<uint8_t>(every ? i / states.size() : i % cast), states[i % states.size()].state});
   if (shuffle && every) mix_up(reel.scenes);
+  if (asleep_) wake(now);
   reel_ = std::move(reel);
 }
 
@@ -289,16 +291,25 @@ bool Director::show_reel(double now) {
 void Director::show(double now) {
   if (!reel_.scenes.empty()) {
     if (show_reel(now)) {
+      last_active_ = now;
       animator_.set_gaze({});
       return animator_.set_speaking(reel_.speak);
     }
     stop_demo();
   }
-  const Now n = current(now);
+  asleep_ = idle_ > 0 && !shown_.stay_awake && now - last_active_ >= idle_;
+  const Now n = asleep_ ? Now{State::sleeping, 1} : current(now);
   if (n != posed_) animator_.set_state(n.state, n.intensity);
   posed_ = n;
-  animator_.set_gaze(shown_.gaze);
-  animator_.set_speaking(shown_.speaks_until && now < *shown_.speaks_until);
+  animator_.set_gaze(asleep_ ? std::nullopt : shown_.gaze);
+  animator_.set_speaking(!asleep_ && shown_.speaks_until && now < *shown_.speaks_until);
+}
+
+void Director::wake(double now) {
+  shown_ = start(find_state("neutral"), now);
+  wear(look_);
+  last_active_ = now;
+  asleep_ = false;
 }
 
 void Director::expire(double now) {
@@ -333,6 +344,6 @@ void Director::write_state(JsonObject out, double now) const {
   out["caller"] = shown_.caller;
   out["state_ms"] = ms(shown_.started);
   out["last_message_ms"] = ms(last_message_);
-  out["asleep"] = false;
+  out["asleep"] = asleep_;
   out["demo"] = !reel_.scenes.empty();
 }

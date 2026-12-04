@@ -1,6 +1,5 @@
 #include "settings.h"
 
-#include "panel.h"
 #include "saved.h"
 #include "stage.h"
 #include "wifi.h"
@@ -27,7 +26,8 @@ bool save_settings(const Settings &settings) {
 }
 
 void apply_settings(const Settings &settings) {
-  panel::set_brightness(settings.brightness);
+  stage::set_brightness(settings.brightness);
+  stage::with_director([&](Director &d, double) { d.set_idle(settings.idle_minutes * 60.0); });
   stage::set_orientation(settings.orientation);
   wifi::set_name(settings.name);
 }

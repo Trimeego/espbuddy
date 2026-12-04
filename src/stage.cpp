@@ -1,5 +1,6 @@
 #include "stage.h"
 
+#include <algorithm>
 #include <atomic>
 #include <mutex>
 
@@ -8,6 +9,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "panel.h"
 #include "screen.h"
 
 namespace stage {
@@ -16,13 +18,15 @@ namespace {
 std::mutex lock;
 Director *director;
 std::vector<std::string> notice;
-std::atomic<int> quarter_turns;
+std::atomic<int> quarter_turns, brightness;
 std::atomic<uint32_t> drawn;
 DRAM_ATTR face::Canvas canvas;
 
 double now() { return static_cast<double>(esp_timer_get_time()) / 1e6; }
 
 void draw(void *) {
+  constexpr int kAsleep = 10;
+  int light = 0;
   screen::init();
   for (;;) {
     face::Pose pose;
@@ -30,9 +34,12 @@ void draw(void *) {
     std::string caption;
     std::vector<std::string> lines;
     const double t = now();
+    bool asleep;
     {
       const std::lock_guard guard(lock);
+      if (!notice.empty()) director->keep_awake(t);  // people need to read it
       pose = director->step(t);
+      asleep = director->asleep();
       character = director->character();
       caption = director->caption();
       lines = notice;
@@ -44,6 +51,8 @@ void draw(void *) {
       face::draw_notice(canvas, character, pose, t, lines, quarter_turns);
     }
     screen::show(canvas);
+    const int wanted = asleep ? std::min<int>(kAsleep, brightness) : brightness.load();
+    if (light != wanted) panel::set_brightness(light += std::clamp(wanted - light, -2, 12));  // fades out slowly and in quickly
     drawn++;
   }
 }
@@ -59,6 +68,8 @@ void set_notice(const std::vector<std::string> &lines) {
   const std::lock_guard guard(lock);
   notice = lines;
 }
+
+void set_brightness(int percent) { brightness = percent; }
 
 void set_orientation(int degrees) { quarter_turns = degrees / 90; }
 
