@@ -2,6 +2,8 @@
 
 ESPBuddy shows a character's face and lets any program on your network change it. Send JSON over HTTP to `http://espbuddy.local`, or to the device's IP address. There is nothing to log in to, except for changing Wi-Fi, the password and firmware.
 
+For what the characters and expressions look like, and how to choose between them, see [the guide](guide.md).
+
 ## Show a face
 
 ```sh

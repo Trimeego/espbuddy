@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests a running device: every example in docs/api.md, every character's picture, and a minute of constant requests.
+"""Tests a running device: every example in docs/api.md and docs/guide.md, every character's picture, and a minute of constant requests.
 
 Leaves saved characters, settings and the face showing as they were.
 
@@ -57,7 +57,7 @@ def restore(settings, shown):
 
 
 atexit.register(restore, json.loads(get("settings")), json.loads(get("state")))
-examples = [line for block in re.findall(r"```sh\n(.*?)```", (ROOT / "docs/api.md").read_text(), re.S) for line in block.strip().split("\n")]
+examples = [line for block in re.findall(r"```sh\n(.*?)```", "".join((ROOT / "docs" / f).read_text() for f in ("api.md", "guide.md")), re.S) for line in block.strip().split("\n")]
 for line in examples:
     line = line.replace("night_owl", "api_test_owl")  # someone may have a Night Owl
     run = subprocess.run(line.replace("curl", "curl -sS --fail-with-body -m 15", 1), shell=True, capture_output=True)

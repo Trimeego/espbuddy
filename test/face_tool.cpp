@@ -88,6 +88,33 @@ int picture(int count, char **args) {
   return 0;
 }
 
+// Writes frames as RGB565, 15 a second, moving as on the device. `does` is a gesture, "speak", or anything else for neither.
+int animate(const char *id, const char *state, float intensity, int frames, const char *does) {
+  const BuiltIn *found = nullptr;
+  for (const BuiltIn &b : kCharacters)
+    if (std::strcmp(b.id, id) == 0) found = &b;
+  const StateWord *word = find_state(state);
+  if (!found || !word) return 2;
+  Animator animator(5);
+  animator.set_character(found->character);
+  animator.set_state(word->state, intensity);
+  animator.set_speaking(std::strcmp(does, "speak") == 0);
+  double t = 0;
+  for (; t < 2; t += .02) animator.step(t);  // settle into the expression
+  Gesture gesture;
+  if (pick(kGestureNames, does, gesture)) animator.play(gesture, t);
+  auto canvas = std::make_unique<Canvas>();
+  std::vector<uint16_t> pixels(480 * 480);
+  for (int i = 0; i < frames; i++) {
+    Pose pose;
+    for (int k = 0; k < 4; k++, t += 1 / 60.0) pose = animator.step(t);
+    draw(*canvas, found->character, pose, t, 0);
+    for (int y = 0; y < 480; y += 24) canvas->render(pixels.data() + y * 480, y, 24);
+    std::fwrite(pixels.data(), 2, pixels.size(), stdout);
+  }
+  return 0;
+}
+
 // Animates every character through every state, redrawing only what changed, and checks every pixel against a
 // full redraw. Two frame buffers take turns, as on the panel.
 int changes() {
@@ -131,6 +158,8 @@ int changes() {
 int main(int argc, char **argv) {
   if (argc > 2 && std::strcmp(argv[1], "values") == 0) return values(argc - 2, argv + 2), 0;
   if (argc > 1 && std::strcmp(argv[1], "changes") == 0) return changes();
+  if (argc == 7 && std::strcmp(argv[1], "animate") == 0)
+    return animate(argv[2], argv[3], std::strtof(argv[4], nullptr), std::atoi(argv[5]), argv[6]);
   if (argc > 5 && std::strcmp(argv[1], "draw") == 0) return picture(argc - 2, argv + 2);
   return 2;
 }

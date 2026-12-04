@@ -1,0 +1,258 @@
+# Using ESPBuddy characters
+
+This guide is for anyone, human or coding agent, adding ESPBuddy to a program. It explains what a face is made of and how to choose what to show. [api.md](api.md) is the reference for every request and field.
+
+Every face is a combination of:
+
+| | What it decides | Field |
+|---|---|---|
+| **Character** | Who is showing: shapes, colors and temperament | `character` |
+| **Expression** | What they feel | `state` |
+| **Intensity** | How strongly, from 0 to 1 | `intensity` |
+| **Extras** | Speaking, a gesture, where they look, a caption | `speak`, `gesture`, `gaze`, `caption` |
+
+Any character can show any expression. One request sets all of it:
+
+```sh
+curl --json '{"character":"alley_cat","state":"happy","intensity":0.8,"caption":"Dinner is ready","caller":"Kitchen timer"}' http://espbuddy.local/api/express
+```
+
+There is nothing to log in to. The lists below match the firmware this guide came with. `GET /api/catalog` always has the device's own lists, and `GET /api/characters` includes characters people have saved.
+
+## Characters
+
+![The ten built-in characters](guide/characters.png)
+
+| Id | Name | Looks like | Mouth | Expressiveness |
+|---|---|---|---|---|
+| `classic_bot` | Classic Bot | Eyes and brows only: glowing slabs, the robot-screen default. | none | 1 |
+| `energetic_sidekick` | Energetic Sidekick | Eyes and brows only: tall eyes, big reactions. | none | 1.1 |
+| `stoic_veteran` | Stoic Veteran | Eyes and brows only: heavy lids, hard to impress. | none | 0.75 |
+| `cyber_analyst` | Cyber Analyst | Eyes and brows only: almond eyes, slit pupils. | none | 0.9 |
+| `tactical_visor` | Tactical Visor | Wide visor slits behind a dark band. | `grille` | 1 |
+| `friendly_companion` | Friendly Companion | Soft round eyes with irises, warm and light. | `arc` | 1 |
+| `kawaii_pet` | Kawaii Pet | Big sparkly anime eyes and a cat mouth. | `cat` | 1.15 |
+| `pixel_pal` | Pixel Pal | Square LED eyes, maro brows, pixel mouth, status stripes. | `pixel` | 1 |
+| `alley_cat` | Alley Cat | Hex eyes with slits, brush brows, fang and whiskers. | `fang` | 1 |
+| `cyclops` | Cyclops | One ring eye on a round plate, grille mouth. | `grille` | 1 |
+
+Leave out `character` to keep whoever is showing. To let your users choose, show them the pictures: `GET /api/characters/<id>/image` returns a PNG and does not change the display. Add `?state=happy` for another expression.
+
+## Expressions
+
+![Every expression on Alley Cat, at the default intensity](guide/expressions.png)
+
+| State | Use it for | Other names (with their own intensity) | Appears as intensity rises |
+|---|---|---|---|
+| `neutral` | Nothing is happening | `idle`, `calm`, `default`, `rest`, `normal`, `ok` |  |
+| `listening` | Waiting for someone to speak or type | `attentive`, `ready`, `hearing`, `awaiting_input` |  |
+| `happy` | Good news, a success | `joy`, `glad`, `pleased`, `smile`, `cheerful`, `content` (0.4), `success` | sparkles from 0.85 |
+| `excited` | Great news | `thrilled`, `hyped`, `stoked`, `yay`, `celebrate`, `eager` (0.6) | sparkles from 0.5 |
+| `love` | Affection, thanks | `adore`, `affection`, `smitten`, `crush`, `grateful` (0.5), `thanks` (0.5) | heart eyes from 0.6, floating hearts from 0.8 |
+| `smug` | Pride in a job well done | `proud`, `confident`, `sly`, `satisfied` (0.5), `cocky` (1) |  |
+| `curious` | Something new came up | `interested`, `intrigued`, `hmm`, `wonder`, `ooh` |  |
+| `thinking` | Working something out | `pondering`, `processing`, `considering`, `loading`, `computing` | thinking dots from 0.3 |
+| `focused` | Steady work; the eyes scan | `concentrating`, `busy`, `working`, `running`, `determined`, `reading`, `coding` |  |
+| `surprised` | Something unexpected | `startled`, `wow`, `amazed`, `whoa`, `astonished`, `shocked` (1) | exclamation mark from 0.6 |
+| `confused` | Did not understand, or needs help | `puzzled`, `unsure`, `huh`, `lost`, `help`, `what` | question mark from 0.5 |
+| `skeptical` | Doubt | `doubtful`, `suspicious`, `unimpressed`, `unconvinced`, `side_eye` |  |
+| `embarrassed` | A small mistake | `shy`, `bashful`, `flustered`, `awkward` | sweat drop from 0.7 |
+| `sad` | Bad news, a disappointment | `unhappy`, `down`, `blue`, `sorrow`, `sorry` (0.4), `disappointed` (0.5), `failure` (0.6), `crying` (1) | tear from 0.7 |
+| `angry` | Annoyance to fury | `mad`, `annoyed` (0.35), `grumpy` (0.45), `irritated` (0.5), `frustrated` (0.7), `furious` (1), `rage` (1) | anger mark from 0.75 |
+| `scared` | Worry to panic | `afraid`, `fearful`, `worried` (0.4), `anxious` (0.4), `nervous` (0.45), `panic` (1) | sweat drop from 0.5 |
+| `bored` | Waiting with nothing to do | `meh`, `waiting`, `uninterested`, `idle_long` |  |
+| `sleepy` | Winding down | `tired`, `drowsy`, `yawn`, `exhausted` (1) | Zzz from 0.8 |
+| `sleeping` | Off duty; does not blink | `asleep`, `sleep`, `dormant`, `standby`, `off` | Zzz from 0.2 |
+| `dizzy` | Overloaded | `overwhelmed`, `woozy`, `spinning` | spiral eyes from 0.5 |
+| `error` | Something broke | `fault`, `crashed`, `broken`, `exception`, `failed` (1) | crossed-out eyes from 0.4 |
+
+Use whichever name fits your program. `/api/state` reports both the main name (`state`) and the one you sent (`requested_state`). An unknown name returns 422 and changes nothing.
+
+## Intensity
+
+![Four expressions at intensity 0.2 to 1](guide/intensity.png)
+
+- The default is 0.7. Some of the other names above have their own: `annoyed` is `angry` at 0.35, and `furious` is `angry` at 1. An `intensity` in your message always wins.
+- Higher intensity means a stronger pose and more movement. Extras such as tears and sparkles appear at the levels in the table above.
+- A character's expressiveness multiplies the pose, so Stoic Veteran reacts less than Kawaii Pet to the same message.
+
+To react more the longer something goes on, let the device raise the intensity, so your program does not have to keep sending:
+
+```sh
+curl --json '{"state":"worried","escalate":true}' http://espbuddy.local/api/express
+```
+
+This adds 0.15 after 10 seconds and 0.3 after 45. You can also set [your own steps](api.md#show-a-face).
+
+## Speaking
+
+![Three characters speaking, and Classic Bot, which has no mouth](guide/speaking.gif)
+
+Start speaking without changing the expression, and stop:
+
+```sh
+curl --json '{"speak":{"mode":"babble"}}' http://espbuddy.local/api/express
+curl --json '{"speak":false}' http://espbuddy.local/api/express
+```
+
+If you know how long the speech is, say so. The mouth then stops even if your program does not:
+
+```sh
+curl --json '{"state":"happy","speak":{"mode":"babble","duration_ms":4000}}' http://espbuddy.local/api/express
+```
+
+- **Characters without a mouth show nothing while speaking.** Check the table above, or `parts.mouth` in `GET /api/characters/<id>`.
+- The device makes no sound. Your program plays the audio, and the mouth moves at random rather than following the words.
+- A new `state` stops the mouth. To change expression in the middle of speech, send `speak` again in the same message.
+
+## Gestures, gaze and captions
+
+![Every gesture](guide/gestures.gif)
+
+A **gesture** plays once on top of the current expression: `nod`, `shake`, `bounce`, `wink`, `blink`, `startle`, `glance_left`, `glance_right`, `eyeroll`, `sigh`, `glitch`.
+
+```sh
+curl --json '{"gesture":"nod"}' http://espbuddy.local/api/express
+```
+
+**Gaze** points the eyes. `x` runs from -1 (left) to 1 (right), and `y` from -1 (up) to 1 (down). `"auto"` lets them wander again.
+
+```sh
+curl --json '{"gaze":{"x":-0.8,"y":0}}' http://espbuddy.local/api/express
+curl --json '{"gaze":"auto"}' http://espbuddy.local/api/express
+```
+
+A **caption** is one line of up to 64 characters under the face. If it is too wide for the display, the end is cut off, so keep it to a few words.
+
+## How messages combine
+
+**A message with `state` starts over.** Speech, caption, gaze, caller, timing and temporary changes all go back to their defaults unless the message includes them. Only the character stays.
+
+**A message without `state` adjusts** what is showing, and leaves everything it does not mention.
+
+| You send | What happens |
+|---|---|
+| `{"state":"thinking","caption":"Checking"}` | Thinking, with a caption |
+| `{"gesture":"nod"}` | Nods; still thinking, with the caption |
+| `{"caption":"Almost done"}` | Only the caption changes |
+| `{"state":"happy"}` | Happy, and the caption is gone |
+| `{"state":"happy","duration_ms":5000}` | Happy for 5 seconds, then neutral, or the state in `then` |
+
+## Make your own character
+
+The easiest way is the Character Lab at `http://espbuddy.local`, where the display follows your edits. A program can send the same recipe. It has four sections, and anything you leave out gets its default:
+
+```sh
+curl -X PUT --json '{"name":"Night Owl","parts":{"eye":"ring","pupil":"dot","mouth":"tiny"},"layout":{"eyeScale":1.2},"palette":{"eye":"#ffcc00"},"personality":{"energy":0.4}}' http://espbuddy.local/api/characters/night_owl
+curl --json '{"character":"night_owl","state":"curious"}' http://espbuddy.local/api/express
+curl -X DELETE http://espbuddy.local/api/characters/night_owl
+```
+
+To change the character only for now, send the same sections as `overrides`. Nothing is saved, and the next message with a `state` removes them:
+
+```sh
+curl --json '{"character":"classic_bot","state":"happy","overrides":{"palette":{"eye":"#ff9f43"}}}' http://espbuddy.local/api/express
+```
+
+### Parts
+
+**`eye`**: the shape of the eyes
+
+![Every eye value](guide/eye.png)
+
+Values: `rounded_rect`, `tall_oval`, `wide_visor`, `soft_circle`, `almond`, `anime`, `ring`, `heavy_lid`, `square`, `diamond`, `hexagon`
+
+**`pupil`**: what moves inside the eye when it looks around
+
+![Every pupil value](guide/pupil.png)
+
+Values: `none`, `dot`, `iris`, `slit`, `ring`
+
+**`brow`**: eyebrows, which carry much of the expression
+
+![Every brow value](guide/brow.png)
+
+Values: `none`, `flat_bar`, `arched_thin`, `thick_block`, `tapered_blade`, `chevron`, `pill`, `brush`, `maro`, `dotted`
+
+**`mouth`**: needed for speaking
+
+![Every mouth value](guide/mouth.png)
+
+Values: `none`, `line`, `arc`, `open`, `tiny`, `cat`, `grille`, `teeth`, `fang`, `wave`, `pixel`, `equalizer`, `ring`
+
+**`cheeks`**: `blush` and `lines` come and go with the expression; the others are always visible
+
+![Every cheeks value](guide/cheeks.png)
+
+Values: `none`, `blush`, `lines`, `dots`, `rings`, `stripes`, `whiskers`
+
+**`plate`**: a shape behind the face
+
+![Every plate value](guide/plate.png)
+
+Values: `none`, `round`, `visor`
+
+**`highlight`**: `on` or `off`, the shine on the pupils
+
+### Layout
+
+Positions are in pixels on the 480 × 480 display. X grows to the right and Y grows downward.
+
+| Field | Range | Default | Meaning |
+|---|---|---|---|
+| `faceX` | -120 to 120 | 0 | Face (whole display): X |
+| `faceY` | -120 to 120 | 0 | Face (whole display): Y |
+| `faceScale` | 0.5 to 1.5 | 1 | Face (whole display): scale |
+| `rotation` | -180 to 180 | 0 | Face (whole display): rotation in degrees |
+| `spacing` | 40 to 170 | 100 | Eyes: spacing |
+| `eyeX` | -100 to 100 | 0 | Eyes: X |
+| `eyeY` | -140 to 100 | -30 | Eyes: Y |
+| `eyeScale` | 0.5 to 1.8 | 1 | Eyes: size |
+| `browGap` | 5 to 80 | 30 | Brows: gap above eye |
+| `browX` | -40 to 40 | 8 | Brows: inward shift |
+| `browScale` | 0.5 to 1.6 | 1 | Brows: size |
+| `mouthX` | -120 to 120 | 0 | Mouth: X |
+| `mouthY` | 20 to 200 | 120 | Mouth: Y |
+| `mouthScale` | 0.5 to 1.8 | 1 | Mouth: size |
+| `cheekX` | -60 to 60 | 0 | Cheeks: X |
+| `cheekY` | -50 to 80 | 0 | Cheeks: Y |
+| `cheekScale` | 0.5 to 1.8 | 1 | Cheeks: size |
+| `blushBase` | 0 to 1 | 0 | Cheeks: resting blush |
+| `mono` | true or false | false | One eye in the middle instead of two |
+
+### Palette
+
+| Color | Default | Used for |
+|---|---|---|
+| `bg` | `#0b0d10` | Background |
+| `plate` | `#16191e` | Plate |
+| `eye` | `#3ee6c4` | Eye |
+| `pupil` | `#0b0d10` | Pupil |
+| `iris` | `#3a7bd5` | Iris |
+| `hl` | `#ffffff` | Highlight |
+| `feature` | `#3ee6c4` | Brows / mouth |
+| `blush` | `#ff6b8a` | Blush |
+| `fx` | `#ffd166` | Effects |
+
+### Personality
+
+| Field | Range | Default | Effect |
+|---|---|---|---|
+| `snappiness` | 0 to 1 | 0.6 | How fast the face changes expression |
+| `energy` | 0 to 1.5 | 0.7 | How much it moves |
+| `expressiveness` | 0.5 to 1.25 | 1 | Multiplies intensity, so the same message looks stronger or milder |
+| `blinkRate` | 0 to 2 | 1 | How often it blinks; 0 for never |
+| `restless` | 0 to 1 | 0.5 | How much the eyes wander |
+
+## Checklist for your program
+
+- **Never let the display hold your program up.** Send in the background with a timeout of about 5 seconds, and carry on if it fails. Replies usually take under 50 ms but can sometimes take 1 to 3 seconds.
+- **Send when something changes,** not on a timer. The face animates by itself.
+- **Set `caller` in every message with a `state`,** so others can see who is using the display.
+- **Share the display.** The latest message wins, and there are no priorities. Before something unimportant, read `GET /api/state` and leave another caller's face alone.
+- **Use `duration_ms` for moments,** such as a success, so the face does not stay on it for hours.
+- **Read `warnings` in the reply** while developing. The device skips or corrects values it cannot use and tells you there.
+- **Make the address a setting.** The device can be renamed, and there may be more than one. Programs can also find them through the mDNS service `_espbuddy._tcp`.
+- **On a Mac,** your program may need [permission to reach the device](api.md#if-your-program-cannot-connect).
+
+The device does not fall asleep by itself yet, so `stay_awake` and `idle_minutes` have no effect for now.
