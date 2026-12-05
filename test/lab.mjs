@@ -6,7 +6,7 @@ import {readFileSync} from 'node:fs';
 import {promisify} from 'node:util';
 import * as playwright from 'playwright-core';
 
-const run = promisify(execFile), URL = 'http://espbuddy.local/';
+const run = promisify(execFile), URL = 'http://espbuddy.local/', LAB = URL + 'lab';
 const kind = process.argv[2] ?? 'chromium', browser = await playwright[kind].launch(kind === 'chromium' ? {channel: 'chrome'} : {});
 let failures = 0, reachable = true;
 const check = (ok, text) => { if (!ok) failures++; console.log(ok ? 'ok  ' : 'FAIL', text); };
@@ -32,7 +32,7 @@ async function open(viewport) {
     if (request.url().endsWith('/express')) page.sent.push({at: Date.now(), ...request.postDataJSON()});
     await curl(request.url(), request.postData(), request.method(), request.headers()).then(reply => route.fulfill(reply), e => { console.log(e.message); return route.abort(); }).catch(() => {});
   });
-  await page.goto(URL);
+  await page.goto(LAB);
   await page.waitForSelector('main:not([hidden])');
   return page;
 }

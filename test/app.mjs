@@ -1,0 +1,208 @@
+// Uses the app in a browser against a running device. Usage: node test/app.mjs [chromium|firefox|webkit]
+// Requests go through curl, because macOS keeps other programs off the local network until someone allows them.
+// The place search is answered here, from a saved Open-Meteo reply, so the test needs no internet.
+// Leaves the device as it was: settings, the face showing, and only characters whose id starts with app_test.
+import {execFile} from 'node:child_process';
+import {mkdirSync} from 'node:fs';
+import {promisify} from 'node:util';
+import * as playwright from 'playwright-core';
+
+const run = promisify(execFile), HOST = 'http://espbuddy.local/', URL = HOST + (process.env.APP_PATH ?? '');
+const kind = process.argv[2] ?? 'chromium', browser = await playwright[kind].launch(kind === 'chromium' ? {channel: 'chrome'} : {});
+let failures = 0;
+const check = (ok, text) => { if (!ok) failures++; console.log(ok ? 'ok  ' : 'FAIL', text); };
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+const curl = async (url, body, method = body ? 'POST' : 'GET', headers = {}) => {
+  const extra = ['if-match', 'if-none-match', 'authorization'].flatMap(h => headers[h] ? ['-H', `${h}: ${headers[h]}`] : []);
+  const {stdout} = await run('curl', ['-sS', '-m', '10', '--compressed', '-w', '\n%{http_code} %{content_type}', '-X', method, ...extra, url, ...(body ? ['--json', body] : [])], {maxBuffer: 1e7});
+  const end = stdout.lastIndexOf('\n'), [, status, contentType] = stdout.slice(end + 1).match(/(\d+) ?(.*)/);
+  return {status: +status, contentType, body: stdout.slice(0, end)};
+};
+const get = async path => JSON.parse((await curl(HOST + 'api/' + path)).body);
+const express = message => curl(HOST + 'api/express', JSON.stringify(message));
+const PLACES = {results: [
+  {name: 'Paris', latitude: 48.85341, longitude: 2.3488, timezone: 'Europe/Paris', country_code: 'FR', admin1: 'Île-de-France'},
+  {name: 'Paris', latitude: 33.66094, longitude: -95.55551, timezone: 'America/Chicago', country_code: 'US', admin1: 'Texas'},
+  // Chrome knows this zone only as Asia/Calcutta; the device knows both.
+  {name: 'Kolkata', latitude: 22.56263, longitude: 88.36304, timezone: 'Asia/Kolkata', country_code: 'IN', admin1: 'West Bengal'},
+  // A zone the device does not know: the place is saved without it.
+  {name: 'Nowhere', latitude: 10, longitude: 10, timezone: 'Mars/Olympus', country_code: 'XX', admin1: 'Test'}]};
+
+async function open(viewport) {
+  const context = await browser.newContext({viewport, deviceScaleFactor: 1, hasTouch: viewport.width < 600});
+  const page = await context.newPage();
+  page.sent = [];
+  page.polls = 0;
+  page.on('pageerror', e => check(false, 'page error: ' + e.message));
+  // 401, 412 and 422 come from the test's own wrong password, stale save and unknown time zone.
+  page.on('console', m => { if (m.type() === 'error' && !/401|412|422|Precondition|Unauthorized|Unprocessable/.test(m.text())) check(false, 'console: ' + m.text()); });
+  await page.route('**', async route => {
+    const request = route.request(), url = request.url();
+    if (url.startsWith('https://geocoding-api.open-meteo.com/')) return route.fulfill({json: PLACES});
+    if (!url.startsWith(HOST)) { check(false, 'outside request: ' + url); return route.abort(); }
+    if (url.endsWith('/api/state')) page.polls++;
+    if (request.method() !== 'GET') page.sent.push({path: new globalThis.URL(url).pathname, method: request.method(), body: request.postDataJSON?.() ?? null});
+    await curl(url, request.postData(), request.method(), request.headers()).then(reply => route.fulfill(reply), () => route.abort()).catch(() => {});
+  });
+  await page.goto(URL);
+  await page.waitForFunction(() => window.appReady, null, {timeout: 20000});
+  return page;
+}
+const go = async (page, hash) => { await page.evaluate(h => { location.hash = h; }, hash); await sleep(400); };
+const last = (page, path) => [...page.sent].reverse().find(s => s.path.endsWith(path));
+const text = (page, selector) => page.textContent(selector);
+
+async function places(page, width) {
+  for (const hash of ['#/home', '#/characters', '#/characters/buddy_duck', '#/characters/buddy_duck/edit', '#/play', '#/play/demo', '#/play/focus',
+    '#/settings', '#/settings/buddy', '#/settings/screen', '#/settings/weather', '#/settings/safety', '#/settings/programs', '#/settings/about']) {
+    await go(page, hash);
+    const bad = await page.evaluate(() => ({wide: document.documentElement.scrollWidth > innerWidth + 1,
+      small: [...document.querySelectorAll('button,a,input,select,summary')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 44 && !e.closest('p,small,.pill,.ends,label.switch') && e.type !== 'range' && !e.matches('.skip'); }).map(e => e.outerHTML.slice(0, 50))}));
+    check(!bad.wide && !bad.small.length, `${hash} at ${width} px fits, with big enough targets ${bad.small.join(' ')}`);
+    mkdirSync('build/app', {recursive: true});
+    await page.screenshot({path: `build/app/${hash.slice(2).replaceAll('/', '-')}-${width}.png`});
+  }
+}
+
+async function home(page) {
+  await express({state: 'thinking', caption: 'Running the tests', caller: 'Test Agent'});
+  await go(page, '#/home'); await sleep(2500);
+  check((await text(page, '#status h1')).includes('Test Agent is using the display'), 'names the program using the display: ' + await text(page, '#status h1'));
+  check(await page.isVisible('#busy'), 'warns before taking the display');
+  await page.click('[data-do=feel][data-v=happy]'); await sleep(800);
+  const feel = last(page, '/api/express').body;
+  check(feel.state === 'happy' && feel.caller === 'ESP Buddy app' && feel.duration_ms === 60000, 'a feeling lasts a minute, as the app: ' + JSON.stringify(feel));
+  check((await text(page, '#status h1')).includes('feels happy'), 'says the feeling is showing: ' + await text(page, '#status h1'));
+  await page.click('details.req summary');
+  check((await text(page, '#homereq pre')).includes('"state":"happy"'), 'shows the request');
+  await page.click('[data-do=trick][data-v=wink]'); await sleep(500);
+  check(JSON.stringify(last(page, '/api/express').body) === '{"gesture":"wink"}', 'a trick changes nothing else');
+  await page.fill('[name=caption]', 'Hi there'); await page.click('[data-form=say] button'); await sleep(600);
+  check((await get('state')).caption === 'Hi there', 'words go under the face');
+  await page.click('[data-do=wear][data-v=alley_cat]'); await sleep(800);
+  check((await get('state')).character === 'alley_cat', 'changes the character');
+  await page.click('#status [data-do=rest]'); await sleep(2500);
+  check(/resting|watching/.test(await text(page, '#status h1')), 'rests: ' + await text(page, '#status h1'));
+  // A timed face that ended leaves `caller` behind; the display is free again.
+  await express({state: 'sad', caller: 'Test Agent', duration_ms: 1000}); await sleep(3500);
+  check(/resting|watching/.test(await text(page, '#status h1')), 'free again when a timed face ends: ' + await text(page, '#status h1'));
+  // Polling stops while the page is hidden.
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', {configurable: true, get: () => true}); document.dispatchEvent(new Event('visibilitychange')); });
+  const before = page.polls; await sleep(5000);
+  check(page.polls === before, `no polling while hidden (${page.polls - before} requests)`);
+  await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
+}
+
+async function settings(page) {
+  await go(page, '#/settings/screen');
+  await page.selectOption('[data-set=idle_minutes]', '30'); await sleep(800);
+  check((await get('settings')).idle_minutes === 30, 'changes when it falls asleep');
+  await page.selectOption('[data-set=orientation]', '90'); await sleep(800);
+  check((await get('settings')).orientation === 90, 'turns the display');
+  await go(page, '#/settings/buddy');
+  await page.click('.scroll [data-do=startup][data-v=cyclops]'); await sleep(800);
+  check((await get('settings')).default_character === 'cyclops', 'changes the startup character');
+  await go(page, '#/settings/weather');
+  await page.fill('[name=place]', 'paris'); await page.click('[data-form=place] button'); await sleep(500);
+  check((await page.$$('[data-do=place]')).length === 4, 'lists the places found');
+  await page.click('[data-do=place][data-v="1"]'); await sleep(1000);
+  const s = await get('settings');
+  check(s.weather_place === 'Paris, Texas, US' && s.weather_lat === 33.6609 && s.weather === true, 'saves the place: ' + s.weather_place);
+  if ('time_zone' in s) {
+    check(s.time_zone === 'America/Chicago', 'saves the place\'s time zone: ' + s.time_zone);
+    const pick = async i => { await page.fill('[name=place]', 'paris'); await page.click('[data-form=place] button'); await sleep(500); await page.click(`[data-do=place][data-v="${i}"]`); await sleep(1000); return get('settings'); };
+    let t = await pick(2);
+    check(t.weather_place.startsWith('Kolkata') && t.time_zone === 'Asia/Kolkata', 'saves a zone the browser knows by another name: ' + t.time_zone);
+    t = await pick(3);
+    check(t.weather_place.startsWith('Nowhere') && t.time_zone === 'Asia/Kolkata', 'saves a place whose zone the device does not know: ' + t.weather_place + ' ' + t.time_zone);
+    check(/new to the device/.test(await page.textContent('#toast')), 'says the zone was not saved');
+    t = await pick(1);
+    check(t.weather_place === 'Paris, Texas, US' && t.time_zone === 'America/Chicago', 'back to Paris, Texas');
+    await page.selectOption('[data-set=time_zone]', 'America/Denver'); await sleep(800);
+    check((await get('settings')).time_zone === 'America/Denver', 'changes the time zone by hand');
+  } else check(false, 'the device has a time_zone setting');
+  await page.selectOption('[data-set=weather_units]', 'c'); await sleep(800);
+  check((await get('settings')).weather_units === 'c' && await page.inputValue('[data-set=weather_hot]') === '29.4', 'switches units, and shows converted limits');
+  await page.click('[data-do=tryweather][data-v=snow]'); await sleep(800);
+  check((await get('weather')).conditions?.[0] === 'snow', 'tries the snow');
+  await page.click('[data-do=tryweather][data-v=live]'); await sleep(500);
+  await go(page, '#/settings/safety');
+  await page.click('[data-form=reset] button'); await sleep(300);
+  check((await text(page, '#toast')).includes('Type'), 'asks for the name before erasing');
+  const wrong = await page.evaluate(async () => (await fetch('/api/password', {method: 'PUT', headers: {Authorization: 'Bearer ' + btoa('not it')}, body: '{}'})).status);
+  check(wrong === 401 || wrong === 403 || wrong === 422, 'protected requests need the password: ' + wrong);
+}
+
+const MINE = 'app_test';
+const mine = async () => (await get('characters')).characters.map(c => c.id).filter(id => id.startsWith(MINE));
+const removeMine = async () => { for (const id of await mine()) await curl(`${HOST}api/characters/${id}`, null, 'DELETE'); };
+async function characters(page) {
+  await go(page, '#/characters/alley_cat');
+  await page.click('text=Make my own from this'); await sleep(400);
+  await page.click('[data-do=part][data-p=eye][data-v=ring]');
+  await page.click('[data-do=tab][data-v=colors]'); await page.click('[data-do=theme][data-v=Mint]');
+  await page.click('[data-do=tab][data-v=sky]'); await page.check('[data-do=sky]');
+  await page.fill('[data-draft=name]', 'App Test Owl');
+  await page.click('[data-do=save]'); await sleep(1200);
+  check(page.url().endsWith('#/characters/app_test_owl'), 'saves a copy and opens it: ' + page.url());
+  const saved = await get('characters/app_test_owl');
+  check(saved.parts?.eye === 'ring' && saved.parts.sun === 'rays' && saved.palette.bg === '#d9f2b4', 'saves what was chosen');
+  // Someone else changes it; saving the stale copy is refused.
+  await page.click('text=Edit'); await sleep(300);
+  await curl(HOST + 'api/characters/app_test_owl', JSON.stringify({name: 'Changed Elsewhere'}), 'PUT');
+  await page.fill('[data-draft=name]', 'App Test Owl 2'); await page.click('[data-do=save]'); await sleep(1200);
+  check((await text(page, '#toast')).includes('Someone else changed'), 'does not overwrite someone else\'s change');
+  check((await get('characters/app_test_owl')).name === 'Changed Elsewhere', 'keeps their version');
+  await go(page, '#/characters/app_test_owl');
+  await page.click('[data-do=askdelete]'); await sleep(300);
+  check(await page.isVisible('#sheet [data-do=delete]'), 'asks before deleting');
+  await page.click('#sheet [data-do=delete]'); await sleep(1000);
+  check(!(await mine()).length && page.url().endsWith('#/characters'), 'deletes it');
+  const lab = await curl(HOST + 'lab');
+  check(lab.status === 200 && lab.body.includes('Character Lab'), 'the Character Lab is at /lab');
+}
+
+async function play(page) {
+  await go(page, '#/play/demo');
+  await page.click('[data-do=reel][data-v="Rapid fire"]'); await sleep(1000);
+  check((await get('state')).demo === true, 'plays a ready-made reel');
+  await page.click('[data-do=stopshow] >> nth=0'); await sleep(800);
+  check((await get('state')).demo === false, 'stops it');
+  await go(page, '#/play/focus');
+  await page.click('[data-do=minutes][data-v="10"]'); await page.click('[data-do=focus]'); await sleep(800);
+  const f = last(page, '/api/express').body, s = await get('state');
+  check(f.state === 'focused' && f.duration_ms === 600000 && f.then === 'excited' && s.state === 'focused', 'starts a 10-minute focus timer');
+  await page.click('[data-do=rest]'); await sleep(500);
+}
+
+await removeMine();
+const before = await get('settings'), shown = await get('state');
+const restore = {...before};
+try {
+  const page = await open({width: 390, height: 844});
+  await home(page);
+  await settings(page);
+  await characters(page);
+  await play(page);
+  await places(page, 390);
+  await places(await open({width: 1280, height: 860}), 1280);
+  if ('source' in shown) {
+    await express({state: 'happy', caller: 'Test Agent'});
+    check((await get('state')).source === 'message', 'state says a message is showing');
+  }
+} catch (e) {
+  check(false, e.stack);
+} finally {
+  await browser.close();
+  await curl(HOST + 'api/demo', null, 'DELETE');
+  await curl(HOST + 'api/weather', null, 'DELETE');
+  await express({character: shown.character, state: shown.state, intensity: shown.intensity, caption: shown.caption, caller: shown.caller});
+  // Units first, so the limits that follow are read in the old units.
+  await curl(HOST + 'api/settings', JSON.stringify({weather_units: restore.weather_units}), 'PATCH');
+  await curl(HOST + 'api/settings', JSON.stringify(restore), 'PATCH');
+  await removeMine();
+}
+const after = await get('settings');
+check(JSON.stringify(after) === JSON.stringify(before), 'leaves the settings as they were');
+console.log(failures, 'failures');
+process.exit(failures ? 1 : 0);

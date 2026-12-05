@@ -16,6 +16,8 @@ class Animator {
   void set_gaze(std::optional<Point> gaze) { gaze_ = gaze; }  // none: look around freely
   void set_speaking(bool speaking) { speaking_ = speaking; }
   void play(Gesture gesture, double t);
+  // Weather on top of the state: an effect in place of the state's, and up to two movements added to its own.
+  void set_weather(Fx fx, std::optional<Motion> motion, std::optional<Motion> second) { weather_fx_ = fx, weather_motions_[0] = motion, weather_motions_[1] = second; }
 
   const Character &character() const { return character_; }
 
@@ -35,6 +37,8 @@ class Animator {
   Params now_;
   std::optional<Point> gaze_;
   bool speaking_ = false;
+  Fx weather_fx_ = Fx::none;
+  std::optional<Motion> weather_motions_[2];
   double last_ = 0;
 
   static constexpr int kMaxGestures = 4;

@@ -1,4 +1,5 @@
 // The rules in section 3.4 of the TRD: what a message replaces, escalation and lenient handling.
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -325,7 +326,7 @@ void closing_eyes() {
     d.director.touch({}, turns, d.now);
     d.wait(1);
     swipe(150, 350);
-    CHECK(d.director.shut() && d.get("asleep") == "true" && lids() > .99f);
+    CHECK(d.director.shut() && d.get("asleep") == "true" && d.get("eyes_closed") == "true" && lids() > .99f);
 
     // A tap opens them, and so do two fingers moving up. A finger that stays, or more of the same swipe, does not.
     const auto hold = [&](double seconds) {
@@ -339,7 +340,7 @@ void closing_eyes() {
     d.wait(5000);
     CHECK(d.director.shut() && d.get("asleep") == "true" && lids() > .99f);
     hold(.1);
-    CHECK(!d.director.shut() && d.get("asleep") == "false" && d.get("state") == "neutral");
+    CHECK(!d.director.shut() && d.get("asleep") == "false" && d.get("eyes_closed") == "false" && d.get("state") == "neutral");
     for (int i = 0; i < 60; i++) d.wait(.03);
     CHECK(d.get("asleep") == "false");
     swipe(150, 350);
@@ -361,9 +362,99 @@ void closing_eyes() {
   }
 }
 
+void reacting() {
+  using face::Condition;
+  const auto sky = [](Condition c, std::optional<Condition> t = {}) { return std::optional(weather::Conditions{c, t}); };
+  Device d;
+  d.director.set_weather(sky(Condition::rain), d.now);
+  d.wait(.1);
+  CHECK(d.get("state") == "neutral" && !d.director.reacting());  // Classic Bot has no weather parts
+  d.send(R"({"state":"neutral","overrides":{"parts":{"cloud":"puffy"}}})").wait(.1);
+  CHECK(d.get("state") == "sad" && d.director.reacting() && d.get("requested_state") == "neutral" && d.get("source") == "weather");
+  {
+    JsonDocument doc;
+    d.director.write_state(doc.to<JsonObject>(), d.now);
+    CHECK(doc["weather"]["conditions"][0] == "rain" && doc["weather"]["reacting"] == true);
+  }
+  d.send(R"({"state":"happy"})").wait(.1);
+  CHECK(d.get("state") == "happy" && !d.director.reacting() && d.get("source") == "message");  // a message wins
+  d.send(R"({"state":"neutral","caption":"Done","overrides":{"parts":{"cloud":"puffy"}}})").wait(.1);
+  CHECK(d.get("state") == "neutral");  // and so does a caption
+  d.send(R"({"state":"idle","caption":null,"overrides":{"parts":{"cloud":"puffy"}}})").wait(.1);
+  CHECK(d.get("state") == "sad");
+
+  // Hot or cold mixes with the sky: its effect replaces, its state shows only if the sky's reaction has none.
+  d.director.set_weather(sky(Condition::sunny, Condition::hot), d.now);
+  CHECK(d.director.step(d.now + .1).fx == face::Fx::sweat && d.get("state") == "happy");
+  d.director.set_weather(sky(Condition::cloudy, Condition::hot), d.now);
+  d.wait(.1);
+  CHECK(d.get("state") == "sleepy");
+  d.director.set_weather(std::nullopt, d.now);
+  d.wait(.1);
+  CHECK(d.get("state") == "neutral" && d.get("weather") == "null");
+  d.director.set_weather(sky(Condition::sunny), d.now);
+  d.send(R"({"state":"sleeping"})").wait(.1);
+  CHECK(d.get("state") == "sleeping");
+
+  // The demo reel shows its characters without the weather.
+  d.send(R"({"state":"neutral","overrides":{"parts":{"cloud":"puffy"}}})");
+  d.director.set_weather(sky(Condition::cloudy, Condition::hot), d.now);
+  CHECK(d.director.step(d.now + .1).fx == face::Fx::sweat);
+  d.play("{}").wait(.1);
+  CHECK(d.director.step(d.now).fx != face::Fx::sweat && !d.director.reacting() && d.get("state") != "sleepy");
+  d.director.stop_demo();
+  CHECK(d.director.step(d.now + .1).fx == face::Fx::sweat);
+
+  // A condition's gesture plays when it starts, but not when the weather first becomes known.
+  const auto brows = [&](std::optional<Condition> before) {
+    Device e;
+    e.send(R"({"state":"neutral","overrides":{"parts":{"sun":"disc"},"weather":{"cloudy":{},"storm":{"gesture":"startle"}}}})");
+    if (before) e.director.set_weather(sky(*before), e.now);
+    e.wait(2);
+    e.director.set_weather(sky(Condition::storm), e.now);
+    return e.director.step(e.now + .05).brow_y;
+  };
+  CHECK(brows(Condition::cloudy) < brows(std::nullopt) - 5);
+  {
+    // Weather someone chose to try plays its gesture, even when none was known before.
+    Device f;
+    f.send(R"({"state":"neutral","overrides":{"parts":{"sun":"disc"},"weather":{"storm":{"gesture":"startle"}}}})").wait(2);
+    f.director.set_weather(sky(Condition::storm), f.now, true);
+    CHECK(f.director.step(f.now + .05).brow_y < brows(std::nullopt) - 5);
+  }
+  Device e;
+  e.send(R"({"state":"help","overrides":{"parts":{"sun":"disc"},"weather":{"storm":{"gesture":"startle"}}}})");
+  e.director.set_weather(sky(Condition::cloudy), e.now);
+  e.wait(2);
+  const float calm = e.director.step(e.now + .05).brow_y;
+  e.director.set_weather(sky(Condition::storm), e.now);
+  CHECK(std::fabs(e.director.step(e.now + .05).brow_y - calm) < 1);  // never over help
+}
+
 }  // namespace
 
+// What is driving the face, as GET /api/state says.
+void sources() {
+  Device d;
+  CHECK(d.get("source") == "idle" && d.get("eyes_closed") == "false");
+  d.send(R"({"state":"happy","caller":"CI","duration_ms":1000})").wait(.1);
+  CHECK(d.get("source") == "message");
+  d.wait(1.5);
+  CHECK(d.get("source") == "idle" && d.get("caller") == "CI");  // a timed face ended; its caller stays
+  d.send(R"({"caption":"Hi"})").wait(.1);
+  CHECK(d.get("source") == "message" && d.get("state") == "neutral");
+  d.play("{}").wait(.1);
+  CHECK(d.get("source") == "show");
+  d.send(R"({"state":"neutral","caption":""})").wait(.1);
+  CHECK(d.get("source") == "idle");
+  d.director.set_idle(1);
+  d.wait(2);
+  CHECK(d.get("asleep") == "true" && d.get("eyes_closed") == "false");  // idle sleep is not closed eyes
+}
+
 int main() {
+  sources();
+  reacting();
   touching();
   closing_eyes();
   sleeping();

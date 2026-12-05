@@ -73,9 +73,12 @@ for id in characters:
     check(len(device) == len(mac) and off < 20, f"{id}: {off} pixels differ")
 print(len(characters), "pictures match the renderer")
 
-for path, kind in [("guide", "html"), ("api", "html"), ("guide.md", "markdown"), ("api.md", "markdown")] + [(f"guide/{p.name}", "webp") for p in (ROOT / "docs/guide").iterdir()]:
+for path, kind in [("", "html"), ("lab", "html"), ("setup", "html"), ("guide", "html"), ("api", "html"), ("guide.md", "markdown"), ("api.md", "markdown")] + [(f"guide/{p.name}", "webp") for p in (ROOT / "docs/guide").iterdir()]:
     said = subprocess.run(["curl", "-s", "-o", "/dev/null", "-m", "15", "-w", "%{http_code} %{content_type}", URL.replace("api/", path)], capture_output=True, text=True).stdout
     check(said.startswith("200") and kind in said, f"/{path}: {said}")
+for path, to in [("settings", "/#/settings"), ("demo", "/#/play/demo")]:  # moved into the app
+    said = subprocess.run(["curl", "-s", "-o", "/dev/null", "-m", "15", "-w", "%{http_code} %header{location}", URL.replace("api/", path)], capture_output=True, text=True).stdout
+    check(said == f"302 {to}", f"/{path} leads to {to}: {said}")
 idle = [subprocess.Popen(["nc", "espbuddy.local", "80"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL) for _ in range(12)]
 time.sleep(3)
 answered = [subprocess.run(["curl", "-s", "-o", "/dev/null", "-m", "10", URL + "state"]).returncode == 0 for _ in range(5)]

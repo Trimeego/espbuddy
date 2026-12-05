@@ -1,4 +1,5 @@
 // Saving characters: strict checks, complete recipes, and files that survive a restart.
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -41,6 +42,18 @@ void strict() {
       {R"({"name":"Owl","layout":{"eyeX":"left"}})", "layout.eyeX"},
       {R"({"name":"Owl","palette":{"eye":"teal"}})", "palette.eye"},
       {R"({"name":"Owl","personality":7})", "personality"},
+      {R"({"name":"Owl","parts":{"sun":"moon"}})", "parts.sun"},
+      {R"({"name":"Owl","layout":{"skySpan":500}})", "layout.skySpan"},
+      {R"({"name":"Owl","palette":{"cloud":"grey"}})", "palette.cloud"},
+      {R"({"name":"Owl","weather":7})", "weather"},
+      {R"({"name":"Owl","weather":{"rain":"sad"}})", "weather.rain"},
+      {R"({"name":"Owl","weather":{"rain":{"state":"soggy"}}})", "weather.rain.state"},
+      {R"({"name":"Owl","weather":{"rain":{"state":"sad","intensity":2}}})", "weather.rain.intensity"},
+      {R"({"name":"Owl","weather":{"hot":{"fx":"steam"}}})", "weather.hot.fx"},
+      {R"({"name":"Owl","weather":{"cold":{"motion":"shiver"}}})", "weather.cold.motion"},
+      {R"({"name":"Owl","weather":{"storm":{"gesture":"jump"}}})", "weather.storm.gesture"},
+      {R"({"name":"Owl","weather":{"snow":{"gaze":{"x":0,"y":-3}}}})", "weather.snow.gaze.y"},
+      {R"({"name":"Owl","weather":{"snow":{"gaze":"up"}}})", "weather.snow.gaze"},
   };
   for (const auto &b : bad) {
     const std::string field = read(b.json, e, warnings);
@@ -49,6 +62,49 @@ void strict() {
   warnings.clear();
   CHECK(read(R"({"name":"Owl","color":"red","layout":{"eyeX":5,"tail":1}})", e, warnings) == "" && warnings.size() == 2);
   CHECK(e.look.layout.eye_x == 5 && e.look.layout.spacing == face::kDefaults.layout.spacing);
+}
+
+void weather_reactions() {
+  using face::Condition;
+  CharacterEntry e;
+  std::vector<Problem> warnings;
+  const auto reaction = [&](Condition c) -> const face::Reaction & { return e.look.weather.reactions[static_cast<int>(c)]; };
+
+  // Defaults come from the vocabulary; a character's own reaction replaces the whole condition.
+  CHECK(read(R"({"name":"Owl","weather":{"rain":{"motion":"tremble"},"sunny":null,"hail":{}}})", e, warnings) == "");
+  CHECK(warnings.size() == 1 && warnings[0].field == "weather.hail" && warnings[0].unknown);
+  CHECK(reaction(Condition::rain).state == -1 && !reaction(Condition::rain).gazes && reaction(Condition::rain).motion == static_cast<int8_t>(face::Motion::tremble));
+  CHECK(reaction(Condition::sunny).state == -1 && reaction(Condition::sunny).fx == face::Fx::none);
+  CHECK(reaction(Condition::hot).state == static_cast<int8_t>(face::State::sleepy) && reaction(Condition::hot).fx == face::Fx::sweat);
+
+  // An alias brings its own intensity; a state alone gets the usual 0.7.
+  warnings.clear();
+  CHECK(read(R"({"name":"Owl","weather":{"fog":{"state":"annoyed"},"wind":{"state":"focused"},"night":{"state":"sleepy","intensity":0.5}}})", e, warnings) == "");
+  CHECK(reaction(Condition::fog).state == static_cast<int8_t>(face::State::angry) && std::abs(reaction(Condition::fog).intensity - .35f) < 1e-4f);
+  CHECK(std::abs(reaction(Condition::wind).intensity - .7f) < 1e-4f && std::abs(reaction(Condition::night).intensity - .5f) < 1e-4f);
+
+  // Written out and read back, every reaction is the same.
+  CHECK(read(R"({"name":"Owl","weather":{"storm":{"state":"scared","intensity":0.4,"fx":"exclaim","motion":"spin","gesture":"startle","gaze":{"x":0.5,"y":-1}}}})", e, warnings) == "");
+  JsonDocument doc;
+  write_recipe(e.look, doc.to<JsonObject>());
+  doc["name"] = "Owl";
+  CharacterEntry again;
+  CHECK(read_character(doc.as<JsonObjectConst>(), again, warnings) == std::nullopt);
+  for (int i = 0; i < face::kConditions; i++) {
+    const face::Reaction &a = e.look.weather.reactions[i], &b = again.look.weather.reactions[i];
+    CHECK(a.state == b.state && std::abs(a.intensity - b.intensity) < 1e-4f && a.fx == b.fx && a.motion == b.motion && a.gesture == b.gesture &&
+          a.gazes == b.gazes && a.gaze_x == b.gaze_x && a.gaze_y == b.gaze_y);
+  }
+  CHECK(doc["weather"]["cloudy"].as<JsonObjectConst>().size() == 0 && doc["weather"]["storm"]["gaze"]["y"] == -1);
+
+  // Only the weather built-ins have weather parts, so the others look as they always have.
+  int weathermen = 0;
+  for (const face::BuiltIn &b : face::kCharacters) {
+    const bool named = std::string_view(b.id).ends_with("_weather");
+    CHECK(weather::has_weather(b.character.parts) == named);
+    weathermen += named;
+  }
+  CHECK(weathermen == 2);
 }
 
 void files() {
@@ -103,6 +159,7 @@ void files() {
 
 int main() {
   strict();
+  weather_reactions();
   files();
   std::printf("characters: %d failures\n", failures);
   return failures > 0;

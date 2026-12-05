@@ -1,0 +1,606 @@
+// The ESP Buddy app (docs/app/design.md): Home, Characters, Play and Settings, served by the device at /.
+// Faces are drawn with face.js, the same code the Character Lab and the device's tests use.
+// device.js, loaded before this, gives listNetworks, joined, upload, updated and btoaUtf8.
+import {loadVocabulary, NEUTRAL, ST, clone, drawFace, drawCaption, targetsFor, applyMotion, applyGesture, TAU, clamp} from './face.js';
+
+const APP = 'ESP Buddy app';  // sent as `caller`, so the app's own faces can be told from a program's
+const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`);
+const cap = s => s ? s[0].toUpperCase() + s.slice(1).replaceAll('_', ' ') : '';
+const store = {get: k => { try { return localStorage[k]; } catch (e) { return undefined; } }, set: (k, v) => { try { localStorage[k] = v; } catch (e) { /* private browsing */ } }};
+
+/* ---------------- talking to the device ---------------- */
+const S = {catalog: null, chars: {}, settings: null, info: null, wifi: null, state: null, weather: null, last: null, lost: false};
+// Calls the device and throws an Error with a message for people. `extra` adds headers.
+// `secret` keeps the request out of the "as curl" box, as for passwords.
+async function api(path, body, method = body ? 'POST' : 'GET', extra = {}, secret = false) {
+  const shown = !secret && method !== 'GET';
+  if (shown) S.last = {path, body, method};
+  let r;
+  try {
+    r = await fetch('/api/' + path, {method, signal: AbortSignal.timeout(8000), body: body && JSON.stringify(body),
+      headers: {...(body && {'Content-Type': 'application/json'}), ...extra}});
+  } catch (e) { throw new Error("Can't reach the device."); }
+  const reply = r.status === 204 ? null : await r.json().catch(() => null);
+  if (!r.ok) throw Object.assign(new Error(reply?.error?.message ?? 'The device said no.'), {status: r.status, field: reply?.error?.field});
+  if (shown) paintRequests();
+  return reply;
+}
+const guarded = (path, body, method) => { const pw = $('#pw')?.value ?? ''; return api(path, body, method, pw ? {Authorization: 'Bearer ' + btoaUtf8(pw)} : {}, true); };
+const curl = ({path, body, method}) => `curl ${method === 'POST' && body ? '' : `-X ${method} `}${body ? `--json '${JSON.stringify(body).replaceAll("'", "'\\''")}' ` : ''}http://${S.settings?.name ?? 'espbuddy'}.local/api/${path}`;
+const paintRequests = () => { for (const p of $$('details.req pre')) if (S.last) p.textContent = curl(S.last); };
+
+async function loadCharacters() {
+  const all = await api('characters?full=1');
+  S.chars = Object.fromEntries(all.characters.map(c => [c.id, c]));
+  loadVocabulary(S.catalog, S.chars);
+}
+async function connect() {
+  const [info, settings, wifi, catalog] = await Promise.all([api('info'), api('settings'), api('wifi'), api('catalog')]);
+  Object.assign(S, {info, settings, wifi, catalog});
+  await loadCharacters();
+  await refresh(true);
+}
+async function refresh(weatherToo) {
+  try {
+    const [state, weather] = await Promise.all([api('state'), weatherToo || !S.weather ? api('weather') : S.weather]);
+    const before = S.state && who();
+    Object.assign(S, {state, weather, lost: false});
+    if (!S.chars[state.character]) try { S.chars[state.character] = await api('characters/' + state.character); } catch (e) { /* deleted while showing */ }
+    const after = who();
+    if (before?.kind === 'you' && after.kind === 'program') toast(`${after.name} took the display.`);
+    if (before && (before.character !== after.character || before.kind !== after.kind) && !document.activeElement?.matches('input,textarea,select')) render();
+  } catch (e) { S.lost = true; }
+  paintStatus();
+}
+
+/* ---------------- who is using the display ---------------- */
+const ago = ms => ms < 5000 ? 'just now' : ms < 90e3 ? `${Math.round(ms / 1000)} seconds ago` : ms < 5400e3 ? `${Math.round(ms / 60e3)} minutes ago` : `${Math.round(ms / 3600e3)} hours ago`;
+const WEATHER_WORD = {storm: 'the storm', snow: 'the snow', rain: 'the rain', fog: 'the fog', wind: 'the wind', sunny: 'the sunshine', cloudy: 'the clouds', night: 'the night', hot: 'the heat', cold: 'the cold'};
+// `source` and `eyes_closed` come from newer firmware. Without them it is worked out as lib/director does it:
+// the display is free while the face is neutral with no words under it. `caller` stays after a timed face ends.
+function who() {
+  const s = S.state, c = S.chars[s.character], name = c?.name ?? s.character, base = {character: s.character, face: name};
+  const source = s.source ?? (s.demo ? 'show' : s.weather?.reacting ? 'weather' : s.state === 'neutral' && !s.caption ? 'idle' : 'message');
+  if (S.lost) return {...base, kind: 'lost', title: "Can't reach " + S.settings.name, detail: 'Is it plugged in, and are you on the same Wi-Fi?'};
+  if (s.eyes_closed) return {...base, kind: 'asleep', title: `${name} has its eyes closed`, detail: 'Someone closed them with a two-finger swipe. Tap the screen to open them.'};
+  if (s.asleep) return {...base, kind: 'asleep', title: `${name} is asleep`, detail: 'Pick a feeling to wake it.'};
+  if (source === 'show') return {...base, kind: 'show', title: 'A show is playing', detail: 'The demo reel is on the display.', act: ['stopshow', 'Stop the show']};
+  if (source === 'weather') return {...base, kind: 'weather', title: `${name} is watching ${WEATHER_WORD[s.weather.conditions[0]] ?? 'the weather'}`, detail: `Nobody is using the display, so it reacts to the weather${s.weather.conditions[1] ? ` and ${WEATHER_WORD[s.weather.conditions[1]]}` : ''}.`};
+  if (source === 'idle') return {...base, kind: 'rest', title: `${name} is resting`, detail: s.caller && s.caller !== APP ? `Nobody is using the display. ${s.caller} was last, ${ago(s.last_message_ms)}.` : 'Nobody is using the display.'};
+  const showing = `${s.state === 'neutral' ? 'words' : s.requested_state}${s.caption ? `, “${s.caption}”` : ''}`;
+  if (s.caller === APP) return {...base, kind: 'you', title: s.state === 'neutral' ? `${name} is showing your words` : `${name} feels ${s.state}`, detail: `Chosen in this app · ${ago(s.last_message_ms)}`, act: ['rest', 'Let it rest']};
+  if (s.caller) return {...base, kind: 'program', name: s.caller, title: `${s.caller} is using the display`, detail: `Showing ${showing} · ${ago(s.last_message_ms)}`};
+  return {...base, kind: 'program', name: 'A program', title: 'A program is using the display', detail: `Showing ${showing} · ${ago(s.last_message_ms)}. It did not give its name.`};
+}
+function paintStatus() {
+  if (!S.state) return;
+  const w = who();
+  $('#buddyname').textContent = S.settings.name;
+  document.title = S.settings.name;
+  $('#dot').classList.toggle('off', !!S.lost);
+  const box = $('#status');
+  if (box) {
+    const html = `<span class="pill ${w.kind === 'program' ? 'warn' : ''}">${{program: 'In use by a program', you: 'Your choice', weather: 'Weather', show: 'Show', asleep: 'Asleep', rest: 'Free', lost: 'Not connected'}[w.kind]}</span>
+      <h1>${esc(w.title)}</h1><p class="mute">${esc(w.detail)}</p>${w.act ? `<div class="row"><button data-do="${w.act[0]}">${w.act[1]}</button></div>` : ''}`;
+    if (box.dataset.was !== html) { box.innerHTML = html; box.dataset.was = html; }  // keeps focus, and screen readers quiet
+    $('#bz')?.classList.toggle('dim', w.kind === 'asleep');
+    const hint = $('#busy');
+    if (hint) { hint.hidden = w.kind !== 'program'; hint.textContent = `${w.name} is using the display. Your choice shows straight away, and ${w.name} takes over again with its next message.`; }
+  }
+  const strip = $('#now');
+  const line = `<b>${esc(w.title)}</b><small>${esc(w.kind === 'program' ? w.detail : S.settings.name + '.local')}</small>`;
+  if (!strip.hidden && $('span', strip) && $('span', strip).innerHTML !== line) $('span', strip).innerHTML = line;
+}
+
+/* ---------------- faces ---------------- */
+const WX = ['sun', 'moon', 'cloud', 'fog', 'wind', 'rain', 'snow', 'lightning', 'readout'];
+const hasSky = R => !!R && WX.some(p => R.parts[p] && R.parts[p] !== 'none');
+const SKIES = {sunny: {}, cloudy: {clouds: .6}, wind: {clouds: .3, wind: .8}, rain: {clouds: .9, rain: .7, wind: .2}, storm: {clouds: 1, rain: 1, wind: .7, storm: true},
+  snow: {clouds: .8, snow: .8}, fog: {clouds: .2, fog: .8}, night: {day: false}};
+const skyOf = (condition, temperature) => ({day: true, sun: .42, clouds: 0, wind: 0, fog: 0, rain: 0, snow: 0, storm: false, temperature, unit: S.settings?.weather_units === 'c' ? 'C' : 'F', ...SKIES[condition]});
+const preview = () => skyOf('sunny', S.settings?.weather_units === 'c' ? 22 : 72);
+const dpr = Math.min(2, window.devicePixelRatio || 1);
+function fit(cv) { const size = Math.round((cv.clientWidth || 120) * dpr); if (cv.width !== size) { cv.width = size; cv.height = size; } return size; }
+function still(cv, R, state = 'neutral', intensity = .7, sky = null) {
+  const size = fit(cv);
+  if (R) drawFace(cv.getContext('2d'), size, R, targetsFor(ST[state] ? state : 'neutral', intensity, R), 1.3, {sky: hasSky(R) ? sky ?? preview() : null});
+}
+// Draws every <canvas data-face> once. data-part and data-value try one part on the character.
+function paint() {
+  for (const cv of $$('canvas[data-face]')) {
+    let R = cv.dataset.face === '@draft' ? draft?.recipe : S.chars[cv.dataset.face];
+    if (R && cv.dataset.part) { R = clone(R); R.parts[cv.dataset.part] = cv.dataset.value; }
+    still(cv, R, cv.dataset.state, +(cv.dataset.intensity ?? .7));
+  }
+}
+// A moving face. `get` returns {R, state, intensity, caption, sky} each frame. Stops when the canvas leaves the page.
+function animate(cv, get) {
+  const c = cv.getContext('2d'), gestures = [], a = {blinkNext: 2, blinkAt: -1, sacAt: 1, sx: 0, sy: 0, cx: 0, cy: 0};
+  let cur = null, last = performance.now() / 1000;
+  function frame(ms) {
+    if (!cv.isConnected) return;
+    const t = ms / 1000, dt = Math.min(.05, Math.max(0, t - last)), v = get(), R = v.R, size = fit(cv);
+    last = t;
+    if (R && !document.hidden) {
+      const state = ST[v.state] ? v.state : 'neutral', T = targetsFor(state, v.intensity ?? .7, R), p = R.personality, ease = 1 - Math.exp(-dt * (3 + p.snappiness * 16));
+      cur ??= {...NEUTRAL};
+      for (const k in NEUTRAL) cur[k] += (T[k] - cur[k]) * ease;
+      const P = {...cur, _glyph: T._glyph, _fx: T._fx, blink: 0, winkL: 0};
+      applyMotion(P, ST[state].m, T._eff, p.energy, t);
+      P.headY += Math.sin(t * .35 * TAU) * 2.5;
+      if (!ST[state].noBlink && p.blinkRate > 0) {
+        if (t > a.blinkNext) { a.blinkAt = t; a.blinkNext = t + (3 + Math.random() * 2.5) / p.blinkRate; }
+        const b = (t - a.blinkAt) / .13;
+        if (b >= 0 && b <= 1) P.blink = Math.sin(b * Math.PI);
+      }
+      if (p.restless > 0) {
+        if (t > a.sacAt) { a.sx = (Math.random() - .5) * .3; a.sy = (Math.random() - .5) * .2; a.sacAt = t + (1.2 + Math.random() * 2.3) / (.3 + p.restless); }
+        a.cx += (a.sx - a.cx) * Math.min(1, dt * 18); a.cy += (a.sy - a.cy) * Math.min(1, dt * 18);
+        P.gazeX += a.cx * p.restless; P.gazeY += a.cy * p.restless;
+      }
+      for (let i = gestures.length - 1; i >= 0; i--) { const g = gestures[i], at = (t - g.start) / g.seconds; if (at >= 1) gestures.splice(i, 1); else if (at >= 0) applyGesture(P, g.name, at); }
+      for (const [k, lo, hi] of [['gazeX', -1, 1], ['gazeY', -1, 1], ['lidTop', 0, 1], ['mouthOpen', 0, 1]]) P[k] = clamp(P[k], lo, hi);
+      drawFace(c, size, R, P, t, {sky: hasSky(R) ? v.sky : null});
+      drawCaption(c, size, R, v.caption);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  return {gesture: name => gestures.push({name, start: performance.now() / 1000, seconds: (S.catalog.gestures[name] ?? 800) / 1000})};
+}
+// What the display shows now, as closely as /api/state lets a page copy it.
+const mirror = () => { const s = S.state; return {R: S.chars[s.character], state: s.asleep || s.eyes_closed ? 'sleeping' : s.state, intensity: s.intensity, caption: s.asleep ? '' : s.caption, sky: S.weather?.sky}; };
+
+/* ---------------- small helpers for pages ---------------- */
+const ICON = {
+  home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
+  faces: '<rect x="3" y="3" width="18" height="18" rx="5"/><path d="M8.5 9v3M15.5 9v3M8.5 16c2 1.6 5 1.6 7 0"/>',
+  play: '<path d="M12 3l2.4 5.6L20 9.3l-4.2 3.9 1.2 5.8-5-3-5 3 1.2-5.8L4 9.3l5.6-.7z"/>',
+  settings: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
+  go: '<path d="M9 6l6 6-6 6"/>', back: '<path d="M15 6l-6 6 6 6"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
+  screen: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 20v1M15 20v1"/>', tag: '<path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.5" cy="8.5" r="1"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 4v16"/>', code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+};
+const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+const back = (to, label) => `<a class="back" href="#/${to}">${icon('back')}${label}</a>`;
+const request = id => `<details class="req" id="${id}"><summary>${icon('code')} Show the request</summary><pre>Do something first. The request this app sent appears here, ready to paste into a program.</pre></details>`;
+const face = (id, more = '') => `<canvas data-face="${esc(id)}" ${more}></canvas>`;
+const option = (value, label, selected) => `<option value="${esc(value)}"${String(value) === String(selected) ? ' selected' : ''}>${esc(label)}</option>`;
+let toastTimer;
+function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3600); }
+function sheet(html) { const d = $('#sheet'); d.innerHTML = `<div class="in">${html}</div>`; if (!d.open) d.showModal(); paint(); }
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') e.target.close(); });
+// Runs a request, says what happened, and refreshes what is on the display.
+async function act(run, done) {
+  try { const said = await run(); if (said ?? done) toast(said ?? done); await refresh(true); }
+  catch (e) { toast(e.field ? `${cap(e.field)}: ${e.message}` : e.message); }
+}
+const express = (message, done) => act(() => api('express', {...message, ...(message.state && {caller: APP})}), done);
+
+/* ---------------- Home ---------------- */
+const FEELINGS = ['happy', 'excited', 'love', 'curious', 'thinking', 'surprised', 'smug', 'sleepy', 'sad', 'angry'];
+const TRICKS = ['wink', 'nod', 'shake', 'bounce', 'eyeroll', 'sigh'];
+const ui = {intensity: .7, hold: 60000, all: false, tab: 'face', try: 'neutral', sky: 'sunny', focus: 25};
+const charName = id => S.chars[id]?.name ?? id;
+const sorted = builtIn => Object.values(S.chars).filter(c => !!c.built_in === builtIn);
+const pages = {};
+pages.home = () => {
+  const s = S.state, w = S.weather, R = S.chars[s.character], set = S.settings;
+  const steps = [['Meet the cast', '#/characters', !!store.get('met')], ['Tell it where you live, for the weather', '#/settings/weather', !!set.weather_place], ['Make a character of your own', '#/characters/new', sorted(false).length > 0]];
+  const welcome = store.get('welcome') !== 'hidden' && !steps.every(x => x[2]);
+  return `<div class="home">
+  <section class="hero" aria-label="On the display now">
+   <div class="bezel" id="bz"><canvas id="live" aria-label="A copy of the face on the display"></canvas></div>
+   <div class="status" id="status" aria-live="polite"></div>
+   <p class="mute small" style="text-align:center">A copy drawn here. The display itself is the real thing.</p>
+  </section>
+  <div class="stack">
+   ${welcome ? `<section class="card" style="border-color:var(--acc)"><div class="head"><h2>Hello! This is ${esc(set.name)}.</h2><button class="quiet" data-do="welcome">Hide</button></div>
+    <p>It shows a face, and anything on your Wi-Fi can change how it feels. Three things to try:</p>
+    <ul class="checks">${steps.map(([label, to, done]) => `<li class="${done ? 'done' : ''}"><i>${done ? '✓' : ''}</i><a href="${to}">${label}</a></li>`).join('')}</ul></section>` : ''}
+   <section class="card"><h2>Show a feeling</h2>
+    <p class="note warn" id="busy" hidden></p>
+    <div class="row">${(ui.all ? Object.keys(S.catalog.states) : FEELINGS).map(k => `<button class="chip ${s.caller === APP && s.state === k ? 'on' : ''}" data-do="feel" data-v="${k}">${cap(k)}</button>`).join('')}
+     <button class="chip quiet" data-do="all">${ui.all ? 'Fewer' : `All ${Object.keys(S.catalog.states).length}`}</button></div>
+    <label>How much<input type="range" min="0.2" max="1" step="0.05" value="${ui.intensity}" data-ui="intensity"></label><div class="ends"><span>A little</span><span>A lot</span></div>
+    <label>For how long<select data-ui="hold">${option(10000, '10 seconds', ui.hold)}${option(60000, 'A minute', ui.hold)}${option(0, 'Until something else happens', ui.hold)}</select></label>
+    <h3>Do a trick</h3>
+    <div class="row">${TRICKS.map(g => `<button class="chip" data-do="trick" data-v="${g}">${cap(g)}</button>`).join('')}</div>
+    <h3>Say something</h3>
+    <form class="row" data-form="say"><input type="text" name="caption" maxlength="64" placeholder="A few words under the face" aria-label="Words to show under the face" style="flex:1 1 180px" autocomplete="off"><button>Show</button></form>
+    ${request('homereq')}
+   </section>
+   <section class="card"><div class="head"><h2>Who is on the display</h2><a href="#/characters">All characters</a></div>
+    <div class="scroll">${[...sorted(false), ...sorted(true)].map(c => `<button class="tile ${c.id === s.character ? 'on' : ''}" data-do="wear" data-v="${esc(c.id)}" aria-pressed="${c.id === s.character}">${face(c.id)}<b>${esc(c.name)}</b></button>`).join('')}</div>
+    <p class="mute small">Tap one to put it on the display. It keeps the feeling that is showing.</p>
+   </section>
+   <section class="card"><div class="head"><h2>Weather</h2><a href="#/settings/weather">${set.weather_place ? 'Change' : 'Set up'}</a></div>
+    ${w.known ? `<p><b>${esc(w.summary || cap(w.conditions[0]))}</b> <span class="mute">· ${esc(w.manual_ms > 0 ? 'trying it out' : w.place)}</span></p>
+      <p class="mute small">${hasSky(R) ? (w.reacting ? `${esc(R.name)} shows this sky and reacts to it.` : `${esc(R.name)} shows this sky.`) : `${esc(R?.name ?? s.character)} has no sky. Try ${sorted(true).filter(hasSky).map(c => `<a href="#/characters/${esc(c.id)}">${esc(c.name)}</a>`).join(' or ')}.`}</p>`
+     : `<p class="mute">${set.weather_place ? esc(w.error || 'Waiting for the first reading.') : 'Some characters can show the sky outside and react to it. Tell it where you live to turn it on.'}</p>`}
+   </section>
+  </div></div>`;
+};
+
+/* ---------------- Characters ---------------- */
+pages.characters = () => {
+  store.set('met', 1);
+  const s = S.state, tile = c => `<a class="tile ${c.id === s.character ? 'on' : ''}" href="#/characters/${esc(c.id)}">${face(c.id)}<b>${esc(c.name)}</b>
+    <small>${[c.id === s.character && 'On the display', c.id === S.settings.default_character && 'Shown at startup', hasSky(c) && 'Shows the sky'].filter(Boolean).join(' · ') || esc(c.blurb)}</small></a>`;
+  return `<div class="stack"><div class="tight"><h1>Characters</h1><p class="mute">Pick who is on the display, or make your own. Every character can show every feeling.</p></div>
+   <h2>Yours</h2>
+   <div class="grid"><a class="tile new" href="#/characters/new">${icon('plus')}<b>Make a new one</b><small>Start from any character</small></a>${sorted(false).map(tile).join('')}</div>
+   <h2>Built in</h2><div class="grid">${sorted(true).map(tile).join('')}</div>
+   <p class="mute small">Want every dial? The <a href="/lab">Character Lab</a> has placement, sky styles, weather reactions, import and export.</p></div>`;
+};
+pages.character = id => {
+  const c = S.chars[id];
+  if (!c) return `<div class="stack">${back('characters', 'Characters')}<h1>That character is gone</h1><p class="mute">Someone may have deleted it.</p></div>`;
+  const on = S.state.character === id, starts = S.settings.default_character === id;
+  return `<div class="stack">${back('characters', 'Characters')}
+   <div class="split"><div class="pin"><div class="bezel"><canvas id="try" aria-label="${esc(c.name)}, feeling ${ui.try}"></canvas></div></div>
+   <div class="stack"><div class="tight"><h1>${esc(c.name)}</h1><p class="mute">${esc(c.blurb)}</p>
+     <div class="row">${on ? '<span class="pill">On the display</span>' : ''}${starts ? '<span class="pill">Shown at startup</span>' : ''}${c.built_in ? '<span class="pill">Built in</span>' : ''}${hasSky(c) ? '<span class="pill">Shows the sky</span>' : ''}</div></div>
+    <div class="row"><button class="primary" data-do="wear" data-v="${esc(id)}" ${on ? 'disabled' : ''}>${on ? 'On the display' : 'Put on the display'}</button>
+     <a class="btn" href="#/characters/${esc(id)}/edit">${c.built_in ? 'Make my own from this' : 'Edit'}</a></div>
+    <section class="card"><h2>Try a feeling</h2><p class="mute small">Only here, not on the display.</p>
+     <div class="row">${['neutral', ...FEELINGS].map(k => `<button class="chip ${ui.try === k ? 'on' : ''}" data-do="try" data-v="${k}">${cap(k)}</button>`).join('')}</div></section>
+    <section class="card"><label class="switch"><span>Show at startup<small>The face ${esc(S.settings.name)} wakes up with.</small></span><input type="checkbox" data-do="startup" data-v="${esc(id)}" ${starts ? 'checked disabled' : ''}></label>
+     ${c.built_in ? '' : `<div class="row"><a class="btn" href="/lab#${esc(id)}">Open in the Character Lab</a><button class="danger" data-do="askdelete" data-v="${esc(id)}">Delete</button></div>`}</section>
+   </div></div></div>`;
+};
+
+/* the simple editor */
+let draft = null;
+const LOOKS = {eye: 'Eyes', pupil: 'Pupils', brow: 'Eyebrows', mouth: 'Mouth', cheeks: 'Cheeks'};
+const COLOURS = {bg: 'Background', eye: 'Eyes', pupil: 'Pupils', iris: 'Iris', feature: 'Brows and mouth', beak: 'Beak', blush: 'Blush', plate: 'Plate'};
+const THEMES = {Night: ['#0b0d10', '#3ee6c4', '#3ee6c4'], Paper: ['#fff3e3', '#2b2622', '#2b2622'], Candy: ['#ffd8e2', '#ffffff', '#b0305c'], Mint: ['#d9f2b4', '#ffffff', '#17320f'], Sunset: ['#2a1633', '#ffb347', '#ff7a59'], Sky: ['#bfe3f7', '#16302b', '#16302b']};
+const FEEL = {energy: ['How much it moves', 'Calm', 'Bouncy'], snappiness: ['How fast it changes', 'Slow', 'Snappy'], expressiveness: ['How big its feelings are', 'Subtle', 'Dramatic'], blinkRate: ['Blinking', 'Never', 'A lot'], restless: ['Looking around', 'Steady', 'Curious']};
+const SKY_PARTS = {sun: 'rays', moon: 'crescent', cloud: 'puffy', fog: 'bands', wind: 'streams', rain: 'drops', snow: 'flakes', lightning: 'bolt', readout: 'in_icon'};
+const pick = list => list[Math.floor(Math.random() * list.length)];
+const idFor = name => (name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32) || 'my_character');
+function startDraft(id) {
+  if (draft?.from === id) return;
+  const from = S.chars[id] ?? S.chars[S.state.character], mine = S.chars[id] && !from.built_in;
+  draft = {from: id, id: mine ? id : null, etag: mine ? from.etag : null, recipe: {...clone(from), name: mine ? from.name : id === 'new' ? 'My character' : 'My ' + from.name, blurb: mine ? from.blurb : ''}, follow: false};
+}
+pages.edit = id => {
+  startDraft(id);
+  const R = draft.recipe, parts = S.catalog.parts, sky = hasSky(R);
+  const tab = {
+    face: () => Object.entries(LOOKS).map(([p, label]) => `<h3>${label}</h3><div class="opts">${parts[p].values.map(v => `<button class="tile ${R.parts[p] === v ? 'on' : ''}" data-do="part" data-p="${p}" data-v="${v}" aria-pressed="${R.parts[p] === v}">${face('@draft', `data-part="${p}" data-value="${v}"`)}<b>${cap(v)}</b></button>`).join('')}</div>`).join('')
+      + `<h3>Size</h3><div class="two"><label>Eye size<input type="range" min="0.5" max="1.8" step="0.01" value="${R.layout.eyeScale}" data-draft="layout.eyeScale"></label><label>Eyes apart<input type="range" min="40" max="170" step="1" value="${R.layout.spacing}" data-draft="layout.spacing"></label></div>`,
+    colors: () => `<h3>Quick colors</h3><div class="row">${Object.entries(THEMES).map(([n, [bg, eye]]) => `<button class="chip" data-do="theme" data-v="${n}"><i class="dot" style="background:${bg};outline:3px solid ${eye};outline-offset:-5px;width:22px;height:22px"></i>${n}</button>`).join('')}</div>
+      <h3>Each color</h3><div class="two">${Object.entries(COLOURS).filter(([k]) => (k !== 'beak' || R.parts.mouth === 'beak') && (k !== 'plate' || R.parts.plate !== 'none') && (k !== 'iris' || R.parts.pupil === 'iris')).map(([k, label]) => `<label>${label}<input type="color" value="${R.palette[k]}" data-draft="palette.${k}"></label>`).join('')}</div>`,
+    feel: () => Object.entries(FEEL).map(([k, [label, lo, hi]]) => { const r = S.catalog.personality[k]; return `<label>${label}<input type="range" min="${r.min}" max="${r.max}" step="0.05" value="${R.personality[k]}" data-draft="personality.${k}"></label><div class="ends"><span>${lo}</span><span>${hi}</span></div>`; }).join(''),
+    sky: () => `<label class="switch"><span>Show the sky behind the face<small>Sun, moon, clouds, rain, snow and the temperature.</small></span><input type="checkbox" data-do="sky" ${sky ? 'checked' : ''}></label>
+      ${sky ? `<h3>Try it under</h3><div class="row">${['sunny', 'cloudy', 'rain', 'snow', 'storm', 'fog', 'night'].map(k => `<button class="chip ${ui.sky === k ? 'on' : ''}" data-do="trysky" data-v="${k}">${cap(k)}</button>`).join('')}</div>
+      <p class="mute small">The style of each sky part, and how this character reacts to each kind of weather, are in the Character Lab.</p>` : ''}`,
+  };
+  return `<div class="stack">${back('characters' + (S.chars[id] ? '/' + esc(id) : ''), S.chars[id] ? esc(S.chars[id].name) : 'Characters')}
+   <div class="split"><div class="pin stick"><div class="bezel"><canvas id="draftface" aria-label="Your character"></canvas></div></div>
+   <div class="stack">
+    <label>Name<input type="text" maxlength="40" value="${esc(R.name)}" data-draft="name" autocomplete="off"></label>
+    <div class="row"><button data-do="surprise">Surprise me</button><button class="primary" data-do="save">${draft.id ? 'Save' : 'Save as mine'}</button></div>
+    <div class="seg" role="tablist">${[['face', 'Face'], ['colors', 'Colors'], ['feel', 'Personality'], ['sky', 'Sky']].map(([k, l]) => `<button role="tab" aria-selected="${ui.tab === k}" class="${ui.tab === k ? 'on' : ''}" data-do="tab" data-v="${k}">${l}</button>`).join('')}</div>
+    <section class="card">${tab[ui.tab]()}</section>
+    <section class="card"><h3>Try a feeling</h3><div class="row">${['neutral', 'happy', 'surprised', 'sad', 'angry', 'sleepy'].map(k => `<button class="chip ${ui.try === k ? 'on' : ''}" data-do="try" data-v="${k}">${cap(k)}</button>`).join('')}</div>
+     <label class="switch"><span>Show changes on the display as I go<small>Nothing is saved until you press Save.</small></span><input type="checkbox" data-do="follow" ${draft.follow ? 'checked' : ''}></label></section>
+    <p class="mute small">Want every dial? The <a href="/lab">Character Lab</a> has placement, sky styles, weather reactions, import and export, and the request for each change.</p>
+   </div></div></div>`;
+};
+let followTimer;
+function draftChanged(repaint) {
+  if (repaint) paint();
+  if (!draft.follow) return;
+  clearTimeout(followTimer);
+  const {parts, layout, palette, personality} = draft.recipe, base = S.chars[draft.from] ? draft.from : S.state.character;
+  followTimer = setTimeout(() => api('express', {character: base, overrides: {parts, layout, palette, personality}}).catch(e => toast(e.message)), 250);
+}
+
+/* ---------------- Play ---------------- */
+const CHEERFUL = ['happy', 'excited', 'curious', 'smug', 'love', 'surprised', 'listening'];
+const PRESETS = {Highlights: {}, 'Meet the cast': {title: 'Meet the cast', step_ms: 2000, captions: 'character', speak: true, states: CHEERFUL},
+  'Every feeling': {captions: 'expression', one: true}, 'Full show': {style: 'every', step_ms: 600, title: 'Every face, every feeling'},
+  'Rapid fire': {step_ms: 300, shuffle: true, intensity: 1, captions: 'off'},
+  Party: {step_ms: 800, shuffle: true, loop: true, gestures: true, intensity: 1, captions: 'off', states: ['happy', 'excited', 'love', 'smug', 'surprised', 'dizzy']}, 'Surprise me': {random: true}};
+const BASE = {step_ms: 1000, intensity: .9, style: 'mix', captions: 'both', title: '', shuffle: false, loop: false, speak: false, gestures: false, characters: null, states: null};
+const demo = {...BASE};
+const card = (to, title, text) => `<a class="card" href="#/${to}"><div class="head"><h3>${title}</h3>${icon('go')}</div><p class="mute small">${text}</p></a>`;
+pages.play = () => `<div class="stack"><div class="tight"><h1>Play</h1><p class="mute">Things ${esc(S.settings.name)} can do. A program's message still wins over all of them.</p></div>
+  <h2>Shows</h2><div class="do">
+   ${card('play/demo', 'Demo reel', 'Every character and every feeling, one after another.')}
+   ${card('play/focus', 'Focus timer', 'A focused face for as long as you like, then a celebration.')}</div></div>`;
+const reelBody = () => {
+  const all = Object.keys(S.chars), states = Object.keys(S.catalog.states), body = {style: demo.style, step_ms: demo.step_ms, intensity: demo.intensity, captions: demo.captions};
+  if (demo.title.trim()) body.title = demo.title.trim();
+  for (const k of ['shuffle', 'loop', 'speak', 'gestures']) if (demo[k]) body[k] = true;
+  if (demo.characters && demo.characters.length < all.length) body.characters = demo.characters;
+  if (demo.states && demo.states.length < states.length) body.states = demo.states;
+  return body;
+};
+const chosen = (k, v) => !demo[k] || demo[k].includes(v);
+pages.demo = () => `<div class="stack">${back('play', 'Play')}<div class="tight"><h1>Demo reel</h1><p class="mute">Pick a reel and it plays on the display. Any message from a program stops it.</p></div>
+  <section class="card"><h2>Ready-made</h2><div class="row">${Object.keys(PRESETS).map(n => `<button class="chip" data-do="reel" data-v="${n}">${n}</button>`).join('')}</div>
+   <div class="row"><button data-do="stopshow">Stop</button></div></section>
+  <section class="card"><h2>Your own</h2>
+   <label>Each face stays for<select data-demo="step_ms">${[[300, 'A blink (0.3 s)'], [600, 'Quick (0.6 s)'], [1000, '1 second'], [2000, '2 seconds'], [5000, '5 seconds']].map(([v, l]) => option(v, l, demo.step_ms)).join('')}</select></label>
+   <label>How much<input type="range" min="0.1" max="1" step="0.05" value="${demo.intensity}" data-demo="intensity"></label>
+   <label>Order<select data-demo="style">${option('mix', 'Each feeling on the next character', demo.style)}${option('every', 'Every character in every feeling', demo.style)}</select></label>
+   <label>Words under the face<select data-demo="captions">${option('both', 'Character and feeling', demo.captions)}${option('character', 'Character', demo.captions)}${option('expression', 'Feeling', demo.captions)}${option('off', 'None', demo.captions)}</select></label>
+   <label>Title, at the start and end<input type="text" maxlength="64" placeholder="Meet ${esc(S.settings.name)}" data-demo="title" value="${esc(demo.title)}" autocomplete="off"></label>
+   ${[['shuffle', 'Shuffle'], ['loop', 'Repeat until stopped'], ['speak', 'Talking'], ['gestures', 'Tricks']].map(([k, l]) => `<label class="switch">${l}<input type="checkbox" data-demo="${k}" ${demo[k] ? 'checked' : ''}></label>`).join('')}
+   <details><summary><b>Who and which feelings</b></summary>
+    <h3 style="margin-top:12px">Characters <button class="quiet" data-do="every" data-v="characters">All or none</button></h3>
+    <div class="row">${Object.values(S.chars).map(c => `<button class="chip ${chosen('characters', c.id) ? 'on' : ''}" data-do="choose" data-k="characters" data-v="${esc(c.id)}" aria-pressed="${chosen('characters', c.id)}">${esc(c.name)}</button>`).join('')}</div>
+    <h3>Feelings <button class="quiet" data-do="every" data-v="states">All or none</button></h3>
+    <div class="row">${Object.keys(S.catalog.states).map(k => `<button class="chip ${chosen('states', k) ? 'on' : ''}" data-do="choose" data-k="states" data-v="${k}" aria-pressed="${chosen('states', k)}">${cap(k)}</button>`).join('')}</div></details>
+   <div class="row"><button class="primary" data-do="playreel">Play</button><button data-do="stopshow">Stop</button></div>
+   ${request('demoreq')}</section></div>`;
+pages.focus = () => `<div class="stack solo">${back('play', 'Play')}<div class="tight"><h1>Focus timer</h1><p class="mute">${esc(charName(S.state.character))} concentrates with you, then celebrates. No sound.</p></div>
+  <section class="card"><h3>How long</h3><div class="row">${[10, 25, 45, 60].map(m => `<button class="chip ${ui.focus === m ? 'on' : ''}" data-do="minutes" data-v="${m}">${m} minutes</button>`).join('')}</div>
+   <label>Words under the face<input type="text" maxlength="64" value="Focus time" id="focuswords" autocomplete="off"></label>
+   <div class="row"><button class="primary" data-do="focus">Start</button><button data-do="rest">Stop</button></div>
+   <p class="mute small">The celebration stays until something else is shown. A program's message ends the timer.</p>
+   ${request('focusreq')}</section></div>`;
+
+/* ---------------- Settings ---------------- */
+const row = (to, ic, title, text) => `<a href="${to.startsWith('/') ? to : '#/' + to}">${icon(ic)}<span><b>${title}</b><small>${text}</small></span>${icon('go')}</a>`;
+const zoneName = z => z ? z.replaceAll('_', ' ') : 'UTC';
+pages.settings = () => { const s = S.settings, w = S.weather; return `<div class="stack" style="max-width:720px"><h1>Settings</h1>
+  <div class="menu">
+   ${row('settings/buddy', 'tag', 'Name and startup', `${esc(s.name)}.local · starts with ${esc(charName(s.default_character))}`)}
+   ${row('settings/screen', 'screen', 'Screen', `Brightness ${s.brightness}% · sleeps after ${s.idle_minutes ? s.idle_minutes + ' minutes' : 'never'}`)}
+   ${row('settings/weather', 'sun', 'Weather and place', s.weather_place ? esc(s.weather_place) + ('time_zone' in s ? ' · ' + esc(zoneName(s.time_zone)) : '') + (s.weather ? (w.summary ? ' · ' + esc(w.summary) : '') : ' · live weather off') : 'No place chosen')}
+   ${row('settings/safety', 'lock', 'Wi-Fi and safety', `${esc(S.wifi.network)} · password, update, start over`)}
+  </div>
+  <div class="menu">
+   ${row('/guide', 'book', 'Guide', 'Characters, feelings and weather')}
+   ${row('settings/programs', 'code', 'For programs', 'Send a face from a script or an agent')}
+   ${row('settings/about', 'info', 'About', `Version ${esc(S.info.firmware)} · build ${esc(S.info.build)}`)}
+  </div></div>`; };
+const sub = (title, body, lead = '') => `<div class="stack" style="max-width:720px">${back('settings', 'Settings')}<div class="tight"><h1>${title}</h1>${lead ? `<p class="mute">${lead}</p>` : ''}</div>${body}</div>`;
+pages.buddy = () => { const s = S.settings; return sub('Name and startup', `
+  <form class="card" data-form="name"><label>Name<input type="text" name="name" value="${esc(s.name)}" required maxlength="32" pattern="[a-z0-9]([a-z0-9\\-]*[a-z0-9])?" autocapitalize="off" autocomplete="off"></label>
+   <p class="mute small">Lowercase letters, digits and hyphens. You open this app at <b>http://${esc(s.name)}.local</b>. After a new name, the app moves to the new address.</p><div class="row"><button>Change name</button></div></form>
+  <section class="card"><h2>Shown at startup</h2><div class="scroll">${[...sorted(false), ...sorted(true)].map(c => `<button class="tile ${c.id === s.default_character ? 'on' : ''}" data-do="startup" data-v="${esc(c.id)}" aria-pressed="${c.id === s.default_character}">${face(c.id)}<b>${esc(c.name)}</b></button>`).join('')}</div></section>`); };
+pages.screen = () => { const s = S.settings, idle = [[1, '1 minute'], [5, '5 minutes'], [15, '15 minutes'], [30, '30 minutes'], [60, '1 hour'], [0, 'Never']];
+  if (!idle.some(([v]) => v === s.idle_minutes)) idle.push([s.idle_minutes, s.idle_minutes + ' minutes']);
+  return sub('Screen', `<section class="card">
+  <label>Brightness<input type="range" min="5" max="100" value="${s.brightness}" data-set="brightness"></label><div class="ends"><span>Dim</span><span>Bright</span></div>
+  <label>Falls asleep after<select data-set="idle_minutes">${idle.map(([v, l]) => option(v, l, s.idle_minutes)).join('')}</select></label>
+  <label>Which way up<select data-set="orientation">${[[0, 'Not turned'], [90, 'Turned 90°'], [180, 'Turned 180° (the printed case)'], [270, 'Turned 270°']].map(([v, l]) => option(v, l, s.orientation)).join('')}</select></label>
+  <p class="mute small">To close its eyes at any time, swipe down on the screen with two fingers. Tap to open them.</p></section>`); };
+let places = [];
+const zones = (() => { try { return Intl.supportedValuesOf('timeZone'); } catch (e) { return []; } })();
+pages.weather = () => { const s = S.settings, w = S.weather, f = s.weather_units === 'f', tz = 'time_zone' in s;
+  const zoneList = tz ? [...new Set(['', s.time_zone, ...zones])] : [];
+  return sub('Weather and place', `
+  <section class="card"><h2>Where</h2><p>${s.weather_place ? `<b>${esc(s.weather_place)}</b>` : '<span class="mute">No place yet.</span>'}${w.known && w.summary && !(w.manual_ms > 0) ? ` <span class="mute">· ${esc(w.summary)}, ${Math.max(0, Math.round(w.age_s / 60))} min ago</span>` : w.error && s.weather_place ? ` <span class="mute">· ${esc(w.error)}</span>` : ''}</p>
+   <form class="row" data-form="place"><input type="search" name="place" placeholder="A town, city or postcode" maxlength="80" aria-label="Town, city or postcode" style="flex:1 1 180px" autocomplete="off"><button>Find</button></form>
+   ${places.length ? `<div class="tight">${places.map((p, i) => `<button data-do="place" data-v="${i}" style="justify-content:start;text-align:left">${esc(p.label)}${p.zone && tz ? ` <span class="mute">· ${esc(zoneName(p.zone))}</span>` : ''}</button>`).join('')}</div>` : ''}
+   ${tz ? `<label>Time zone<select data-set="time_zone">${zoneList.map(z => option(z, zoneName(z), s.time_zone)).join('')}</select></label>
+   <p class="mute small">Set with the place. Change it if the place is right but the time is not.</p>` : ''}
+   <p class="mute small">The search asks Open-Meteo from this ${matchMedia('(pointer:coarse)').matches ? 'phone' : 'computer'}, so it needs the internet. Only the place you pick is saved on the device.</p></section>
+  <section class="card">
+   <label class="switch"><span>Live weather<small>Checked every 15 minutes. No account needed.</small></span><input type="checkbox" data-set="weather" ${s.weather ? 'checked' : ''}></label>
+   <label class="switch"><span>Characters react to it<small>Off: they show the sky but keep a straight face.</small></span><input type="checkbox" data-set="weather_reactions" ${s.weather_reactions ? 'checked' : ''}></label>
+   <label>Units<select data-set="weather_units">${option('f', '°F and mph', s.weather_units)}${option('c', '°C and km/h', s.weather_units)}</select></label></section>
+  <section class="card"><h2>Try it</h2><p class="mute small">For one minute, on the display. Only characters with a sky show it.</p>
+   <div class="row">${[['sunny', 'Sunny'], ['cloudy', 'Cloudy'], ['wind', 'Windy'], ['rain', 'Rain'], ['storm', 'Storm'], ['snow', 'Snow'], ['fog', 'Fog'], ['night', 'Night'], ['hot', 'Hot'], ['cold', 'Cold']].map(([k, l]) => `<button class="chip" data-do="tryweather" data-v="${k}">${l}</button>`).join('')}<button class="chip quiet" data-do="tryweather" data-v="live">Back to live</button></div>
+   ${request('weatherreq')}</section>
+  <details class="card"><summary><b>Fine-tune</b> <span class="mute small">when it counts as hot, cold or windy</span></summary><div class="two" style="margin-top:12px">
+   <label>Hot at, ${f ? '°F' : '°C'}<input type="number" step="0.1" value="${Math.round(s.weather_hot * 10) / 10}" data-set="weather_hot"></label>
+   <label>Cold at, ${f ? '°F' : '°C'}<input type="number" step="0.1" value="${Math.round(s.weather_cold * 10) / 10}" data-set="weather_cold"></label>
+   <label>Windy at, ${f ? 'mph' : 'km/h'}<input type="number" step="0.1" value="${Math.round(s.weather_windy * 10) / 10}" data-set="weather_windy"></label></div></details>`,
+  'Characters with a sky show the weather outside and react to it.'); };
+pages.safety = () => sub('Wi-Fi and safety', `
+  <section class="card"><label>Device password<input type="password" id="pw" autocomplete="current-password" placeholder="Needed for everything on this page"></label>
+   <p class="mute small">${S.wifi.password_set ? 'You chose it during setup.' : 'This device has no password yet. Type "setup" over USB, then join its Wi-Fi to set one.'}</p></section>
+  <form class="card" data-form="wifi"><div class="head"><h2>Wi-Fi</h2><span class="pill">${esc(S.wifi.network)}</span></div>
+   <p class="mute small">If a new network does not work, ${esc(S.settings.name)} goes back to this one.</p>
+   <div id="choose" hidden><label>Network<select id="networks"></select></label><label id="otherlabel" hidden>Network name<input type="text" id="other" autocomplete="off"></label>
+    <label>Wi-Fi password<input type="password" id="wifipassword" autocomplete="off"></label><div class="row"><button class="primary">Join</button></div></div>
+   <div class="row"><button type="button" id="look" data-do="look">Choose another network</button></div></form>
+  <form class="card" data-form="password"><h2>Password</h2><label>New password<input type="password" id="newpassword" minlength="8" maxlength="64" autocomplete="new-password" required></label><div class="row"><button>Change password</button></div></form>
+  <form class="card" data-form="update"><div class="head"><h2>Update</h2><span class="pill">Build ${esc(S.info.build)}</span></div><label>Firmware file<input type="file" id="file" accept=".bin" required></label>
+   <p class="mute small">If the new version does not start, it goes back to this one by itself.</p><div class="row"><button>Install</button></div></form>
+  <form class="card" data-form="reset" style="border-color:var(--warn)"><h2>Start over</h2><p class="mute small">Deletes every saved character and all settings. To confirm, type the name of this device.</p>
+   <label>Name<input type="text" id="confirm" autocapitalize="off" autocomplete="off" placeholder="${esc(S.settings.name)}"></label><div class="row"><button class="danger">Erase everything</button></div></form>`,
+  'These can lock you out or erase things, so they ask for the device password.');
+pages.programs = () => { const s = S.state, a = `http://${esc(S.settings.name)}.local`; return sub('For programs', `
+  <section class="card"><h2>On the display now</h2><p>${s.caller ? `<b>${esc(s.caller)}</b> sent <code>${esc(s.requested_state)}</code> ${ago(s.last_message_ms)}.` : `No program has given its name. Last message ${ago(s.last_message_ms)}.`}</p>
+   <p class="mute small">The latest message wins. This app is a caller too, named “${APP}”.</p><pre>curl ${a}/api/state</pre></section>
+  <section class="card"><h2>Send a face</h2><pre>curl --json '{"state":"happy","caption":"Build passed","caller":"CI","duration_ms":8000}' ${a}/api/express</pre>
+   <p class="mute small">Every button in this app has a “Show the request” line under it. Paste it into a script. Programs can also find the device as the mDNS service <code>_espbuddy._tcp</code>.</p>
+   <div class="row"><a class="btn" href="/api">API reference</a><a class="btn" href="/lab">Character Lab</a></div></section>
+  <section class="card"><h2>The last thing this app sent</h2><pre>${S.last ? esc(curl(S.last)) : 'Nothing yet.'}</pre></section>`, 'Anything on your Wi-Fi can change the face with one request. No account, no key.'); };
+pages.about = () => { const i = S.info; return sub('About', `<section class="card"><p><b>ESP Buddy ${esc(i.firmware)}</b> · build ${esc(i.build)}</p>
+  <p class="mute small">Address http://${esc(i.name)}.local · ${i.saved_characters} of ${i.limits.saved_characters} saved characters · touch ${i.features.touch ? 'works' : 'not found'} · ${Math.round(i.free_memory / 1024)} KB free memory · up ${i.uptime_s < 7200 ? Math.round(i.uptime_s / 60) + ' minutes' : Math.round(i.uptime_s / 3600) + ' hours'}</p></section>`); };
+
+/* ---------------- routing ---------------- */
+const TABS = [['home', 'Home', 'home'], ['characters', 'Characters', 'faces'], ['play', 'Play', 'play'], ['settings', 'Settings', 'settings']];
+function route() {
+  const [a = 'home', b, c] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  if (a === 'characters') return ['characters', b ? (c === 'edit' || b === 'new' ? () => pages.edit(b) : () => pages.character(b)) : pages.characters];
+  if (a === 'play') return ['play', {demo: pages.demo, focus: pages.focus}[b] ?? pages.play];
+  if (a === 'settings') return ['settings', {buddy: pages.buddy, screen: pages.screen, weather: pages.weather, safety: pages.safety, programs: pages.programs, about: pages.about}[b] ?? pages.settings];
+  return ['home', pages.home];
+}
+let tryStage;
+function render() {
+  const [tab, page] = route(), view = $('#view');
+  if (!/\/(edit|new)$/.test(location.hash)) draft = null;
+  $('#tabs').innerHTML = TABS.map(([k, label, ic]) => `<a href="#/${k}" ${k === tab ? 'aria-current="page"' : ''}>${icon(ic)}${label}</a>`).join('');
+  const wasOpen = !!$('details.req[open]');
+  view.innerHTML = page();
+  for (const d of $$('details.req')) d.open = wasOpen;
+  paintRequests();
+  const strip = $('#now'), home = tab === 'home';
+  strip.hidden = home; $('#app').classList.toggle('hasnow', !home);
+  if (!home) { strip.innerHTML = '<canvas aria-hidden="true"></canvas><span></span>'; animate($('canvas', strip), mirror); }
+  if ($('#live')) animate($('#live'), mirror);
+  if ($('#try')) tryStage = animate($('#try'), () => ({R: S.chars[route.id()], state: ui.try, intensity: .8, sky: preview()}));
+  if ($('#draftface')) tryStage = animate($('#draftface'), () => ({R: draft?.recipe, state: ui.try, intensity: .8, sky: skyOf(ui.sky, ui.sky === 'snow' ? (S.settings.weather_units === 'c' ? -2 : 28) : (S.settings.weather_units === 'c' ? 22 : 72))}));
+  paint(); paintStatus();
+}
+route.id = () => decodeURIComponent(location.hash.split('/')[2] ?? '');
+addEventListener('hashchange', () => { ui.try = 'neutral'; places = []; render(); scrollTo(0, 0); $('#view').focus({preventScroll: true}); });
+
+/* ---------------- what the buttons do ---------------- */
+const patch = (body, done) => act(async () => { S.settings = await api('settings', body, 'PATCH'); render(); }, done);
+const DO = {
+  feel: v => express({state: v, intensity: +ui.intensity, ...(+ui.hold && {duration_ms: +ui.hold})}).then(render),
+  trick: v => express({gesture: v}),
+  rest: () => express({state: 'neutral'}, 'Resting.').then(render),
+  all: () => { ui.all = !ui.all; render(); },
+  wear: v => express({character: v}, `${charName(v)} is on the display.`).then(render),
+  welcome: () => { store.set('welcome', 'hidden'); render(); },
+  stopshow: () => act(() => api('demo', undefined, 'DELETE'), 'Stopped.').then(render),
+  try: v => { ui.try = v; $$('[data-do=try]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); },
+  startup: v => patch({default_character: v}, `${charName(v)} will show at startup.`),
+  askdelete: v => sheet(`<h2>Delete ${esc(charName(v))}?</h2><p class="mute">It is removed for everyone, and for every program that uses it. This cannot be undone.</p><div class="row"><button class="danger" data-do="delete" data-v="${esc(v)}">Delete</button><button data-do="close">Keep it</button></div>`),
+  delete: v => act(async () => { await api('characters/' + v, undefined, 'DELETE'); delete S.chars[v]; $('#sheet').close(); location.hash = '#/characters'; }, 'Deleted.'),
+  close: () => $('#sheet').close(),
+  tab: v => { ui.tab = v; render(); },
+  part: (v, el) => { draft.recipe.parts[el.dataset.p] = v; draftChanged(); render(); },
+  theme: v => { const [bg, eye, feature] = THEMES[v]; Object.assign(draft.recipe.palette, {bg, eye, feature, pupil: bg === '#0b0d10' ? '#0b0d10' : feature, plate: bg}); draftChanged(); render(); },
+  sky: (v, el) => { for (const [p, style] of Object.entries(SKY_PARTS)) draft.recipe.parts[p] = el.checked ? style : 'none'; draftChanged(); render(); },
+  trysky: v => { ui.sky = v; render(); },
+  follow: (v, el) => { draft.follow = el.checked; if (draft.follow) { draftChanged(); toast('The display follows your changes.'); } },
+  surprise: () => {
+    const R = draft.recipe, parts = S.catalog.parts;
+    for (const p of Object.keys(LOOKS)) R.parts[p] = pick(parts[p].values.filter(v => p !== 'eye' || v !== 'wide_visor'));
+    R.parts.highlight = pick(['on', 'off']);
+    const [bg, eye, feature] = pick(Object.values(THEMES));
+    Object.assign(R.palette, {bg, eye, feature, plate: bg, pupil: feature === eye ? bg : feature});
+    R.layout.eyeScale = +(0.8 + Math.random() * .6).toFixed(2); R.layout.spacing = Math.round(80 + Math.random() * 40);
+    R.personality.energy = +(0.3 + Math.random() * 1.1).toFixed(2);
+    draftChanged(); render(); tryStage?.gesture('bounce');
+  },
+  save: () => act(async () => {
+    const R = draft.recipe, {schema, id: _, built_in, etag, ...body} = R;
+    let id = draft.id;
+    if (!id) { id = idFor(R.name); for (let n = 2; S.chars[id]; n++) id = idFor(R.name).slice(0, 29) + '_' + n; }
+    try { S.chars[id] = await api('characters/' + id, body, 'PUT', draft.id ? {'If-Match': `"${draft.etag}"`} : {'If-None-Match': '*'}); }
+    catch (e) {
+      if (e.status !== 412) throw e;
+      await loadCharacters(); draft = null; render();
+      throw new Error('Someone else changed this character while you were editing. Your changes were not saved; here is their version.');
+    }
+    loadVocabulary(S.catalog, S.chars);
+    if (draft.follow) await api('express', {character: id});
+    draft = null; location.hash = '#/characters/' + id;
+    return 'Saved.';
+  }),
+  reel: v => {
+    const p = {...BASE, ...PRESETS[v]}, all = Object.keys(S.chars);
+    if (p.one) p.characters = [pick(all)];
+    if (p.random) Object.assign(p, {step_ms: pick([500, 800, 1000, 1500]), shuffle: true, speak: pick([true, false]), gestures: pick([true, false]), captions: pick(['both', 'character', 'expression'])});
+    delete p.one; delete p.random;
+    Object.assign(demo, p); DO.playreel(v);
+  },
+  playreel: name => act(async () => {
+    const body = reelBody(), r = await api('demo', body);
+    return `${typeof name === 'string' ? name : 'Your reel'}: ${r.scenes} faces${body.loop ? ', until you stop it' : `, about ${Math.round(r.seconds)} seconds`}.`;
+  }).then(render),
+  // All or none: null means all of them.
+  every: k => { const all = k === 'characters' ? Object.keys(S.chars) : Object.keys(S.catalog.states); demo[k] = !demo[k] || demo[k].length === all.length ? [] : null; render(); $('details:not(.req)')?.setAttribute('open', ''); },
+  choose: (v, el) => { const k = el.dataset.k, all = k === 'characters' ? Object.keys(S.chars) : Object.keys(S.catalog.states); const list = demo[k] ?? [...all]; demo[k] = list.includes(v) ? list.filter(x => x !== v) : [...list, v]; el.classList.toggle('on'); el.setAttribute('aria-pressed', demo[k].includes(v)); },
+  minutes: v => { ui.focus = +v; $$('[data-do=minutes]').forEach(b => b.classList.toggle('on', +b.dataset.v === ui.focus)); },
+  focus: () => express({state: 'focused', duration_ms: ui.focus * 60000, then: 'excited', caption: $('#focuswords').value.trim() || undefined}, `Focus for ${ui.focus} minutes. Go!`),
+  tryweather: v => act(async () => {
+    const c = S.settings.weather_units === 'c';
+    if (v === 'live') await api('weather', undefined, 'DELETE');
+    else await api('weather', {condition: v === 'hot' ? 'sunny' : v === 'cold' ? 'cloudy' : v, ...(v === 'hot' && {temperature: c ? 35 : 95}), ...(v === 'cold' && {temperature: c ? -5 : 25}), duration_ms: 60000});
+  }, v === 'live' ? 'Back to the live weather.' : `${cap(v)} for a minute.`),
+  // The device knows more zone names than some browsers (Asia/Kolkata as well as Asia/Calcutta), so it judges the place's zone.
+  place: v => { const p = places[+v]; places = [];
+    act(async () => {
+      const body = {weather: true, weather_place: p.label, weather_lat: p.lat, weather_lon: p.lon}, tz = 'time_zone' in S.settings && p.zone;
+      try { S.settings = await api('settings', tz ? {...body, time_zone: p.zone} : body, 'PATCH'); }
+      catch (e) {
+        if (!tz || e.field !== 'time_zone') throw e;
+        S.settings = await api('settings', body, 'PATCH'); render();
+        return `Weather for ${p.label}. Its time zone, ${p.zone}, is new to the device: choose the nearest one below.`;
+      }
+      render();
+      return `Weather${tz ? ' and time' : ''} for ${p.label}.`;
+    }); },
+  look: () => { $('#look').hidden = true; $('#choose').hidden = false; $('#networks').onchange = () => { $('#otherlabel').hidden = $('#networks').value !== ''; }; listNetworks($('#networks'), S.wifi.network); },
+};
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-do]');
+  if (!el || el.matches('input[type=checkbox]') || el.disabled) return;
+  if (el.tagName !== 'A') e.preventDefault();
+  DO[el.dataset.do]?.(el.dataset.v, el);
+});
+document.addEventListener('change', e => {
+  const el = e.target, value = el.type === 'checkbox' ? el.checked : el.type === 'number' || el.type === 'range' || (el.tagName === 'SELECT' && el.value !== '' && !isNaN(el.value)) ? +el.value : el.value;
+  if (el.matches('input[type=checkbox][data-do]')) return DO[el.dataset.do](el.dataset.v, el);
+  if (el.dataset.set) return patch({[el.dataset.set]: value}, 'Saved.');
+  if (el.dataset.ui) ui[el.dataset.ui] = value;
+  if (el.dataset.demo) demo[el.dataset.demo] = value;
+});
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (!el.dataset.draft) return;
+  const [section, key] = el.dataset.draft.split('.');
+  if (key) draft.recipe[section][key] = el.type === 'range' ? +el.value : el.value; else draft.recipe[section] = el.value;
+  draftChanged(el.type === 'color');
+});
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+document.addEventListener('submit', async e => {
+  const form = e.target.dataset.form;
+  if (!form) return;
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.target));
+  if (form === 'say') act(() => api('express', {caption: (data.caption ?? '').trim(), ...(who().kind !== 'program' && {caller: APP})}), (data.caption ?? '').trim() ? 'On the display.' : 'Words removed.').then(render);
+  if (form === 'name') act(async () => {
+    S.settings = await api('settings', {name: data.name}, 'PATCH');
+    toast(`Saved. Moving to http://${data.name}.local …`);
+    await sleep(2500);
+    location.href = `http://${data.name}.local/${location.hash}`;
+  });
+  if (form === 'wifi') {
+    const name = $('#networks').value || $('#other').value;
+    act(async () => { await guarded('wifi', {name, password: $('#wifipassword').value}, 'PUT'); toast(`Joining ${name}…`); const said = await joined(name); S.wifi = await api('wifi'); render(); return said; });
+  }
+  if (form === 'password') act(async () => { await guarded('password', {password: $('#newpassword').value}, 'PUT'); $('#pw').value = $('#newpassword').value; $('#newpassword').value = ''; return 'Password changed.'; });
+  if (form === 'update') act(async () => {
+    const {build} = await upload($('#file').files[0], $('#pw').value, percent => toast(percent < 100 ? `Sending… ${percent}%` : 'Checking the file…'));
+    toast('Restarting. This takes about half a minute…');
+    const info = await updated();
+    if (info.build !== build) throw new Error('The new firmware did not start properly, so the device went back to the one before.');
+    location.reload();
+    return 'Updated.';
+  });
+  if (form === 'reset') {
+    if ($('#confirm').value !== S.settings.name) return toast(`Type ${S.settings.name} to confirm.`);
+    act(async () => { await guarded('factory-reset', {}, 'POST'); return 'Erased. The display shows how to set it up again.'; });
+  }
+  if (form === 'place') {
+    const name = (data.place ?? '').trim();
+    if (!name) return;
+    try {
+      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=8&language=en&format=json&name=${encodeURIComponent(name)}`, {signal: AbortSignal.timeout(8000)});
+      places = ((await r.json()).results ?? []).map(p => ({label: [p.name, p.admin1, p.country_code].filter(Boolean).join(', '), lat: +p.latitude.toFixed(4), lon: +p.longitude.toFixed(4), zone: p.timezone ?? ''}));
+    } catch (x) { return toast('The place search needs the internet, and it could not be reached.'); }
+    if (!places.length) toast(`Nothing called ${name} was found.`);
+    render();
+  }
+});
+
+/* ---------------- start ---------------- */
+try { await connect(); }
+catch (e) { $('#view').innerHTML = `<div class="stack solo"><h1>Can't reach the device</h1><p class="mute">${esc(e.message)}</p><div class="row"><button onclick="location.reload()">Try again</button></div></div>`; throw e; }
+if (document.fonts?.load) await document.fonts.load('700 24px "Chakra Petch"').catch(() => {});
+render();
+let ticks = 0;
+setInterval(() => { if (!document.hidden) refresh(++ticks % 15 === 0); }, 2000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true); });
+window.appReady = true;

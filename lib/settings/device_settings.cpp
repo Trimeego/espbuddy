@@ -1,7 +1,12 @@
 #include "device_settings.h"
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
 #include <string_view>
+
+#include "time_zones.gen.h"
 
 namespace {
 
@@ -20,12 +25,86 @@ bool valid_name(std::string_view name) {
          std::all_of(name.begin(), name.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'; });
 }
 
+// Weather settings that are numbers, in °F and mph. Celsius ranges are converted.
+constexpr struct {
+  const char *key;
+  double Settings::*field;
+  double min, max;
+  bool temperature;
+} kWeatherNumbers[] = {
+    {"weather_lat", &Settings::weather_lat, -90, 90, false},
+    {"weather_lon", &Settings::weather_lon, -180, 180, false},
+    {"weather_hot", &Settings::weather_hot, -40, 140, true},
+    {"weather_cold", &Settings::weather_cold, -40, 140, true},
+    {"weather_windy", &Settings::weather_windy, 1, 150, false},
+};
+
+double to_celsius(double f) { return (f - 32) * 5 / 9; }
+double to_fahrenheit(double c) { return c * 9 / 5 + 32; }
+double round_to_tenth(double x) { return std::round(x * 10) / 10; }
+// Converted limits keep four decimals, and become a tenth when within 0.001 of one, so changing units back and forth
+// gives the same limits again. The settings page shows them rounded.
+double round_limit(double x) {
+  const double fine = std::round(x * 10000) / 10000;
+  return std::fabs(fine - round_to_tenth(x)) <= .001 ? round_to_tenth(x) : fine;
+}
+
+std::string number_text(double x) {
+  char text[16];
+  std::snprintf(text, sizeof text, "%g", x);
+  return text;
+}
+
 }  // namespace
 
 std::optional<Problem> read_settings(JsonObjectConst in, Settings &settings) {
   Settings next = settings;
+  // Changing the units alone carries the limits over, so they mean the same weather.
+  if (in["weather_units"].is<const char *>()) {
+    const std::string_view units = in["weather_units"].as<const char *>();
+    if (units != "f" && units != "c") return Problem{"weather_units", "must be \"f\" or \"c\""};
+    if (units[0] != next.weather_units) {
+      const bool to_c = units == "c";
+      for (double Settings::*t : {&Settings::weather_hot, &Settings::weather_cold})
+        next.*t = round_limit(to_c ? to_celsius(next.*t) : to_fahrenheit(next.*t));
+      next.weather_windy = round_limit(to_c ? next.weather_windy * 1.609344 : next.weather_windy / 1.609344);
+      next.weather_units = units[0];
+    }
+  } else if (!in["weather_units"].isNull()) {
+    return Problem{"weather_units", "must be \"f\" or \"c\""};
+  }
   for (const JsonPairConst pair : in) {
     const std::string key = pair.key().c_str(), text = pair.value() | "";
+    if (key == "weather_units") continue;
+    if (key == "weather" || key == "weather_reactions") {
+      if (!pair.value().is<bool>()) return Problem{key, "must be true or false"};
+      (key == "weather" ? next.weather : next.weather_reactions) = pair.value().as<bool>();
+      continue;
+    }
+    if (key == "time_zone") {
+      if (!pair.value().is<const char *>() || !time_zone_rule(text)) return Problem{key, "must be a time zone such as \"America/Chicago\", or \"\" for UTC"};
+      next.time_zone = text;
+      continue;
+    }
+    if (key == "weather_place") {
+      if (!pair.value().is<const char *>() || text.size() > 96) return Problem{key, "must be text of at most 96 bytes"};
+      next.weather_place = text;
+      continue;
+    }
+    if (const auto w = std::find_if(std::begin(kWeatherNumbers), std::end(kWeatherNumbers), [&](const auto &n) { return key == n.key; });
+        w != std::end(kWeatherNumbers)) {
+      const bool c = next.weather_units == 'c';
+      double lo = w->min, hi = w->max;
+      // Rounded as converted limits are, so a limit at either end stays valid in the other units.
+      if (w->temperature && c) lo = round_limit(to_celsius(lo)), hi = round_limit(to_celsius(hi));
+      else if (key == "weather_windy" && c) lo = round_limit(lo * 1.609344), hi = round_limit(hi * 1.609344);
+      const double value = pair.value() | std::nan("");
+      // A limit shown to a tenth and sent back, such as 1.6 for 1.6093, is taken as the end it was rounded from.
+      if (!pair.value().is<double>() || !(value >= lo - .05 && value <= hi + .05))
+        return Problem{key, "must be a number from " + number_text(lo) + " to " + number_text(hi)};
+      next.*w->field = std::clamp(value, lo, hi);
+      continue;
+    }
     if (key == "name") {
       if (!valid_name(text)) return Problem{key, "must be 1 to 32 lowercase letters, digits or hyphens, with no hyphen at either end"};
       next.name = text;
@@ -41,6 +120,7 @@ std::optional<Problem> read_settings(JsonObjectConst in, Settings &settings) {
       next.*number->field = value;
     }
   }
+  if (next.weather_cold >= next.weather_hot) return Problem{"weather_cold", "must be below weather_hot"};
   settings = next;
   return {};
 }
@@ -49,4 +129,16 @@ void write_settings(const Settings &settings, JsonObject out) {
   out["name"] = settings.name;
   out["default_character"] = settings.default_character;
   for (const auto &n : kNumbers) out[n.key] = settings.*n.field;
+  out["weather"] = settings.weather;
+  out["weather_place"] = settings.weather_place;
+  out["weather_units"] = std::string(1, settings.weather_units);
+  out["weather_reactions"] = settings.weather_reactions;
+  for (const auto &n : kWeatherNumbers) out[n.key] = settings.*n.field;
+  out["time_zone"] = settings.time_zone;
+}
+
+const char *time_zone_rule(std::string_view name) {
+  if (name.empty()) return "UTC0";
+  const auto at = std::lower_bound(std::begin(kTimeZones), std::end(kTimeZones), name, [](const TimeZone &z, std::string_view n) { return std::string_view(z.name) < n; });
+  return at != std::end(kTimeZones) && at->name == name ? at->rule : nullptr;
 }

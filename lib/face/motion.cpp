@@ -30,12 +30,13 @@ Pose pose_for(State state, float intensity, const Character &character) {
   return pose;
 }
 
-void apply_motion(Pose &p, State state, float energy, double t, Random &random) {
-  const StateInfo &s = kStates[static_cast<int>(state)];
-  const float a = s.amplitude * p.effort * energy;
-  const double hz = static_cast<double>(s.hz);
-  const auto swing = [&](double speed) { return std::sin(cycle(t, hz * speed) * kTau); };
-  switch (s.motion) {
+namespace {
+
+void move(Pose &p, Motion motion, float amplitude, float speed, float energy, double t, Random &random) {
+  const float a = amplitude * p.effort * energy;
+  const double hz = static_cast<double>(speed);
+  const auto swing = [&](double k) { return std::sin(cycle(t, hz * k) * kTau); };
+  switch (motion) {
     case Motion::bob: p.head_y += swing(1) * a; break;
     case Motion::bounce: p.head_y -= std::fabs(swing(.5)) * a; break;
     case Motion::sway:
@@ -55,6 +56,18 @@ void apply_motion(Pose &p, State state, float energy, double t, Random &random) 
       }
       break;
   }
+}
+
+}  // namespace
+
+void apply_motion(Pose &p, State state, float energy, double t, Random &random) {
+  const StateInfo &s = kStates[static_cast<int>(state)];
+  move(p, s.motion, s.amplitude, s.hz, energy, t, random);
+}
+
+void apply_motion(Pose &p, Motion motion, float energy, double t, Random &random) {
+  for (const StateInfo &s : kStates)
+    if (s.motion == motion) return move(p, motion, s.amplitude, s.hz, energy, t, random);
 }
 
 void apply_gesture(Pose &p, Gesture gesture, float progress, Random &random) {

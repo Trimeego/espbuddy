@@ -23,6 +23,12 @@ parts = {
     '<script type="module" src="lab.js"></script>': f'<script type="module">\n{face}\n{{\n{lab}}}\n</script>',
     '<script src="device.js"></script>': f"<script>\n{(WEB / 'device.js').read_text()}</script>",
 }
+# The app (docs/app/design.md): its CSS with the font, then face.js and app.js in one module.
+app_css = (WEB / "app.css").read_text().replace("url(fonts/lab.woff2)", f"url(data:font/woff2;base64,{font})")
+app = re.sub(r"^import .*;$", "", (WEB / "app.js").read_text(), flags=re.M)
+parts['<link rel="stylesheet" href="app.css">'] = f"<style>\n{app_css}</style>"
+parts['<script type="module" src="app.js"></script>'] = f'<script type="module">\n{face}\n{{\n{app}}}\n</script>'
+APP_BUDGET = 60 * 1024  # compressed; docs/decisions/0004-companion-app.md
 files = []  # path, type, contents, whether to compress
 
 
@@ -64,13 +70,22 @@ def to_html(text):
 
 
 (ROOT / "build").mkdir(exist_ok=True)
-for name, path in (("lab", "/"), ("setup", "/setup"), ("settings", "/settings"), ("demo", "/demo")):
+for name, path in (("app", "/"), ("lab", "/lab"), ("setup", "/setup")):
     page = (WEB / f"{name}.html").read_text()
+    if name == "setup":  # small, for a phone's sign-in window: the app's look without its font
+        plain = re.sub(r"@font-face\{[^}]*\}", "", (WEB / "app.css").read_text())
+        page = page.replace('<link rel="stylesheet" href="app.css">', f"<style>\n{plain}</style>")
     for tag, text in parts.items():
         page = page.replace(tag, text)
     assert 'src="' not in page and 'rel="stylesheet"' not in page, f"{name}.html has a part that is not built in"
     (ROOT / f"build/{name}.html").write_text(page)
     files.append((path, "text/html; charset=utf-8", page.encode(), True))
+    if name == "setup":
+        assert len(gzip.compress(page.encode(), 9)) <= 15 * 1024, "the setup page is over 15 KB compressed"
+    if name == "app":
+        packed = len(gzip.compress(page.encode(), 9))
+        print(f"app: {len(page.encode()) // 1024} KB, {packed // 1024} KB compressed")
+        assert packed <= APP_BUDGET, f"the app is {packed} bytes compressed, over its budget of {APP_BUDGET}"
 for name in ("guide", "api"):
     text = (ROOT / f"docs/{name}.md").read_text()
     title = re.match(r"# (.*)", text)[1]

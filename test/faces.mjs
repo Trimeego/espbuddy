@@ -74,6 +74,27 @@ for (const turns of [1, 2, 3]) pictures.push(['alley_cat', 'confused', 1, 1.3, {
 for (const [id, caption] of [['kawaii_pet', 'Hello there'], ['cyclops', 'Zoë’s café — 12°'], ['alley_cat', 'This caption is much too long to fit on one line']])
   pictures.push([id, 'happy', .7, 1.3, {caption}]);
 
+// Weather: three sets of weather parts on characters with and without a plate, under every kind of sky.
+const looks = [
+  {sun: 'rays', moon: 'crescent', cloud: 'puffy', fog: 'bands', wind: 'streams', rain: 'drops', snow: 'flakes', lightning: 'bolt', readout: 'in_icon'},
+  {sun: 'disc', moon: 'full', cloud: 'pill', fog: 'haze', wind: 'dashes', rain: 'streaks', snow: 'dots', lightning: 'bolt', readout: 'corner'},
+  {sun: 'glow', moon: 'crescent', cloud: 'pixel', fog: 'bands', wind: 'streams', rain: 'drops', snow: 'dots', lightning: 'bolt', readout: 'thermometer'},
+];
+const skies = [
+  {sky_sun: .2, sky_temp: 72}, {sky_sun: .5, sky_clouds: .3, sky_temp: 88}, {sky_sun: .8, sky_clouds: .6, sky_wind: .5, sky_temp: 64},
+  {sky_clouds: .9, sky_rain: .8, sky_wind: .3, sky_temp: 51}, {sky_clouds: 1, sky_rain: 1, sky_storm: 1, sky_wind: .9, sky_temp: 66},
+  {sky_clouds: .8, sky_snow: .9, sky_temp: -3, sky_unit: 'C'}, {sky_fog: .8, sky_clouds: .2, sky_temp: 45},
+  {sky_day: 0, sky_sun: .3, sky_temp: 58}, {sky_day: 0, sky_sun: .75, sky_clouds: .4, sky_temp: 40},
+];
+for (const [i, parts] of looks.entries()) for (const sky of skies) for (const id of ['buddy_duck', 'classic_bot'])
+  pictures.push([id, 'neutral', .7, sky.sky_storm ? .1 : 1.3 + i * 7.9, {...parts, ...sky}]);
+pictures.push(['alley_cat', 'happy', .7, 2.2, {...looks[0], ...skies[3], rotation: 30}], ['cyclops', 'sad', .7, .2, {...looks[1], ...skies[4], turns: 1}]);
+// The busiest sky the canvas must hold: every weather part at its largest, a long caption and a quarter turn.
+for (const sky of [skies[4], skies[5], {sky_clouds: .84, sky_wind: .3, sky_fog: 1, sky_sun: .5, sky_temp: -88}])
+  pictures.push(['buddy_duck', 'excited', 1, 1.7, {...looks[0], sun: 'glow', moon: 'full', readout: 'thermometer', ...sky, skyScale: 1.3, turns: 1, caption: 'W'.repeat(64)}]);
+// Without weather parts, a sky changes nothing.
+pictures.push(['kawaii_pet', 'happy', .7, 1.3, skies[4]]);
+
 const FAR = 20;  // a color channel this far off (of 255) makes a pixel wrong
 // Edge smoothing differs by about one pixel, so a wrong pixel alone is fine. A 3 by 3 block of them means a
 // shape is missing, misplaced or the wrong size.
@@ -104,16 +125,18 @@ for (const [id, state, intensity, t, changes] of pictures) {
   check(complete, `${name}: too many shapes for the canvas`);
   const r = await page.evaluate(({id, state, intensity, t, changes, raw, FAR}) => {
     const S = 480, recipe = structuredClone(lab.PRESETS[id]), pose = lab.targetsFor(state, intensity, recipe);
+    let sky = null;
     const layout = lab.LAYOUT.flatMap(s => s[2].map(f => f[0]));
     for (const [k, v] of Object.entries(changes)) {
       if (k in lab.PARTS) recipe.parts[k] = v;
       else if (layout.includes(k)) recipe.layout[k] = v;
       else if (k === 'glitch') { pose._glitch = true; Math.random = seeded(v); }
+      else if (k.startsWith('sky_')) (sky ??= {day: true, sun: .5, clouds: 0, wind: 0, fog: 0, rain: 0, snow: 0, storm: false, temperature: 0, unit: 'F'})[{sky_temp: 'temperature'}[k] ?? k.slice(4)] = k === 'sky_day' || k === 'sky_storm' ? !!v : v;
       else if (k !== 'turns' && k !== 'caption') pose[k] = v;
     }
     const make = () => Object.assign(document.createElement('canvas'), {width: S, height: S}).getContext('2d', {willReadFrequently: true});
     let c = make();
-    lab.drawFace(c, S, recipe, pose, t);
+    lab.drawFace(c, S, recipe, pose, t, sky ? {sky} : {});
     lab.drawCaption(c, S, recipe, changes.caption);
     if (changes.turns) {
       const turned = make();

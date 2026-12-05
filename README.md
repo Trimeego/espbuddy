@@ -4,16 +4,17 @@
 
 Design a face in your browser, watch it appear on the display as you edit, and change its expression with one HTTP request.
 
-![The eleven built-in characters](docs/guide/characters.webp)
+![The thirteen built-in characters](docs/guide/characters.webp)
 
 ```sh
 curl --json '{"character":"alley_cat","state":"curious","caption":"Hello there"}' http://espbuddy.local/api/express
 ```
 
-- **11 characters and 21 expressions.** Any expression works on any character, at any intensity.
+- **13 characters and 21 expressions.** Any expression works on any character, at any intensity.
+- **Weather.** Characters with weather parts show the sky outside and react to it, from [Open-Meteo](https://open-meteo.com) with no key.
 - **Alive by itself.** It blinks, looks around, talks, reacts to touch and falls asleep.
-- **Character Lab.** Build, save and share your own characters in the browser.
-- **Plain HTTP and JSON.** No SDK, account or cloud. It works without the internet.
+- **An app on the device.** Change the face, make characters, play the demo reel and change settings from a phone. The Character Lab has every detail.
+- **Plain HTTP and JSON.** No SDK, account or cloud. It works without the internet; only live weather uses it.
 - **Updates over Wi-Fi.** If new firmware fails to start, the device goes back to the one before.
 
 **Contents:** [Quick start](#quick-start) · [Use the API](#use-the-api) · [How it works](#how-it-works) · [Develop](#develop) · [Troubleshooting](#troubleshooting) · [Security](#security)
@@ -40,9 +41,9 @@ Then:
 
 | Page | What it is for |
 |---|---|
-| `/` | Character Lab |
-| `/demo` | Demo reel of every character and expression |
-| `/settings` | Display, name, Wi-Fi, password and firmware |
+| `/` | The app: what is on the display, characters, the demo reel and settings |
+| `/lab` | Character Lab, for every detail of a character |
+| `/guide`, `/api` | The guide and the API reference |
 | `/guide`, `/api` | The documentation, served by the device |
 
 ## Use the API
@@ -96,7 +97,7 @@ express(gesture="wink")
 ```mermaid
 flowchart LR
   you[Your program] -->|JSON| api[Web server]
-  lab[Character Lab] -->|JSON| api
+  app[The app and the Character Lab] -->|JSON| api
   api --> director[Director: what to show now]
   touch[Touch] --> director
   saved[(Saved characters)] --> director
@@ -149,6 +150,7 @@ test/run.sh
 | Command | What it checks |
 |---|---|
 | `python3 test/device.py` | Every example in the documentation |
+| `node test/app.mjs` | The app, in Chrome, at phone and laptop widths. Screenshots go to `build/app` |
 | `node test/lab.mjs` | The Lab, in Chrome. Add `firefox` or `webkit` for others |
 | `node test/other_sites.mjs` | Other websites cannot change the device |
 | `python3 test/stress.py .pio/build/device/firmware.bin` | Smooth animation during saves, uploads and downloads |

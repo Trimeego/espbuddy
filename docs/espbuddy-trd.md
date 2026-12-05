@@ -96,7 +96,7 @@ Everything in the current Lab stays: live preview, controls, state gallery, inte
 | Fonts | No external requests. Embed a subset of the display font and use system fonts for body text. |
 | Express tab | Shows a request that works as is, with a **Copy as curl** button. |
 
-The page works on current Safari, Chrome and Firefox, on phones and desktops. A separate settings page covers device name, orientation, brightness, idle time, Wi-Fi, password, firmware update and factory reset.
+The page works on current Safari, Chrome and Firefox, on phones and desktops. Since decision 36, this Lab is at `/lab`, and the app at `/` covers the face, characters, the demo reel and settings: device name, orientation, brightness, idle time, weather and time zone, Wi-Fi, password, firmware update and factory reset.
 
 ### 3.3. Characters
 
@@ -231,7 +231,7 @@ After setup, a lost network does not hide the face. The device keeps retrying, a
 
 **Recovery:** a `setup` command over USB serial starts the hotspot at any time. A button is not used, because the board's BOOT pin is also a display data line.
 
-**Updates:** upload a file on the settings page, or use a PlatformIO upload target. The device checks that the file is ESPBuddy firmware for this chip. If the new version fails to start its display, storage and web server, the device returns to the previous version. Being off Wi-Fi does not count as failure.
+**Updates:** upload a file in the app, under Settings, or use a PlatformIO upload target. The device checks that the file is ESPBuddy firmware for this chip. If the new version fails to start its display, storage and web server, the device returns to the previous version. Being off Wi-Fi does not count as failure.
 
 ### 3.7. Security
 
@@ -373,7 +373,16 @@ Decisions 1–21 were made by Jason in the 2026-12-03 interview. Decisions 22–
 | 29 | Forgotten password | Replaced through the on-screen hotspot | Erase over USB | Resolved |
 | 30 | Renderer | Purpose-built; passed the early test | ThorVG; LovyanGFX | Resolved |
 | 31 | Character pictures | Separate optional request, PNG, neutral by default | Include them in lists | Resolved |
+| 32 | Weather | Part of the character: weather parts, palette, Sky layout and reactions; see `docs/decisions/0003-weather.md` | A device-wide background | Resolved (2026-12-05) |
+| 33 | Weather reactions | Rest on one sky reaction plus hot or cold, only while no message shows | Override messages; one reaction only | Resolved (2026-12-05) |
+| 34 | Live weather | Open-Meteo over HTTPS, no key; place set in the settings page; callers may set weather | Callers only; a weather service with a key | Resolved (2026-12-05) |
+| 35 | Internal memory | TLS buffers, and every allocation of 4 KB or more, go in PSRAM (`sdkconfig.defaults`); the internet clock starts only with live weather | Keep large allocations internal | Resolved (2026-12-05) |
+| 36 | Onboard app | One app at `/` (Home, Characters, Play, Settings), the Lab at `/lab`, setup at `/setup`; see `docs/decisions/0004-companion-app.md` | Keep separate pages | Resolved (2026-12-05) |
+| 37 | Time zone | Saved with the weather place (`time_zone`, IANA), turned into a POSIX rule on the device; reverses decision 0003's "no time zone" for local time | No time zone; a separate setting | Resolved (2026-12-05) |
+| 38 | Who has the display | `GET /api/state` reports `source` and `eyes_closed` | Clients work it out | Resolved (2026-12-05) |
 
 ## 8. Open Questions
 
 None. The image tolerance is set in `docs/decisions/0001-renderer.md`.
+
+**Proposed change (not approved):** `docs/decisions/0002-life-mode.md` would let a built-in, switchable life mode into scope, revising §2.4. The ideas behind it are in `docs/ideas/beyond-the-desk.md`.

@@ -10,7 +10,7 @@
 <body>
 <header class="band top"><div class="wrap">
 <h1>ESPBuddy Character Lab</h1>
-<p class="lead">Build a face from parts, pick a state, and watch it move, here and on the display. <a href="/demo">Demo reel</a> · <a href="/guide">Guide</a> · <a href="/settings">Settings</a></p>
+<p class="lead">Build a face from parts, pick a state, and watch it move, here and on the display. <a href="/">Back to the app</a> · <a href="/guide">Guide</a> · <a href="/#/settings">Settings</a></p>
 </div></header>
 
 <div class="device"><div class="wrap">
@@ -73,6 +73,18 @@
   <div class="grp" data-panel="place"><h3 class="desk">Placement <small>relative to the display</small></h3><div id="layout" class="subs"></div></div>
   <div class="grp" data-panel="color"><h3 class="desk">Palette</h3><div class="three" id="palette"></div></div>
   <div class="grp" data-panel="feel"><h3 class="desk">Personality</h3><div class="two" id="personality"></div></div>
+  <div class="grp" data-panel="weather"><h3 class="desk">Sky preview <small>only in the Lab</small></h3>
+   <div class="skyp">
+    <label>Sky<select id="skycond"></select></label>
+    <label>Time of day <input type="range" id="skytime" min="0" max="24" step="0.25" value="11"><code id="skytimev"></code></label>
+    <label>Temperature <input type="range" id="skytemp" min="-10" max="105" step="1" value="72"><code id="skytempv"></code></label>
+    <label>Cloud cover <input type="range" id="skyclouds" min="0" max="1" step="0.05" value="0"><code id="skycloudsv"></code></label>
+    <label>Wind <input type="range" id="skywind" min="0" max="1" step="0.05" value="0"><code id="skywindv"></code></label>
+   </div>
+   <p class="note" id="skylive" hidden></p>
+   <h3 class="desk">Weather reactions <small>while nothing else is showing</small></h3>
+   <p class="note" id="weathernote">Only characters with weather parts react. Pick a sun, clouds or other weather part under Parts.</p>
+   <div class="reactions" id="reactions"></div></div>
  </div>
 
  <div class="card js">

@@ -24,8 +24,18 @@ struct Touched {
 };
 Touched touched(const Character &character, Point at, int quarter_turns = 0);
 
-// Records the picture on `canvas`, ready to render. `t` is in seconds.
-void draw(Canvas &canvas, const Character &character, const Pose &pose, double t, int quarter_turns = 0);
+// The weather to draw. The character's weather parts decide how each piece looks; a part that is none is never drawn.
+struct Sky {
+  bool day = true;
+  float sun = .5f;  // 0 at sunrise, 1 at sunset; at night the same for the moon, from sunset to sunrise
+  float clouds = 0, wind = 0, fog = 0, rain = 0, snow = 0;  // 0 to 1
+  bool storm = false;
+  float temperature = 0;
+  char unit = 'F';
+};
+
+// Records the picture on `canvas`, ready to render. `t` is in seconds. Without a sky, no weather is drawn.
+void draw(Canvas &canvas, const Character &character, const Pose &pose, double t, int quarter_turns = 0, const Sky *sky = nullptr);
 
 // Adds one line of text at the bottom, after draw(). Long text ends in an ellipsis.
 void draw_caption(Canvas &canvas, const Character &character, std::string_view text);

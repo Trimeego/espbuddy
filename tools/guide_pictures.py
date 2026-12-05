@@ -18,8 +18,8 @@ def tool(*args):
     return [Image.frombytes("RGB", (480, 480), r.stdout[i : i + 460800], "raw", "BGR;16") for i in range(0, len(r.stdout), 460800)]
 
 
-def draw(who, state="neutral", intensity=0.7, **changes):
-    return tool("draw", who, state, intensity, 1.3, *(f"{k}={v}" for k, v in changes.items()))[0]
+def draw(who, state="neutral", intensity=0.7, t=1.3, **changes):
+    return tool("draw", who, state, intensity, t, *(f"{k}={v}" for k, v in changes.items()))[0]
 
 
 def sheet(rows, size):
@@ -53,13 +53,37 @@ def movie(name, rows, size, frames):
 
 STATES, MODEL = list(VOCABULARY["states"]), "friendly_companion"
 CHARACTERS = list(VOCABULARY["characters"])
+WEATHER_PARTS = ["sun", "moon", "cloud", "fog", "wind", "rain", "snow", "lightning", "readout"]
+FAIR = {"sky_sun": 0.35, "sky_clouds": 0.3, "sky_temp": 72}
+# The sky each weather part is shown under, and the moment, so lightning flashes.
+SKIES = {
+    "sun": ({"sky_sun": 0.35, "sky_temp": 72}, 1.3), "moon": ({"sky_day": 0, "sky_sun": 0.35, "sky_temp": 58}, 1.3),
+    "cloud": ({"sky_clouds": 0.6, "sky_temp": 64}, 1.3), "fog": ({"sky_fog": 0.8, "sky_temp": 50}, 1.3),
+    "wind": ({"sky_wind": 0.8, "sky_clouds": 0.2, "sky_temp": 61}, 1.3), "rain": ({"sky_clouds": 0.7, "sky_rain": 0.7, "sky_temp": 51}, 1.3),
+    "snow": ({"sky_clouds": 0.7, "sky_snow": 0.8, "sky_temp": 28}, 1.3), "lightning": ({"sky_clouds": 1, "sky_rain": 0.6, "sky_storm": 1, "sky_temp": 66}, 0.1),
+    "readout": ({"sky_sun": 0.5, "sky_clouds": 0.2, "sky_temp": 72}, 1.3),
+}
+CONDITIONS = {"storm": ({"sky_clouds": 1, "sky_rain": 1, "sky_storm": 1, "sky_wind": 0.7, "sky_temp": 66}, "scared", 0.6), "snow": ({"sky_clouds": 0.8, "sky_snow": 0.8, "sky_temp": 28}, "excited", 0.5),
+              "rain": ({"sky_clouds": 0.9, "sky_rain": 0.7, "sky_temp": 51}, "sad", 0.3), "fog": ({"sky_fog": 0.8, "sky_clouds": 0.2, "sky_temp": 50}, "confused", 0.3),
+              "wind": ({"sky_clouds": 0.3, "sky_wind": 0.8, "sky_temp": 61}, "skeptical", 0.3), "sunny": ({"sky_sun": 0.4, "sky_temp": 75}, "happy", 0.4),
+              "night": ({"sky_day": 0, "sky_sun": 0.4, "sky_temp": 55}, "sleepy", 0.25), "hot": ({"sky_sun": 0.55, "sky_temp": 97}, "sleepy", 0.4)}
 OUT.mkdir(exist_ok=True)
 
-save("characters", sheet(wrap([(c, draw(c)) for c in CHARACTERS], 6), 180))
+save("characters", sheet(wrap([(c, draw(c, **(FAIR if c.endswith("_weather") else {}))) for c in CHARACTERS], 7), 180))
+# Buddy the Weather Duck resting on each reaction, as the device shows it while nothing else is showing.
+save("weather", sheet(wrap([(k, draw("buddy_duck_weather", state, n, 0.1 if k == "storm" else 1.3, **sky))
+                            for k, (sky, state, n) in CONDITIONS.items()], 4), 180))
 save("expressions", sheet(wrap([(s, draw("alley_cat", s)) for s in STATES], 7), 150))
 save("intensity", sheet([[(f"{s} {n}", draw("alley_cat", s, n)) for n in (0.2, 0.4, 0.6, 0.8, 1)] for s in ("happy", "sad", "angry", "scared")], 180))
 for part, spec in VOCABULARY["parts"].items():
-    if part not in ("highlight", "flair"):
+    if part in WEATHER_PARTS:
+        sky, t = SKIES[part]
+        # Only the part shown, with clouds to fall from and a sun to hold the temperature.
+        quiet = {p: "none" for p in WEATHER_PARTS}
+        quiet.update({"cloud": "puffy"} if part in ("rain", "snow", "lightning") else {"sun": "rays"} if part == "readout" else {})
+        cells = [(v, draw("buddy_duck_weather", t=t, **{**quiet, part: v}, **sky)) for v in spec["values"] if v != "none"]
+        save(part, sheet(wrap(cells, 6), 150))
+    elif part not in ("highlight", "flair"):
         who, more = {"eye": ("classic_bot", {}), "mouth": (MODEL, {"mouthOpen": 0.35}), "cheeks": (MODEL, {"blush": 0.6})}.get(part, (MODEL, {}))
         cells = [(v, draw(who, **{part: v}, **more)) for v in spec["values"]]
         save(part, sheet(wrap(cells, 6), 150))

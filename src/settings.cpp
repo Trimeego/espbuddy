@@ -1,5 +1,9 @@
 #include "settings.h"
 
+#include <cstdlib>
+#include <ctime>
+
+#include "live_weather.h"
 #include "saved.h"
 #include "stage.h"
 #include "wifi.h"
@@ -30,4 +34,8 @@ void apply_settings(const Settings &settings) {
   stage::with_director([&](Director &d, double) { d.set_idle(settings.idle_minutes * 60.0); });
   stage::set_orientation(settings.orientation);
   wifi::set_name(settings.name);
+  live_weather::configure(settings);
+  // Local time, for whatever needs it; the clock itself is set from the internet with live weather.
+  setenv("TZ", time_zone_rule(settings.time_zone) ?: "UTC0", 1);
+  tzset();
 }

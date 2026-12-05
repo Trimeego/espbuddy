@@ -68,7 +68,7 @@ struct Field {
 for k, values in parts.items():
     out += enum(title(k), values)
 out += enum("Glyph", used("glyph")) + enum("Fx", [*used("effect"), "feathers"]) + enum("Motion", used("motion")[1:])
-out += enum("State", states) + enum("Gesture", v["gestures"])
+out += enum("State", states) + enum("Gesture", v["gestures"]) + enum("Condition", v["weather"])
 
 out += "// What every part reads each frame.\n"
 out += fields("Params", [(k, p["neutral"], p["min"], p["max"]) for k, p in v["params"].items()])
@@ -81,13 +81,31 @@ out += "  bool highlight = false;\n};\n\n"
 out += "struct Palette {\n" + "".join(f"  Color {k} = {color(defaults['palette'][k])};\n" for k in v["palette"]) + "};\n"
 out += "struct PaletteField {\n  const char *name;\n  Color Palette::*field;\n};\ninline constexpr PaletteField kPaletteFields[] = {\n"
 out += "".join(f"    {{{quoted(k)}, &Palette::{k}}},\n" for k in v["palette"]) + "};\n\n"
-out += """struct Character {
+out += f"""// How a character reacts to one weather condition. Nothing is set by default.
+struct Reaction {{
+  int8_t state = -1;  // a State to rest on, or -1 for none
+  float intensity = 0;
+  Fx fx = Fx::none;
+  int8_t motion = -1;   // a Motion added to the state's own, or -1 for none
+  int8_t gesture = -1;  // a Gesture played once when the condition starts, or -1 for none
+  bool gazes = false;   // whether it looks at gaze_x, gaze_y
+  float gaze_x = 0, gaze_y = 0;
+}};
+inline constexpr int kConditions = {len(v["weather"])};
+// By Condition.
+struct Weather {{
+  Reaction reactions[kConditions];
+}};
+
+struct Character {{
   Parts parts;
   Layout layout;
   Palette palette;
   Personality personality;
-};
-
+  Weather weather;
+}};
+"""
+out += """
 struct EyeSize {
   float w, h, r;
   bool ellipse, ring;
@@ -151,7 +169,16 @@ def look(c):
     l = [number(full["layout"][k]) for k in layout] + [str(full["layout"]["mono"]).lower()]
     c_ = [color(full["palette"][k]) for k in v["palette"]]
     e = [number(full["personality"][k]) for k in v["personality"]]
-    return "{" + ",\n      ".join("{" + ", ".join(x) + "}" for x in (p, l, c_, e)) + "}"
+    w = "{{" + ", ".join(reaction(full["weather"][k]) for k in v["weather"]) + "}}"
+    return "{" + ",\n      ".join(["{" + ", ".join(x) + "}" for x in (p, l, c_, e)] + [w]) + "}"
+
+
+def reaction(r):
+    index = lambda names, name: str(list(names).index(name)) if name else "-1"
+    gaze = r.get("gaze")
+    return (f"{{{index(states, r.get('state'))}, {number(r.get('intensity', 0.7 if 'state' in r else 0))}, "
+            f"Fx::{r.get('fx', 'none')}, {index(used('motion')[1:], r.get('motion'))}, {index(v['gestures'], r.get('gesture'))}, "
+            f"{str(bool(gaze)).lower()}, {number(gaze['x'] if gaze else 0)}, {number(gaze['y'] if gaze else 0)}}}")
 
 
 out += f"// What a saved character gets for anything it leaves out.\ninline constexpr Character kDefaults = {look({})};\n\n"

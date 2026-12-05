@@ -4,7 +4,7 @@ const TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const clone=o=>JSON.parse(JSON.stringify(o));
 
 /* ---------- vocabulary ---------- */
-let NEUTRAL,RANGE,ST,FEATHERS,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS;
+let NEUTRAL,RANGE,ST,FEATHERS,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,WEATHER;
 const map=(o,f)=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,f(v)]));
 
 // `catalog` is GET /api/catalog, and `characters` the whole recipes by id.
@@ -24,6 +24,7 @@ function loadVocabulary(catalog,characters){
  LAYOUT=catalog.layout.map(s=>[s.label,s.part,Object.entries(s.fields).map(([k,f])=>[k,f.min,f.max,f.step,f.label])]);
  PALETTE=catalog.palette;
  PERS=map(catalog.personality,p=>[p.min,p.max,p.label]);
+ WEATHER=catalog.weather;
  PRESETS=characters}
 
 /* ---------- drawing ---------- */
@@ -169,10 +170,84 @@ function drawOverlay(c,R,P){const L=R.layout,pt=R.parts,{h,es}=eyeDims(R,P),{h:h
  for(const [n,x,y] of pts){c.beginPath();c.moveTo(x-9,y);c.lineTo(x+9,y);c.moveTo(x,y-9);c.lineTo(x,y+9);c.stroke();c.fillText(n,x+8,y-8)}
  c.restore()}
 
+/* ---------- sky ---------- */
+// The weather to draw: {day, sun (0 at sunrise or sunset, 1 at the next), clouds, wind, fog, rain, snow (0 to 1), storm, temperature, unit}.
+// The character's weather parts decide how each piece looks; a part that is 'none' is never drawn.
+// Positions move in whole pixels, so the device redraws little between frames.
+const cycle=(t,hz,o=0)=>{const a=t*hz+o;return a-Math.floor(a)};
+const inkOn=hex=>{const n=parseInt(hex.slice(1),16);return (n>>16)*299+(n>>8&255)*587+(n&255)*114>140000?'#000000':'#ffffff'};
+const mix=(a,b,k)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-k)+parseInt(b.slice(i,i+2),16)*k).toString(16).padStart(2,'0')).join('');
+const cloudCount=sky=>sky.clouds<.15?0:sky.clouds<.45?1:sky.clouds<.75?2:3;
+function skyText(c,text,x,y,size,col){c.font=`700 ${size}px "Chakra Petch",sans-serif`;c.fontKerning='none';c.textAlign='left';c.fillStyle=col;
+ for(const ch of text){c.fillText(ch,x,y);x+=c.measureText(ch).width}}
+const skyTextWidth=(c,text,size)=>{c.font=`700 ${size}px "Chakra Petch",sans-serif`;let w=0;for(const ch of text)w+=c.measureText(ch).width;return w};
+function drawCloud(c,type,x,y,w,col){c.fillStyle=col;
+ if(type==='puffy'){for(const [dx,dy,r] of [[-.28,.02,.24],[0,-.1,.32],[.27,.03,.22]]){c.beginPath();c.arc(x+dx*w,y+dy*w,r*w,0,TAU);c.fill()}c.fillRect(x-.28*w,y-.02*w,.55*w,.24*w)}
+ else if(type==='pill'){rr(c,x-.5*w,y-.06*w,w,.26*w,.13*w);c.fill();rr(c,x-.26*w,y-.26*w,.56*w,.24*w,.12*w);c.fill()}
+ else{const b=Math.round(w/8),l=Math.round(x)-4*b,t=Math.round(y)-2*b;for(const [r,a,e] of [[0,2,5],[1,1,7],[2,0,8]])c.fillRect(l+a*b,t+r*b,(e-a)*b,b)}}
+function drawSky(c,R,sky,t){const pt=R.parts,L=R.layout,pal=R.palette,s=L.skyScale,top=-240+L.skyY,u=clamp(sky.sun,0,1);
+ // One kind of rain or snow at a time, and no fog with either or in a strong wind, so a busy sky fits on the device's canvas.
+ const rain=sky.rain>sky.snow?sky.rain:0,snow=rain?0:sky.snow,fog=rain||snow||sky.wind>=1/3?0:sky.fog,wet=rain>0||snow>0;
+ const ox=Math.round(-L.skySpan+2*L.skySpan*u),oy=Math.round(top-L.skyArc*Math.sin(Math.PI*u)),or=30*s;
+ const orb=sky.clouds>=.85||wet?'none':sky.day?pt.sun:pt.moon,n=pt.cloud==='none'?0:Math.min(wet||fog>0?2:3,cloudCount(sky));
+ const cloudCol=sky.storm?shade(pal.cloud,.62):rain>.5||snow>.5?shade(pal.cloud,.82):pal.cloud;
+ const speed=6+30*sky.wind,drift=Math.floor(t*speed),clouds=[];
+ for(let i=0;i<n;i++){const w=150*s*[1,.8,.64][i];clouds.push([-240-w/2+([300,150,430][i]+drift)%(480+w),top+[10,-14,28][i]*s,w])}
+ // the temperature goes in the cloud nearest the middle
+ const middle=clouds.reduce((m,cl)=>!m||Math.abs(cl[0])<Math.abs(m[0])?cl:m,null);
+ // the sun or the moon
+ if(sky.day&&orb==='glow'){c.fillStyle=pal.sun;c.globalAlpha=.25;c.beginPath();c.arc(ox,oy,or*1.5,0,TAU);c.fill();c.globalAlpha=1}
+ if(sky.day&&orb!=='none'){c.fillStyle=pal.sun;c.beginPath();c.arc(ox,oy,orb==='rays'?or*.78:or,0,TAU);c.fill();
+  if(orb==='rays'){const spin=Math.floor(t*2)/2*.3;
+   for(let i=0;i<8;i++){const a=spin+i*TAU/8;c.beginPath();c.moveTo(ox+Math.cos(a)*or*1.5,oy+Math.sin(a)*or*1.5);
+    for(const b of [a+.14,a-.14])c.lineTo(ox+Math.cos(b)*or*1.02,oy+Math.sin(b)*or*1.02);c.fill()}}}
+ if(!sky.day&&orb!=='none'){c.fillStyle=pal.moon;const r=or*.9;c.beginPath();
+  if(orb==='crescent'){c.ellipse(ox,oy,r,r,0,-Math.PI/2,Math.PI/2);c.quadraticCurveTo(ox+r*.7,oy,ox,oy-r);c.fill()}
+  else{c.arc(ox,oy,r,0,TAU);c.fill();c.fillStyle=shade(pal.moon,.8);for(const [dx,dy,k] of [[-.3,-.25,.22],[.25,.15,.16],[-.1,.4,.12]]){c.beginPath();c.arc(ox+dx*r,oy+dy*r,k*r,0,TAU);c.fill()}}}
+ for(const [x,y,w] of clouds)drawCloud(c,pt.cloud,x,y,w,cloudCol);
+ // lightning, in two quick flashes every four seconds
+ const flash=cycle(t,.25);
+ if(sky.storm&&pt.lightning==='bolt'&&(flash<.06||flash>.09&&flash<.13)){const [x,y]=n?[middle[0],middle[1]+.16*middle[2]]:[60*s,top+10*s],k=1.2*s;
+  c.fillStyle=pal.sun;c.beginPath();[[0,0],[-14,26],[-2,26],[-12,52],[16,18],[3,18],[12,0]].forEach(([a,b],i)=>c[i?'lineTo':'moveTo'](x+a*k,y+b*k));c.closePath();c.fill()}
+ // rain and snow fall under the clouds
+ const fall=(k,hz)=>{const q=cycle(t,hz,k*.37),g=(k*.618)%1;if(n){const [x,y,w]=clouds[k%n];return [x+(g-.5)*w*.8,y+.2*w+q*70*s,q]}return [-L.skySpan+g*2*L.skySpan,top+q*70*s,q]};
+ if(rain>0&&pt.rain!=='none'){const count=Math.round(3+rain*4);c.fillStyle=c.strokeStyle=pal.weather;c.lineWidth=3*s;c.lineCap='round';
+  for(let k=0;k<count;k++){const [x,y]=fall(k,1.1).map(Math.round);
+   if(pt.rain==='streaks'){const dx=-(5+8*sky.wind)*s,h=1.5*s;c.beginPath();c.moveTo(x-h,y);c.lineTo(x+h,y);c.lineTo(x+dx+h,y+14*s);c.lineTo(x+dx-h,y+14*s);c.fill()}else drop(c,x,y,4*s)}}
+ if(snow>0&&pt.snow!=='none'){const count=Math.round(3+snow*6);c.fillStyle=c.strokeStyle=pal.weather;c.lineWidth=2*s;c.lineCap='round';
+  for(let k=0;k<count;k++){let [x,y]=fall(k,.25);x=Math.round(x+Math.sin(Math.floor(t*8)/8*1.3+k)*8*s);y=Math.round(y);
+   if(pt.snow==='dots'){c.beginPath();c.arc(x,y,3.5*s,0,TAU);c.fill()}
+   else for(let j=0;j<3;j++){const a=j*Math.PI/3+k,ux=Math.cos(a)*8*s,uy=Math.sin(a)*8*s,vx=-Math.sin(a)*1.1*s,vy=Math.cos(a)*1.1*s;
+    c.beginPath();c.moveTo(x+ux+vx,y+uy+vy);c.lineTo(x-ux+vx,y-uy+vy);c.lineTo(x-ux-vx,y-uy-vy);c.lineTo(x+ux-vx,y+uy-vy);c.fill()}}}
+ // gusts sweep across
+ if(sky.wind>0&&pt.wind!=='none'){const count=Math.min(pt.wind==='streams'?(wet||n>=2?1:2):3,1+Math.floor(sky.wind*2.5)),len=120*s,go=Math.floor(t*(140+80*sky.wind));
+  c.strokeStyle=pal.weather;c.lineWidth=4*s;c.lineCap='round';c.lineJoin='round';c.globalAlpha=.75;
+  for(let k=0;k<count;k++){const x=-240-len+(k*211+go)%(480+len),y=top+[30,-6,54][k]*s;c.beginPath();
+   if(pt.wind==='streams'){c.moveTo(x,y);c.bezierCurveTo(x+len*.3,y-10*s,x+len*.6,y+10*s,x+len*.85,y);c.ellipse(x+len*.85,y-9*s,9*s,9*s,0,Math.PI/2,Math.PI/2+1.6*Math.PI)}
+   else for(let d=0;d<3;d++){c.moveTo(x+d*22*s,y+(d-1)*9*s);c.lineTo(x+d*22*s+len*.45,y+(d-1)*9*s)}
+   c.stroke()}
+  c.globalAlpha=1}
+ // fog lies along the bottom, under the face
+ if(fog>0&&pt.fog!=='none'){const a=.3+.45*fog;c.fillStyle=pal.weather;
+  if(pt.fog==='haze')for(let k=0;k<3;k++){c.globalAlpha=a*(.25+k*.15);c.fillRect(-240,240-(84-k*28)*s,480,(84-k*28)*s)}
+  else for(let k=0;k<3;k++){const w=[380,300,420][k]*s,x=Math.round(-w/2+Math.sin(Math.floor(t*4)/4*.4+k*2)*14);c.globalAlpha=a;rr(c,x,240-(78-k*24)*s,w,14*s,7*s);c.fill()}
+  c.globalAlpha=1}
+ // the temperature
+ if(pt.readout!=='none'){const text=`${Math.round(sky.temperature)}°`;let place=pt.readout;
+  let host=null;
+  if(place==='in_icon'){if(sky.clouds<.6&&orb!=='none'&&orb!=='crescent')host=[ox,oy,sky.day?pal.sun:pal.moon];else if(n)host=[middle[0],middle[1]+.04*middle[2],cloudCol];else place='corner'}
+  if(host){const size=22*s,w=skyTextWidth(c,text,size);skyText(c,text,host[0]-w/2,host[1]+size*.36,size,inkOn(host[2]))}
+  else if(place==='corner'){const w=skyTextWidth(c,text,26);skyText(c,text,222-w,-200,26,inkOn(pal.bg))}
+  else if(place==='thermometer'){const f=sky.unit==='C'?sky.temperature*9/5+32:sky.temperature,level=clamp(f/100,0,1),col=mix('#4aa3ff','#ff5a4a',level),x=212,y=-222,h=80*s;
+   c.fillStyle=pal.weather;c.globalAlpha=.35;rr(c,x-8*s,y,16*s,h,8*s);c.fill();c.globalAlpha=1;
+   c.fillStyle=col;const m=(h-8*s)*level+4*s;c.fillRect(x-4*s,y+h-m,8*s,m);c.beginPath();c.arc(x,y+h+6*s,11*s,0,TAU);c.fill();
+   const w=skyTextWidth(c,text,24);skyText(c,text,x-18*s-w,y+h*.5+9,24,inkOn(pal.bg))}}}
+
 function drawFace(c,S,R,P,t,o={}){const pal=R.palette,L=R.layout,pt=R.parts;
  c.save();c.setTransform(1,0,0,1,0,0);c.scale(S/480,S/480);
  c.fillStyle=pal.bg;c.fillRect(0,0,480,480);c.translate(240,240);if(o.view){c.scale(o.view.z,o.view.z);c.translate(-o.view.x,-o.view.y)}c.rotate(L.rotation*Math.PI/180);
  if(pt.plate==='round'){c.fillStyle=pal.plate;c.beginPath();c.arc(0,0,226,0,TAU);c.fill()}
+ if(o.sky){c.save();c.rotate(-L.rotation*Math.PI/180);drawSky(c,R,o.sky,t);c.restore()}
  if(o.overlay){c.save();c.strokeStyle='#ff3df2';c.globalAlpha=.5;c.setLineDash([3,6]);c.beginPath();c.moveTo(-240,0);c.lineTo(240,0);c.moveTo(0,-240);c.lineTo(0,240);c.stroke();c.restore()}
  c.save();c.translate(L.faceX+P.headX,L.faceY+P.headY);c.rotate(P.headRot*Math.PI/180);c.scale(L.faceScale,L.faceScale);
  if(pt.plate==='visor'){const hw=L.spacing+125;c.fillStyle=pal.plate;rr(c,L.eyeX-hw,L.eyeY-100,2*hw,200,100);c.fill()}
@@ -223,4 +298,4 @@ function drawCaption(c,S,R,text){if(!text)return;const size=24,most=420,n=parseI
  c.fillStyle=R.palette.bg;rr(c,240-w/2-18,424,w+36,40,20);c.fill();
  c.fillStyle=(n>>16)*299+(n>>8&255)*587+(n&255)*114>140000?'#000000':'#ffffff';let x=240-w/2;for(const ch of t){c.fillText(ch,x,452);x+=c.measureText(ch).width}c.restore()}
 
-export {loadVocabulary,NEUTRAL,RANGE,ST,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,clone,drawFace,drawCaption,targetsFor,applyMotion,applyGesture,eyeDims,TAU,clamp};
+export {loadVocabulary,NEUTRAL,RANGE,ST,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,WEATHER,clone,drawFace,drawCaption,targetsFor,applyMotion,applyGesture,eyeDims,TAU,clamp};

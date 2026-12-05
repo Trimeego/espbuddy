@@ -3,21 +3,25 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Set up ESPBuddy</title>
-<link rel="stylesheet" href="lab.css">
+<title>Set up ESP Buddy</title>
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-<main class="form">
-<h1>Set up ESPBuddy</h1>
-<form class="card ctl" id="form">
- <label>Wi-Fi network<select id="network"></select></label>
+<main class="stack solo">
+<div class="tight"><h1>Hello! Let’s get it on your Wi-Fi.</h1><p class="mute">You are connected to the device’s own network. This takes a minute.</p></div>
+<form class="card" id="form">
+ <h2>1. Your Wi-Fi</h2>
+ <label>Network<select id="network"></select></label>
  <label id="otherlabel">Network name<input type="text" id="other" maxlength="32" autocapitalize="off" autocorrect="off" autocomplete="off"></label>
  <label>Wi-Fi password<input type="password" id="wifipassword" maxlength="64" autocomplete="off"></label>
+ <h2>2. A name</h2>
  <label>Name for this device<input type="text" id="name" required maxlength="32" pattern="[a-z0-9]([a-z0-9\-]*[a-z0-9])?" title="Lowercase letters, digits and hyphens" autocapitalize="off" autocorrect="off" autocomplete="off"><span>You will find it at <b id="address"></b></span></label>
+ <h2>3. A password for grown-up settings</h2>
  <label>Device password<input type="password" id="password" minlength="8" maxlength="64" autocomplete="new-password"><span id="passwordnote">At least 8 characters. Needed later to change Wi-Fi or update the device.</span></label>
  <button class="primary" id="go">Connect</button>
- <p id="result" role="status"></p>
+ <p id="result" class="note" role="status" hidden></p>
 </form>
+<p class="mute small">If this page closes by itself, look at the device’s screen. It says what to do next.</p>
 </main>
 <script src="device.js"></script>
 <script>
@@ -30,13 +34,13 @@ $('#name').oninput = () => { $('#address').textContent = `http://${$('#name').va
   $('#name').oninput();
   $('#password').required = !wifi.password_set;
   if (wifi.password_set) $('#passwordnote').textContent = 'Leave empty to keep the current one.';
-  if (wifi.problem) $('#result').textContent = wifi.problem + '.';
+  if (wifi.problem) { $('#result').hidden = false; $('#result').textContent = wifi.problem + '.'; }
   await listNetworks($('#network'), wifi.network);
-})().catch(e => { $('#result').textContent = e.message + ' Reload this page to try again.'; });
+})().catch(e => { $('#result').hidden = false; $('#result').textContent = e.message + ' Reload this page to try again.'; });
 
 $('#form').onsubmit = async e => {
   e.preventDefault();
-  const network = $('#network').value || $('#other').value, say = text => { $('#result').textContent = text; };
+  const network = $('#network').value || $('#other').value, say = text => { $('#result').hidden = !text; $('#result').textContent = text; };
   $('#go').disabled = true;
   say('Saving…');
   try {

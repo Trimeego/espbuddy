@@ -1,4 +1,6 @@
 // Joining networks, the hotspot, its name lookups, and settings.
+#include <cmath>
+#include <ctime>
 #include <cstdio>
 #include <cstring>
 
@@ -120,6 +122,80 @@ void settings() {
   for (const char *bad : {R"({"orientation":45})", R"({"orientation":360})", R"({"orientation":"90"})"}) CHECK(change(bad) == "orientation");
   CHECK(change(R"({"brightness":0})") == "brightness" && change(R"({"idle_minutes":1.5})") == "idle_minutes" && change(R"({"x":1})") == "x");
   CHECK(change(R"({"brightness":50,"name":"B!"})") == "name" && s.brightness == 40);
+
+  // Weather.
+  CHECK(!s.weather && s.weather_units == 'f' && s.weather_hot == 85 && s.weather_cold == 40 && s.weather_windy == 20);
+  CHECK(change(R"({"weather":true,"weather_place":"Paris, Île-de-France, FR","weather_lat":48.8534,"weather_lon":2.3488})") == "");
+  CHECK(s.weather && s.weather_place == "Paris, Île-de-France, FR" && std::fabs(s.weather_lat - 48.8534) < 1e-4 && std::fabs(s.weather_lon - 2.3488) < 1e-4);
+  CHECK(change(R"({"weather_units":"c"})") == "" && s.weather_units == 'c' && s.weather_hot == 29.4444 && s.weather_cold == 4.4444 && s.weather_windy == 32.1869);
+  CHECK(change(R"({"weather_units":"f"})") == "" && s.weather_hot == 85 && s.weather_cold == 40 && s.weather_windy == 20);
+  // Back and forth gives the same limits again.
+  for (int tenths = -400; tenths < 1400; tenths++) {
+    const double f = tenths / 10.0;
+    Settings t;
+    t.weather_hot = 140, t.weather_cold = f;
+    JsonDocument c, back;
+    c["weather_units"] = "c";
+    back["weather_units"] = "f";
+    CHECK(!read_settings(c.as<JsonObjectConst>(), t) && !read_settings(back.as<JsonObjectConst>(), t) && t.weather_cold == f);
+  }
+  for (int mph = 1; mph <= 150; mph++) {
+    Settings t;
+    t.weather_windy = mph;
+    JsonDocument c, back;
+    c["weather_units"] = "c";
+    back["weather_units"] = "f";
+    CHECK(!read_settings(c.as<JsonObjectConst>(), t) && !read_settings(back.as<JsonObjectConst>(), t) && t.weather_windy == mph);
+  }
+  // Limits at either end of their range stay valid in the other units, and are read back after a restart.
+  for (const char *extreme : {R"({"weather_hot":140,"weather_cold":-40,"weather_windy":150})", R"({"weather_hot":-39,"weather_cold":-40,"weather_windy":1})"})
+    for (const char *units : {"c", "f"}) {
+      Settings t;
+      JsonDocument set, change_units, saved;
+      CHECK(!deserializeJson(set, extreme) && !read_settings(set.as<JsonObjectConst>(), t));
+      if (std::string_view(units) == "f") {
+        JsonDocument c;
+        c["weather_units"] = "c";
+        CHECK(!read_settings(c.as<JsonObjectConst>(), t));
+      }
+      change_units["weather_units"] = units;
+      CHECK(!read_settings(change_units.as<JsonObjectConst>(), t));
+      write_settings(t, saved.to<JsonObject>());
+      Settings restarted;
+      CHECK(!read_settings(saved.as<JsonObjectConst>(), restarted) && restarted.weather_windy == t.weather_windy && restarted.weather_hot == t.weather_hot);
+    }
+  // The time zone: a name from the tz database, or "" for UTC.
+  CHECK(change(R"({"time_zone":"America/Chicago"})") == "" && s.time_zone == "America/Chicago");
+  for (const char *bad : {R"({"time_zone":"Mars/Olympus"})", R"({"time_zone":"america/chicago"})", R"({"time_zone":7})"}) CHECK(change(bad) == "time_zone");
+  CHECK(s.time_zone == "America/Chicago" && change(R"({"time_zone":""})") == "" && s.time_zone.empty());
+  CHECK(std::string_view(time_zone_rule("")) == "UTC0" && std::string_view(time_zone_rule("Europe/Paris")) == "CET-1CEST,M3.5.0,M10.5.0/3" && !time_zone_rule("Paris"));
+  {
+    // Either side of the change to daylight saving time in Chicago, 9 March 2025 at 2 am.
+    setenv("TZ", time_zone_rule("America/Chicago"), 1);
+    tzset();
+    const auto hour = [](time_t t) { tm local; localtime_r(&t, &local); return local.tm_hour; };
+    CHECK(hour(1741503600) == 1 && hour(1741507200) == 3);  // 07:00 and 08:00 UTC
+    setenv("TZ", "UTC0", 1);
+    tzset();
+  }
+  // The settings page shows a tenth: 1.6 km/h stands for the lowest, 1.6093.
+  CHECK(change(R"({"weather_units":"c","weather_windy":1.6})") == "" && s.weather_windy == 1.6093);
+  CHECK(change(R"({"weather_windy":1.5})") == "weather_windy");
+  CHECK(change(R"({"weather_units":"f","weather_windy":20})") == "");
+  CHECK(change(R"({"weather_units":"c","weather_hot":30})") == "" && s.weather_hot == 30 && s.weather_cold == 4.4444);
+  CHECK(change(R"({"weather_units":"f"})") == "" && s.weather_hot == 86 && s.weather_cold == 40 && s.weather_windy == 20);
+  CHECK(change(R"({"weather_units":"k"})") == "weather_units" && change(R"({"weather_units":1})") == "weather_units");
+  CHECK(change(R"({"weather_lat":91})") == "weather_lat" && change(R"({"weather_lon":"1"})") == "weather_lon");
+  CHECK(change(R"({"weather_hot":141})") == "weather_hot" && change(R"({"weather_windy":0})") == "weather_windy");
+  CHECK(change(R"({"weather_cold":90})") == "weather_cold" && s.weather_cold == 40);  // must stay below hot
+  CHECK(change(R"({"weather":"yes"})") == "weather" && change(R"({"weather_reactions":1})") == "weather_reactions");
+  CHECK(change(R"({"weather_place":7})") == "weather_place");
+  CHECK(change(R"({"weather_units":"c","weather_hot":61})") == "weather_hot" && s.weather_units == 'f');  // 60 °C is the most
+  JsonDocument out;
+  write_settings(s, out.to<JsonObject>());
+  Settings back;
+  CHECK(!read_settings(out.as<JsonObjectConst>(), back) && back.weather_hot == s.weather_hot && back.weather_place == s.weather_place);
+  CHECK(out["weather_units"] == "f" && out["weather_reactions"] == true);
 }
 
 // The longest notice fits on the canvas, whatever is showing.

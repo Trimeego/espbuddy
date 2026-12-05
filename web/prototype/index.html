@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ESP Buddy</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230a0b0d'/%3E%3Crect x='6' y='9' width='7' height='14' rx='3' fill='%233ee6c4'/%3E%3Crect x='19' y='9' width='7' height='14' rx='3' fill='%233ee6c4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<a class="skip" href="#view">Skip to the page</a>
+<div class="app" id="app">
+ <header class="top">
+  <button class="who" id="buddies" aria-haspopup="dialog"><i class="dot" id="dot"></i><b id="buddyname">ESP Buddy</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+  <button class="proto" id="protobtn" aria-haspopup="dialog">Prototype</button>
+ </header>
+ <nav class="tabs" id="tabs" aria-label="Sections"></nav>
+ <a class="now" id="now" href="#/home" hidden></a>
+ <main id="view" tabindex="-1"></main>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog id="sheet"></dialog>
+<script src="mock.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -3,6 +3,7 @@
 #include "characters.h"
 #include "esp_littlefs.h"
 #include "esp_log.h"
+#include "live_weather.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
@@ -68,6 +69,7 @@ extern "C" void app_main() {
   const Settings settings = load_settings();
   stage::start(characters, settings.default_character);
   wifi::start(settings.name);
+  live_weather::start();
   apply_settings(settings);
   start_web_server(characters);
   updater::started();

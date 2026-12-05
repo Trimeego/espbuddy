@@ -13,9 +13,20 @@ struct Settings {
   int orientation = 180;                          // degrees; upright in the printed enclosure
   int brightness = 100;                           // percent
   int idle_minutes = 15;                          // before sleep; 0 for never
+  // Live weather, from Open-Meteo, for characters with weather parts.
+  bool weather = false;
+  std::string weather_place;  // for people; the latitude and longitude are what count
+  double weather_lat = 0, weather_lon = 0;
+  char weather_units = 'f';       // f: °F and mph; c: °C and km/h
+  bool weather_reactions = true;  // whether characters react, or only show the sky
+  double weather_hot = 85, weather_cold = 40, weather_windy = 20;  // in weather_units
+  std::string time_zone;  // an IANA name such as America/Chicago, chosen with the place; "" for UTC
 };
 
 // Changes the settings that `in` names. On a problem, returns it and changes nothing.
 std::optional<Problem> read_settings(JsonObjectConst in, Settings &settings);
 
 void write_settings(const Settings &settings, JsonObject out);
+
+// The POSIX rule for an IANA time zone, for TZ: "UTC0" for "", nullptr for a name it does not know.
+const char *time_zone_rule(std::string_view name);

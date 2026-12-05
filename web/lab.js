@@ -1,5 +1,5 @@
 // The Character Lab. Starts from the page in web/reference, with its vocabulary and characters loaded from the device.
-import {loadVocabulary,NEUTRAL,RANGE,ST,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,clone,drawFace,drawCaption,targetsFor,applyMotion,applyGesture,eyeDims,TAU,clamp} from './face.js';
+import {loadVocabulary,NEUTRAL,RANGE,ST,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,WEATHER,clone,drawFace,drawCaption,targetsFor,applyMotion,applyGesture,eyeDims,TAU,clamp} from './face.js';
 
 const $=s=>document.querySelector(s),sleep=ms=>new Promise(done=>setTimeout(done,ms));
 const dpr=Math.min(2,window.devicePixelRatio||1);
@@ -34,6 +34,68 @@ $('#gestures').innerHTML=Object.keys(GESTURES).map(g=>`<button data-g="${g}">${g
 $('#parts').innerHTML=Object.keys(PARTS).map(p=>`<label>${p}<select data-part="${p}">${PARTS[p].map(v=>opt(v,v)).join('')}</select></label>`).join('');
 $('#layout').innerHTML=LAYOUT.map(([title,part,items])=>`<div class="sub" data-sub="${part}"><h4>${title}</h4><div class="two">${items.map(([k,a,b,st,l])=>`<label>${l} <input type="range" data-lay="${k}" min="${a}" max="${b}" step="${st}"></label>`).join('')}${part==='eye'?`<label>Count<select data-lay="mono">${opt('false','Two eyes')}${opt('true','One (cyclops)')}</select></label>`:''}</div>${part==='face'?`<div class="row" style="margin-top:6px">${[0,90,180,-90].map(r=>`<button data-rot="${r}">${r}°</button>`).join('')}</div>`:''}</div>`).join('');
 $('#palette').innerHTML=Object.entries(PALETTE).map(([k,l])=>`<label>${l}<input type="color" data-pal="${k}"></label>`).join('');
+// One row for each weather condition. A reaction is replaced whole, so the device never mixes old and new fields.
+const MOTIONS=['bob','bounce','sway','scan','tremble','spin','glitch'],FXS=['sparkle','hearts','dots','exclaim','question','sweat','tear','anger','zzz','feathers'];
+const LOOKS={up:{x:0,y:-.8},down:{x:0,y:.8},left:{x:-.8,y:0},right:{x:.8,y:0}};
+const lookName=g=>!g?'':Object.keys(LOOKS).find(k=>LOOKS[k].x===g.x&&LOOKS[k].y===g.y)??'custom';
+$('#reactions').innerHTML=`<div class="rx head"><span></span><span>Rests on</span><span>Intensity</span><span>Effect</span><span>Adds motion</span><span>When it starts</span><span>Looks</span></div>`+
+ Object.entries(WEATHER).map(([k,l])=>`<div class="rx" data-wx="${k}"><b>${l}</b>`+
+  `<select data-wf="state" aria-label="${l}: rests on">${opt('','—')}${stateOpts}</select>`+
+  `<input type="range" data-wf="intensity" min="0" max="1" step="0.05" aria-label="${l}: intensity">`+
+  `<select data-wf="fx" aria-label="${l}: effect">${opt('','—')}${FXS.map(v=>opt(v,v)).join('')}</select>`+
+  `<select data-wf="motion" aria-label="${l}: motion">${opt('','—')}${MOTIONS.map(v=>opt(v,v)).join('')}</select>`+
+  `<select data-wf="gesture" aria-label="${l}: gesture">${opt('','—')}${Object.keys(GESTURES).map(v=>opt(v,v.replace('_',' '))).join('')}</select>`+
+  `<select data-wf="gaze" aria-label="${l}: looks">${opt('','—')}${Object.keys(LOOKS).map(v=>opt(v,v)).join('')}<option value="custom" hidden>custom</option></select></div>`).join('');
+function setReaction(k,field,value){const r={...rec.weather[k]};
+ if(field==='intensity')r.intensity=+value;
+ else if(field==='gaze'){if(value==='custom')return;if(value)r.gaze=LOOKS[value];else delete r.gaze}
+ else if(value){r[field]=value;if(field==='state'&&r.intensity==null)r.intensity=.5}
+ else{delete r[field];if(field==='state')delete r.intensity}
+ rec.weather[k]=r}
+const weatherParts=['sun','moon','cloud','fog','wind','rain','snow','lightning','readout'];
+const hasWeather=R=>weatherParts.some(p=>R.parts[p]!=='none');
+/* ---------- sky preview ---------- */
+// Skies to try a character under. Live asks the device for the weather it has.
+const SKIES={sunny:{},cloudy:{clouds:.6},overcast:{clouds:.95},windy:{clouds:.4,wind:.8},rain:{clouds:.9,rain:.7,wind:.2},storm:{clouds:1,rain:1,wind:.7,storm:true},
+ snow:{clouds:.8,snow:.8},fog:{fog:.8,clouds:.2},none:null,live:null};
+const SKY_LABEL={sunny:'Sunny',cloudy:'Partly cloudy',overcast:'Overcast',windy:'Windy',rain:'Rain',storm:'Thunderstorm',snow:'Snow',fog:'Fog',none:'No sky',live:'Live from the device'};
+const skyUi={cond:'sunny',time:11,temp:72,clouds:0,wind:0,live:null};
+// Sunrise at 6:30 and sunset at 19:30 for the preview.
+function previewSky(){if(skyUi.cond==='none')return null;if(skyUi.cond==='live')return skyUi.live;
+ const h=skyUi.time,day=h>=6.5&&h<19.5,sun=day?(h-6.5)/13:((h-19.5+24)%24)/11;
+ return {day,sun,fog:0,rain:0,snow:0,storm:false,temperature:skyUi.temp,unit:'F',...SKIES[skyUi.cond],clouds:skyUi.clouds,wind:skyUi.wind}}
+// The sky a weather part's tile shows itself under.
+function tileSky(p){const base={day:true,sun:.3,clouds:0,wind:0,fog:0,rain:0,snow:0,storm:false,temperature:72,unit:'F'};
+ return {...base,...{moon:{day:false,sun:.35},cloud:{clouds:.5},fog:{fog:.8},wind:{wind:.8,clouds:.2},rain:{clouds:.6,rain:.7},snow:{clouds:.6,snow:.8},lightning:{clouds:.9,rain:.5,storm:true},readout:{sun:.5,clouds:.2}}[p]}}
+async function liveSky(){try{const r=await fetch('/api/weather');if(!r.ok)throw new Error(r.status);const w=await r.json();
+  skyUi.live=w.sky??null;$('#skylive').textContent=w.sky?`${w.place||'Live'}: ${w.summary||''}`:'The device has no weather yet. Set a place in Settings.'}
+ catch{skyUi.live=null;$('#skylive').textContent='Could not reach the device for its weather.'}
+ $('#skylive').hidden=false}
+$('#skycond').innerHTML=Object.keys(SKIES).map(k=>`<option value="${k}">${SKY_LABEL[k]}</option>`).join('');
+function syncSky(){const h=Math.floor(skyUi.time),m=Math.round((skyUi.time-h)*60);$('#skytimev').textContent=`${h}:${String(m).padStart(2,'0')}`;$('#skytempv').textContent=`${skyUi.temp}°F`;
+ $('#skycloudsv').textContent=Math.round(skyUi.clouds*100)+'%';$('#skywindv').textContent=Math.round(skyUi.wind*100)+'%';$('#skyclouds').value=skyUi.clouds;$('#skywind').value=skyUi.wind;
+ for(const k of ['skytime','skytemp','skyclouds','skywind'])$('#'+k).disabled=skyUi.cond==='live'||skyUi.cond==='none';
+ $('#skycond').value=skyUi.cond;$('#skytime').value=skyUi.time;$('#skytemp').value=skyUi.temp;$('#skylive').hidden=skyUi.cond!=='live'}
+$('#skycond').addEventListener('change',e=>{skyUi.cond=e.target.value;const p=SKIES[skyUi.cond];if(p){skyUi.clouds=p.clouds??0;skyUi.wind=p.wind??0}syncSky();if(skyUi.cond==='live')liveSky()});
+$('#skyclouds').addEventListener('input',e=>{skyUi.clouds=+e.target.value;syncSky()});
+$('#skywind').addEventListener('input',e=>{skyUi.wind=+e.target.value;syncSky()});
+$('#skytime').addEventListener('input',e=>{skyUi.time=+e.target.value;syncSky()});
+$('#skytemp').addEventListener('input',e=>{skyUi.temp=+e.target.value;syncSky()});
+syncSky();
+// The same rules as the device (lib/weather and the director): which conditions the preview sky has, and what the character does about them.
+const WINDY_LEVEL=1/3,HOT=85,COLD=40;
+function conditions(sky){const c=sky.storm?'storm':sky.snow>0?'snow':sky.rain>0?'rain':sky.fog>0&&sky.wind<WINDY_LEVEL?'fog':sky.wind>=WINDY_LEVEL?'wind':sky.clouds>=.4?'cloudy':sky.day?'sunny':'night';
+ const f=sky.unit==='C'?sky.temperature*9/5+32:sky.temperature;return {sky:c,temperature:f>=HOT?'hot':f<=COLD?'cold':null}}
+let lastConditions=null;
+function weatherMood(){const sky=hasWeather(rec)?previewSky():null;
+ if(!sky){lastConditions=null;return null}
+ const c=conditions(sky),was=lastConditions;lastConditions=c;
+ if(was)for(const k of ['sky','temperature']){const g=c[k]&&c[k]!==was[k]&&rec.weather[c[k]]?.gesture;if(g)gest.push({g,start:performance.now()/1000,dur:GESTURES[g]/1000})}
+ if(ui.state!=='neutral'||ui.caption)return null;
+ const s=rec.weather[c.sky]||{},h=c.temperature?rec.weather[c.temperature]||{}:{};
+ const rest=s.state?s:h.state?h:null;
+ return {state:rest?.state??'neutral',intensity:rest?rest.intensity??.7:ui.intensity,fx:h.fx||s.fx||null,motions:[s.motion,h.motion].filter(Boolean),gaze:s.gaze||h.gaze||null}}
+const motionOf=type=>{const st=Object.values(ST).find(x=>x.m&&x.m[0]===type);return st?st.m:null};
 $('#personality').innerHTML=Object.entries(PERS).map(([k,[a,b,l]])=>`<label title="${l}">${k} <input type="range" data-per="${k}" min="${a}" max="${b}" step="0.01"></label>`).join('');
 $('#tabs').innerHTML=[['express','Express message'],['recipe','Character recipe'],['catalog','Discovery catalog']].map(([k,l])=>`<button data-tab="${k}">${l}</button>`).join('');
 $('#bus').innerHTML=Object.keys(NEUTRAL).map(k=>`<div><span>${k}<br><em>${RANGE[k][2]}</em></span><span class="bar"><u></u><i></i></span><code></code></div>`).join('');
@@ -45,14 +107,19 @@ function syncControls(){
  document.querySelectorAll('[data-lay]').forEach(s=>s.value=String(rec.layout[s.dataset.lay]));
  document.querySelectorAll('[data-pal]').forEach(s=>s.value=rec.palette[s.dataset.pal]);
  document.querySelectorAll('[data-per]').forEach(s=>s.value=rec.personality[s.dataset.per]);
+ document.querySelectorAll('[data-wx]').forEach(row=>{const r=rec.weather[row.dataset.wx]??{};
+  row.querySelectorAll('[data-wf]').forEach(s=>{const f=s.dataset.wf;s.value=f==='gaze'?lookName(r.gaze):f==='intensity'?(r.intensity??.5):(r[f]??'');if(f==='intensity')s.disabled=!r.state})});
+ $('#weathernote').hidden=hasWeather(rec);
  $('#preset').value=recId;
- document.querySelectorAll('[data-sub]').forEach(d=>{const p=d.dataset.sub;d.classList.toggle('off',(p==='brow'||p==='mouth'||p==='cheeks')&&rec.parts[p]==='none')})}
+ document.querySelectorAll('[data-sub]').forEach(d=>{const p=d.dataset.sub;d.classList.toggle('off',(p==='brow'||p==='mouth'||p==='cheeks')&&rec.parts[p]==='none'||p==='sky'&&!hasWeather(rec))})}
 
 /* ---------- messages ---------- */
 function diff(a,b){const o={};for(const k in a){if(typeof a[k]==='object'){const d=diff(a[k],b[k]);if(Object.keys(d).length)o[k]=d}else if(a[k]!==b[k])o[k]=a[k]}return o}
-function changes(){const {parts,layout,palette,personality}=rec;return diff({parts,layout,palette,personality},PRESETS[recId])}
+// Weather reactions differ whole, because the device replaces a condition's reaction whole.
+const wdiff=(a,b)=>Object.fromEntries(Object.keys(a).filter(k=>JSON.stringify(a[k])!==JSON.stringify(b?.[k])).map(k=>[k,a[k]]));
+function changes(){const {parts,layout,palette,personality,weather}=rec,o=diff({parts,layout,palette,personality},PRESETS[recId]),w=wdiff(weather,PRESETS[recId].weather);if(Object.keys(w).length)o.weather=w;return o}
 const modified=()=>Object.keys(changes()).length>0;
-function recipe(){const p=PRESETS[recId];return {id:recId,name:p.name,parts:rec.parts,layout:rec.layout,palette:rec.palette,personality:rec.personality}}
+function recipe(){const p=PRESETS[recId];return {id:recId,name:p.name,parts:rec.parts,layout:rec.layout,palette:rec.palette,personality:rec.personality,weather:rec.weather}}
 function expressMsg(){const m={character:recId,state:ui.alias||ui.state,intensity:+ui.intensity.toFixed(2)};
  if(ui.caption)m.caption=ui.caption;
  if(ui.duration){m.duration_ms=ui.duration;m.then=ui.then}
@@ -73,8 +140,8 @@ function viewFor(R,part){const L=R.layout,{h}=eyeDims(R,NEUTRAL),f=L.faceScale,X
  if(part==='cheeks')return {z:1.5,x:X(L.eyeX),y:Y(L.eyeY+h/2+10)};
  if(part==='plate'||part==='flair')return null;
  const span=(L.mono?1:2*L.spacing)+EYES[R.parts.eye].w*L.eyeScale*(L.mono?1.35:1)+60;return {z:clamp(440/(span*f),1,1.6),x:X(L.eyeX),y:Y(L.eyeY-(part==='brow'?28:12))}}
-function thumb(cv,R,state,inten,view){const S=Math.round(cv.clientWidth*dpr)||200;if(cv.width!==S){cv.width=S;cv.height=S}
- const P=targetsFor(state,inten,R);drawFace(cv.getContext('2d'),S,R,P,1.3,{view:view===undefined?viewFor(R):view})}
+function thumb(cv,R,state,inten,view,sky){const S=Math.round(cv.clientWidth*dpr)||200;if(cv.width!==S){cv.width=S;cv.height=S}
+ const P=targetsFor(state,inten,R);drawFace(cv.getContext('2d'),S,R,P,1.3,{view:view===undefined?viewFor(R):view,sky})}
 function buildGallery(){$('#gallery').innerHTML=Object.entries(ST).map(([k,s])=>`<button class="tile" data-st="${k}"><canvas></canvas><b>${k}</b><span>${s.a.slice(0,4).map(a=>a.replace('@',' @')).join(', ')}</span></button>`).join('')}
 function buildMatrix(){$('#matrix').innerHTML=Object.keys(PARTS).map(p=>`<div class="mrow"><div><h3>${p}</h3><p>${PART_NOTE[p]}</p></div><div class="mtiles">${PARTS[p].map(v=>`<button class="tile" data-mp="${p}" data-mv="${v}"><canvas></canvas><b>${v}</b></button>`).join('')}</div></div>`).join('')}
 function buildPresets(){const all=Object.values(PRESETS),mine=all.filter(p=>!p.built_in).sort((a,b)=>a.name.localeCompare(b.name)),rest=all.filter(p=>p.built_in);
@@ -86,7 +153,7 @@ buildGallery();buildMatrix();buildPresets();
 let thumbTimer=0;
 function redrawThumbs(){clearTimeout(thumbTimer);thumbTimer=setTimeout(()=>{
  document.querySelectorAll('#gallery .tile').forEach(b=>{thumb(b.querySelector('canvas'),rec,b.dataset.st,ui.intensity);b.classList.toggle('on',b.dataset.st===ui.state)});
- document.querySelectorAll('#matrix .tile').forEach(b=>{const p=b.dataset.mp,v=b.dataset.mv,R=clone(rec);R.parts[p]=v;thumb(b.querySelector('canvas'),R,p==='flair'?'excited':p==='mouth'||p==='cheeks'?'happy':'neutral',p==='cheeks'||p==='flair'?.9:.6,viewFor(R,p));b.classList.toggle('on',rec.parts[p]===v)});
+ document.querySelectorAll('#matrix .tile').forEach(b=>{const p=b.dataset.mp,v=b.dataset.mv,R=clone(rec);R.parts[p]=v;const wx=weatherParts.includes(p);thumb(b.querySelector('canvas'),R,p==='flair'?'excited':p==='mouth'||p==='cheeks'?'happy':'neutral',p==='cheeks'||p==='flair'?.9:.6,wx?null:viewFor(R,p),wx?tileSky(p):undefined);b.classList.toggle('on',rec.parts[p]===v)});
  document.querySelectorAll('#presets .tile').forEach(b=>{thumb(b.querySelector('canvas'),PRESETS[b.dataset.pr],'happy',.6);b.classList.toggle('on',b.dataset.pr===recId)});
  redrawRamp()},90)}
 function redrawRamp(){$('#rampname').textContent=ui.state;document.querySelectorAll('#ramp canvas').forEach(c=>thumb(c,rec,ui.state,+c.dataset.ri))}
@@ -129,7 +196,8 @@ document.addEventListener('input',e=>{const d=e.target.dataset;if(!d)return;
  if(d.part){rec.parts[d.part]=e.target.value;syncControls();changed()}
  else if(d.lay){rec.layout[d.lay]=d.lay==='mono'?e.target.value==='true':+e.target.value;changed()}
  else if(d.pal){rec.palette[d.pal]=e.target.value;changed()}
- else if(d.per){rec.personality[d.per]=+e.target.value;changed()}});
+ else if(d.per){rec.personality[d.per]=+e.target.value;changed()}
+ else if(d.wf){setReaction(e.target.closest('[data-wx]').dataset.wx,d.wf,e.target.value);syncControls();changed()}});
 document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.part)changed()});
 $('#gallery').onclick=e=>{const b=e.target.closest('[data-st]');if(b)setState(b.dataset.st)};
 $('#matrix').onclick=e=>{const b=e.target.closest('[data-mp]');if(b){rec.parts[b.dataset.mp]=b.dataset.mv;syncControls();changed()}};
@@ -141,7 +209,7 @@ pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);setGaze(e)};
 pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))setGaze(e)};
 $('#gazeauto').onclick=()=>{ui.gaze=null;dot.style.left='50%';dot.style.top='50%';$('#gazeinfo').textContent='auto';renderJson()};
 window.addEventListener('resize',redrawThumbs);
-const PANELS=[['mood','Mood'],['gaze','Gaze'],['parts','Parts'],['place','Place'],['color','Color'],['feel','Feel']];
+const PANELS=[['mood','Mood'],['gaze','Gaze'],['parts','Parts'],['place','Place'],['color','Color'],['feel','Feel'],['weather','Weather']];
 $('#ptabs').innerHTML=PANELS.map(([k,l])=>`<button data-pt="${k}">${l}</button>`).join('');
 function showPanel(k){document.querySelectorAll('[data-panel]').forEach(g=>g.classList.toggle('show',g.dataset.panel===k));document.querySelectorAll('[data-pt]').forEach(b=>b.classList.toggle('on',b.dataset.pt===k))}
 $('#ptabs').onclick=e=>{const k=e.target.dataset.pt;if(!k)return;showPanel(k);const pn=document.querySelector('[data-panel].show'),want=$('#ptabs').getBoundingClientRect().bottom+8,top=pn.getBoundingClientRect().top;if(top<want)window.scrollBy({top:top-want,behavior:'smooth'})};showPanel('mood');
@@ -223,7 +291,7 @@ function ask(text,buttons,name){const d=$('#ask'),input=d.querySelector('input')
  return new Promise(done=>d.onclose=()=>done(d.returnValue))}
 async function askName(text,name){return await ask(text,{save:'Save','':'Cancel'},name)?$('#ask input').value.trim():''}
 
-const content=({name,blurb,parts,layout,palette,personality})=>({name,blurb,parts,layout,palette,personality});
+const content=({name,blurb,parts,layout,palette,personality,weather})=>({name,blurb,parts,layout,palette,personality,weather});
 const edited=()=>content({...PRESETS[recId],...rec,name:PRESETS[recId].name});
 
 // Saves unless the character has changed since this page last saw it, which throws with status 412.
@@ -288,10 +356,12 @@ $('#file').onchange=async e=>{const file=e.target.files[0];let list;
 const mc=$('#main'),mctx=mc.getContext('2d');let last=performance.now()/1000,frames=0,fpsT=last,busTick=0;
 function frame(nowMs){const t=nowMs/1000,dt=Math.min(.05,Math.max(0,t-last));last=t;
  if(ui.holdUntil&&t>ui.holdUntil){ui.holdUntil=0;ui.duration=0;$('#duration').value='0';setState(ui.then)}
- const pers=rec.personality,a=1-Math.exp(-dt*(3+pers.snappiness*16)),S=ST[ui.state];
- for(const k in NEUTRAL){let g=tgt[k];if(ui.gaze&&(k==='gazeX'||k==='gazeY'))g=k==='gazeX'?ui.gaze.x:ui.gaze.y;cur[k]+=(g-cur[k])*a}
- const P={...cur,_glyph:tgt._glyph,_fx:tgt._fx,blink:0,winkL:0};
- applyMotion(P,S.m,tgt._eff,pers.energy,t);
+ const mood=weatherMood(),T=mood?targetsFor(mood.state,mood.intensity,rec):tgt,look=ui.gaze||mood?.gaze;
+ const pers=rec.personality,a=1-Math.exp(-dt*(3+pers.snappiness*16)),S=ST[mood?mood.state:ui.state];
+ for(const k in NEUTRAL){let g=T[k];if(look&&(k==='gazeX'||k==='gazeY'))g=k==='gazeX'?look.x:look.y;cur[k]+=(g-cur[k])*a}
+ const P={...cur,_glyph:T._glyph,_fx:mood?.fx||T._fx,blink:0,winkL:0};
+ applyMotion(P,S.m,T._eff,pers.energy,t);
+ for(const m of mood?.motions??[])applyMotion(P,motionOf(m),T._eff,pers.energy,t);
  if(ui.alive){
   P.headY+=Math.sin(t*.35*TAU)*2.5;P.browY+=Math.sin(t*.35*TAU)*1.5;
   if(!S.noBlink&&pers.blinkRate>0){if(t>alive.nextBlink){alive.blinkAt=t;alive.nextBlink=t+(3+Math.random()*2.5)/pers.blinkRate;if(Math.random()<.15)alive.nextBlink=t+.35}
@@ -305,11 +375,14 @@ function frame(nowMs){const t=nowMs/1000,dt=Math.min(.05,Math.max(0,t-last));las
  else alive.ctv=0;
  P.gazeX=clamp(P.gazeX,-1,1);P.gazeY=clamp(P.gazeY,-1,1);P.lidTop=clamp(P.lidTop,0,1);P.mouthOpen=clamp(P.mouthOpen,0,1);
  const S2=Math.round(mc.clientWidth*dpr)||960;if(mc.width!==S2){mc.width=S2;mc.height=S2}
- drawFace(mctx,mc.width,rec,P,t,{overlay:ui.overlay});drawCaption(mctx,mc.width,rec,ui.caption);
+ drawFace(mctx,mc.width,rec,P,t,{overlay:ui.overlay,sky:hasWeather(rec)?previewSky():null});drawCaption(mctx,mc.width,rec,ui.caption);
  frames++;if(t-fpsT>1){$('#fps').textContent=Math.round(frames/(t-fpsT))+' fps (browser)';frames=0;fpsT=t}
  if(++busTick%4===0){const keys=Object.keys(NEUTRAL);busRows.forEach((r,i)=>{const k=keys[i],[lo,hi]=RANGE[k],z=clamp((NEUTRAL[k]-lo)/(hi-lo),0,1),v=clamp((P[k]-lo)/(hi-lo),0,1),bar=r.querySelector('i');bar.style.left=(Math.min(z,v)*100)+'%';bar.style.width=(Math.abs(v-z)*100)+'%';r.querySelector('code').textContent=P[k].toFixed(2)})}
  requestAnimationFrame(frame)}
 
-restore();syncControls();setState(ui.state,ui.intensity,ui.alias);poll();
+restore();
+// /lab#<id> opens that character, as the app's "Open in the Character Lab" does.
+{const id=decodeURIComponent(location.hash.slice(1));if(PRESETS[id]){recId=id;rec=clone(PRESETS[id])}}
+syncControls();setState(ui.state,ui.intensity,ui.alias);poll();
 (document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(redrawThumbs);
 requestAnimationFrame(frame);
