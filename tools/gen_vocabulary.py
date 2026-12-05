@@ -67,7 +67,7 @@ struct Field {
 """
 for k, values in parts.items():
     out += enum(title(k), values)
-out += enum("Glyph", used("glyph")) + enum("Fx", used("effect")) + enum("Motion", used("motion")[1:])
+out += enum("Glyph", used("glyph")) + enum("Fx", [*used("effect"), "feathers"]) + enum("Motion", used("motion")[1:])
 out += enum("State", states) + enum("Gesture", v["gestures"])
 
 out += "// What every part reads each frame.\n"
@@ -115,6 +115,7 @@ struct StateInfo {
   Glyph glyph;
   float glyph_from;
   bool blinks;
+  float feathers_from;  // characters with feathers lose some from this intensity up
 };
 """
 for k, s in states.items():
@@ -126,7 +127,7 @@ for k, s in states.items():
     m, fx, gl = s["motion"], s.get("effect", {"type": "none", "from": 0}), s.get("glyph", {"type": "none", "from": 0})
     out += (f"    {{{f'k_{k}' if s['targets'] else 'nullptr'}, {len(s['targets'])}, Motion::{m['type']}, {number(m['amplitude'])}, "
             f"{number(m['hz'])}, Fx::{fx['type']}, {number(fx['from'])}, Glyph::{gl['type']}, {number(gl['from'])}, "
-            f"{str(s.get('blinks', True)).lower()}}},\n")
+            f"{str(s.get('blinks', True)).lower()}, {number(s.get('feathers', 2))}}},\n")
 out += "};\n\n"
 
 names = {}

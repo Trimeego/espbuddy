@@ -69,7 +69,7 @@ void read_recipe(JsonObjectConst in, Character &character, std::vector<Problem> 
       const std::string text = value.is<const char *>() ? value.as<const char *>() : "";
       bool known = false;
       if (name == "parts") {
-        known = key == "highlight" || key == "eye" || key == "pupil" || key == "brow" || key == "mouth" || key == "cheeks" || key == "plate";
+        known = key == "highlight" || key == "eye" || key == "pupil" || key == "brow" || key == "mouth" || key == "cheeks" || key == "plate" || key == "flair";
         if (known && !set_part(character.parts, key, text)) problems.push_back({path, "is not a part this device has"});
       } else if (name == "layout" && key == "mono") {
         known = true;
@@ -99,6 +99,7 @@ void write_recipe(const Character &c, JsonObject out) {
   parts["mouth"] = kMouthNames[static_cast<int>(c.parts.mouth)];
   parts["cheeks"] = kCheeksNames[static_cast<int>(c.parts.cheeks)];
   parts["plate"] = kPlateNames[static_cast<int>(c.parts.plate)];
+  parts["flair"] = kFlairNames[static_cast<int>(c.parts.flair)];
   parts["highlight"] = c.parts.highlight ? "on" : "off";
   const JsonObject layout = out["layout"].to<JsonObject>();
   for (const auto &f : kLayoutFields) layout[f.name] = c.layout.*f.field;

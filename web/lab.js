@@ -71,7 +71,7 @@ function viewFor(R,part){const L=R.layout,{h}=eyeDims(R,NEUTRAL),f=L.faceScale,X
  if(!part){const lo=L.eyeY-h/2-L.browGap,hi=R.parts.mouth!=='none'?L.mouthY+30:L.eyeY+h/2+(R.parts.cheeks!=='none'?50:10);return {z:clamp(380/((hi-lo+120)*f),1,1.6),x:X(L.eyeX),y:Y((lo+hi)/2)}}
  if(part==='mouth')return {z:2.1,x:X(L.mouthX),y:Y(L.mouthY+8)};
  if(part==='cheeks')return {z:1.5,x:X(L.eyeX),y:Y(L.eyeY+h/2+10)};
- if(part==='plate')return null;
+ if(part==='plate'||part==='flair')return null;
  const span=(L.mono?1:2*L.spacing)+EYES[R.parts.eye].w*L.eyeScale*(L.mono?1.35:1)+60;return {z:clamp(440/(span*f),1,1.6),x:X(L.eyeX),y:Y(L.eyeY-(part==='brow'?28:12))}}
 function thumb(cv,R,state,inten,view){const S=Math.round(cv.clientWidth*dpr)||200;if(cv.width!==S){cv.width=S;cv.height=S}
  const P=targetsFor(state,inten,R);drawFace(cv.getContext('2d'),S,R,P,1.3,{view:view===undefined?viewFor(R):view})}
@@ -86,7 +86,7 @@ buildGallery();buildMatrix();buildPresets();
 let thumbTimer=0;
 function redrawThumbs(){clearTimeout(thumbTimer);thumbTimer=setTimeout(()=>{
  document.querySelectorAll('#gallery .tile').forEach(b=>{thumb(b.querySelector('canvas'),rec,b.dataset.st,ui.intensity);b.classList.toggle('on',b.dataset.st===ui.state)});
- document.querySelectorAll('#matrix .tile').forEach(b=>{const p=b.dataset.mp,v=b.dataset.mv,R=clone(rec);R.parts[p]=v;thumb(b.querySelector('canvas'),R,p==='mouth'||p==='cheeks'?'happy':'neutral',p==='cheeks'?.9:.6,viewFor(R,p));b.classList.toggle('on',rec.parts[p]===v)});
+ document.querySelectorAll('#matrix .tile').forEach(b=>{const p=b.dataset.mp,v=b.dataset.mv,R=clone(rec);R.parts[p]=v;thumb(b.querySelector('canvas'),R,p==='flair'?'excited':p==='mouth'||p==='cheeks'?'happy':'neutral',p==='cheeks'||p==='flair'?.9:.6,viewFor(R,p));b.classList.toggle('on',rec.parts[p]===v)});
  document.querySelectorAll('#presets .tile').forEach(b=>{thumb(b.querySelector('canvas'),PRESETS[b.dataset.pr],'happy',.6);b.classList.toggle('on',b.dataset.pr===recId)});
  redrawRamp()},90)}
 function redrawRamp(){$('#rampname').textContent=ui.state;document.querySelectorAll('#ramp canvas').forEach(c=>thumb(c,rec,ui.state,+c.dataset.ri))}

@@ -48,7 +48,8 @@
       "aliases": {"thrilled": null, "hyped": null, "stoked": null, "yay": null, "celebrate": null, "eager": 0.6},
       "targets": {"eyeSY": 1.14, "eyeSX": 1.05, "pupilScale": 1.15, "browY": -22, "browCurve": 0.3, "mouthCurve": 1, "mouthOpen": 0.7, "blush": 0.25},
       "motion": {"type": "bounce", "amplitude": 12, "hz": 2.2},
-      "effect": {"type": "sparkle", "from": 0.5}
+      "effect": {"type": "sparkle", "from": 0.5},
+      "feathers": 0.7
     },
     "love": {
       "group": "Positive",
@@ -129,7 +130,8 @@
       "aliases": {"afraid": null, "fearful": null, "worried": 0.4, "anxious": 0.4, "nervous": 0.45, "panic": 1},
       "targets": {"eyeSY": 1.12, "pupilScale": 0.6, "browTilt": -20, "browY": -20, "mouthOpen": 0.35, "mouthWidth": 0.75, "mouthCurve": -0.4},
       "motion": {"type": "tremble", "amplitude": 3, "hz": 14},
-      "effect": {"type": "sweat", "from": 0.5}
+      "effect": {"type": "sweat", "from": 0.5},
+      "feathers": 0.5
     },
     "bored": {
       "group": "Low energy",
@@ -196,7 +198,7 @@
     },
     "mouth": {
       "note": "Optional. Reads open, curve, width, skew; speech drives open",
-      "values": ["none", "line", "arc", "open", "tiny", "cat", "grille", "teeth", "fang", "wave", "pixel", "equalizer", "ring"]
+      "values": ["none", "line", "arc", "open", "tiny", "cat", "grille", "teeth", "fang", "wave", "pixel", "equalizer", "ring", "beak"]
     },
     "cheeks": {
       "note": "Optional. Blush and lines appear with the blush param; markings stay on and glow with it",
@@ -209,6 +211,10 @@
     "highlight": {
       "note": "Specular dots on the pupil",
       "values": ["on", "off"]
+    },
+    "flair": {
+      "note": "Optional. Feathers fly off when scared or very excited",
+      "values": ["none", "feathers"]
     }
   },
   "layout": [
@@ -261,7 +267,7 @@
       }
     }
   ],
-  "palette": {"bg": "Background", "plate": "Plate", "eye": "Eye", "pupil": "Pupil", "iris": "Iris", "hl": "Highlight", "feature": "Brows / mouth", "blush": "Blush", "fx": "Effects"},
+  "palette": {"bg": "Background", "plate": "Plate", "eye": "Eye", "pupil": "Pupil", "iris": "Iris", "hl": "Highlight", "feature": "Brows / mouth", "beak": "Beak", "blush": "Blush", "fx": "Effects"},
   "personality": {
     "snappiness": {"label": "How fast it changes", "min": 0, "max": 1},
     "energy": {"label": "Motion amplitude", "min": 0, "max": 1.5},
@@ -270,9 +276,9 @@
     "restless": {"label": "Saccades and glances", "min": 0, "max": 1}
   },
   "defaults": {
-    "parts": {"eye": "rounded_rect", "pupil": "none", "brow": "flat_bar", "mouth": "none", "cheeks": "none", "plate": "none", "highlight": "off"},
+    "parts": {"eye": "rounded_rect", "pupil": "none", "brow": "flat_bar", "mouth": "none", "cheeks": "none", "plate": "none", "highlight": "off", "flair": "none"},
     "layout": {"faceX": 0, "faceY": 0, "faceScale": 1, "rotation": 0, "spacing": 100, "eyeX": 0, "eyeY": -30, "eyeScale": 1, "mono": false, "browGap": 30, "browX": 8, "browScale": 1, "mouthX": 0, "mouthY": 120, "mouthScale": 1, "cheekX": 0, "cheekY": 0, "cheekScale": 1, "blushBase": 0},
-    "palette": {"bg": "#0b0d10", "plate": "#16191e", "eye": "#3ee6c4", "pupil": "#0b0d10", "iris": "#3a7bd5", "hl": "#ffffff", "feature": "#3ee6c4", "blush": "#ff6b8a", "fx": "#ffd166"},
+    "palette": {"bg": "#0b0d10", "plate": "#16191e", "eye": "#3ee6c4", "pupil": "#0b0d10", "iris": "#3a7bd5", "hl": "#ffffff", "feature": "#3ee6c4", "beak": "#ffa62b", "blush": "#ff6b8a", "fx": "#ffd166"},
     "personality": {"snappiness": 0.6, "energy": 0.7, "expressiveness": 1, "blinkRate": 1, "restless": 0.5}
   },
   "characters": {
@@ -355,6 +361,14 @@
       "layout": {"eyeY": -40, "eyeScale": 1.25, "mono": true, "mouthY": 125},
       "palette": {"bg": "#050505", "plate": "#141414", "eye": "#ffcc00", "pupil": "#ffcc00", "feature": "#ffcc00", "fx": "#ff6a00"},
       "personality": {"snappiness": 0.7, "energy": 0.6, "restless": 0.7}
+    },
+    "buddy_duck": {
+      "name": "Buddy the Duck",
+      "blurb": "Orange bill, rosy cheeks, and feathers that fly off in a fright.",
+      "parts": {"eye": "anime", "pupil": "iris", "brow": "arched_thin", "mouth": "beak", "cheeks": "blush", "plate": "round", "highlight": "on", "flair": "feathers"},
+      "layout": {"spacing": 88, "eyeY": -42, "eyeScale": 0.72, "browGap": 24, "browScale": 0.8, "mouthY": 62, "mouthScale": 1.35, "cheekX": 22, "cheekY": 4, "cheekScale": 0.8, "blushBase": 0.35},
+      "palette": {"bg": "#ffffff", "plate": "#f4f0e6", "eye": "#16302b", "pupil": "#0c1c19", "iris": "#1c3a34", "feature": "#16302b", "blush": "#ff9a8f", "fx": "#f2b632"},
+      "personality": {"snappiness": 0.75, "energy": 1, "expressiveness": 1.1, "blinkRate": 1.1, "restless": 0.6}
     }
   }
 }

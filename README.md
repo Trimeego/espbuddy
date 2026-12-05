@@ -4,13 +4,13 @@
 
 Design a face in your browser, watch it appear on the display as you edit, and change its expression with one HTTP request.
 
-![The ten built-in characters](docs/guide/characters.webp)
+![The eleven built-in characters](docs/guide/characters.webp)
 
 ```sh
 curl --json '{"character":"alley_cat","state":"curious","caption":"Hello there"}' http://espbuddy.local/api/express
 ```
 
-- **10 characters and 21 expressions.** Any expression works on any character, at any intensity.
+- **11 characters and 21 expressions.** Any expression works on any character, at any intensity.
 - **Alive by itself.** It blinks, looks around, talks, reacts to touch and falls asleep.
 - **Character Lab.** Build, save and share your own characters in the browser.
 - **Plain HTTP and JSON.** No SDK, account or cloud. It works without the internet.

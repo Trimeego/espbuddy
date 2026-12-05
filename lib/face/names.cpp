@@ -24,6 +24,7 @@ bool set_part(Parts &p, std::string_view part, std::string_view value) {
   if (part == "mouth") return pick(kMouthNames, value, p.mouth);
   if (part == "cheeks") return pick(kCheeksNames, value, p.cheeks);
   if (part == "plate") return pick(kPlateNames, value, p.plate);
+  if (part == "flair") return pick(kFlairNames, value, p.flair);
   if (part == "highlight" && (value == "on" || value == "off")) {
     p.highlight = value == "on";
     return true;

@@ -73,7 +73,7 @@ class Canvas {
 
  private:
   // The tests report how much of this the faces really use.
-  static constexpr int kMaxEdges = 2048, kMaxClips = 16, kMaxPoints = 320, kMaxSubpaths = 8,
+  static constexpr int kMaxEdges = 2240, kMaxClips = 16, kMaxPoints = 320, kMaxSubpaths = 8,
                        kMaxRuns = kSize + 2, kMaxSaves = 12;
 
   struct Matrix {
