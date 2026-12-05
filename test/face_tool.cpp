@@ -48,7 +48,24 @@ void values(int count, char **numbers) {
     }
 }
 
-// Writes one picture as RGB565. Changes look like mouthOpen=0.6, eye=diamond, rotation=30 or turns=1.
+// Sets one field of the sky from a change such as sky_rain=0.8. False if it is not one.
+bool set_sky(Sky &sky, const std::string &key, const std::string &value) {
+  const float n = std::strtof(value.c_str(), nullptr);
+  if (key == "sky_day") sky.day = n != 0;
+  else if (key == "sky_sun") sky.sun = n;
+  else if (key == "sky_clouds") sky.clouds = n;
+  else if (key == "sky_wind") sky.wind = n;
+  else if (key == "sky_fog") sky.fog = n;
+  else if (key == "sky_rain") sky.rain = n;
+  else if (key == "sky_snow") sky.snow = n;
+  else if (key == "sky_storm") sky.storm = n != 0;
+  else if (key == "sky_temp") sky.temperature = n;
+  else if (key == "sky_unit") sky.unit = value[0];
+  else return false;
+  return true;
+}
+
+// Writes one picture as RGB565. Changes look like mouthOpen=0.6, eye=diamond, rotation=30, turns=1 or sky_rain=0.8.
 int picture(int count, char **args) {
   const BuiltIn *found = nullptr;
   for (const BuiltIn &b : kCharacters)
@@ -60,6 +77,8 @@ int picture(int count, char **args) {
   const double t = std::strtod(args[3], nullptr);
   int turns = 0;
   std::string caption;
+  Sky sky;
+  bool has_sky = false;
   for (int i = 4; i < count; i++) {
     const std::string arg = args[i], key = arg.substr(0, arg.find('=')), value = arg.substr(arg.find('=') + 1);
     const float n = std::strtof(value.c_str(), nullptr);
@@ -72,13 +91,14 @@ int picture(int count, char **args) {
     if (key == "turns") turns = std::atoi(value.c_str()), used = true;
     if (key == "glitch") pose.glitch = static_cast<uint32_t>(std::atoi(value.c_str())), used = true;
     if (key == "caption") caption = value, used = true;
+    if (set_sky(sky, key, value)) has_sky = used = true;
     if (!used) {
       std::fprintf(stderr, "unknown change: %s\n", arg.c_str());
       return 2;
     }
   }
   auto canvas = std::make_unique<Canvas>();
-  draw(*canvas, character, pose, t, turns);
+  draw(*canvas, character, pose, t, turns, has_sky ? &sky : nullptr);
   draw_caption(*canvas, character, caption);
   std::vector<uint16_t> pixels(480 * 480);
   for (int y = 0; y < 480; y += 24) canvas->render(pixels.data() + y * 480, y, 24);
@@ -149,6 +169,31 @@ int changes() {
         }
       }
     }
+  // Weather drifts, falls and flashes across the frames.
+  Character weather = kCharacters[0].character;
+  for (const char *part : {"sun=rays", "moon=crescent", "cloud=puffy", "fog=bands", "wind=streams", "rain=drops", "snow=flakes", "lightning=bolt", "readout=in_icon"}) {
+    const std::string change = part;
+    set_part(weather.parts, change.substr(0, change.find('=')), change.substr(change.find('=') + 1));
+  }
+  Sky skies[3];
+  skies[0].clouds = .9f, skies[0].rain = 1, skies[0].wind = .8f, skies[0].storm = true, skies[0].temperature = 61;
+  skies[1].clouds = .5f, skies[1].snow = .9f, skies[1].fog = .6f, skies[1].sun = .3f, skies[1].temperature = 28;
+  skies[2].day = false, skies[2].clouds = .3f, skies[2].wind = .4f, skies[2].sun = .7f, skies[2].temperature = 50;
+  animator.set_character(weather);
+  animator.set_state(State::neutral, .7f);
+  for (int turns = 0; turns < 2; turns++)
+    for (const Sky &sky : skies)
+      for (int i = 0; i < 90; i++, t += .033, count++) {
+        const Pose pose = animator.step(t);
+        for (Canvas *c : {canvas.get(), check.get()}) draw(*c, weather, pose, t, turns, &sky);
+        std::vector<uint16_t> &shown = buffers[count % 2];
+        frames[count % 2].update(*canvas, shown.data(), strip.data());
+        check->render(full.data(), 0, 480);
+        if (shown != full) {
+          if (wrong++ == 0) std::fprintf(stderr, "first: weather, turned %d, frame %d\n", turns, i);
+          shown = full;
+        }
+      }
   std::printf("%d %d\n", count, wrong);
   return 0;
 }

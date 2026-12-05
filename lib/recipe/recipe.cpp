@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <optional>
 #include <string_view>
 
 #include "names.h"
@@ -36,6 +37,49 @@ bool read_field(const Field<T> (&fields)[N], std::string_view key, JsonVariantCo
   return false;
 }
 
+// One weather reaction. Anything it leaves out is not set; null or {} sets nothing.
+void read_reaction(JsonVariantConst value, const std::string &path, Reaction &out, std::vector<Problem> &problems) {
+  Reaction r;
+  if (!value.isNull() && !value.is<JsonObjectConst>()) {
+    problems.push_back({path, "must be an object or null"});
+    return;
+  }
+  const StateWord *word = nullptr;
+  std::optional<double> intensity;
+  for (const JsonPairConst pair : value.as<JsonObjectConst>()) {
+    const std::string key = pair.key().c_str(), at = path + "." + key;
+    const JsonVariantConst v = pair.value();
+    const std::string_view text = v.is<const char *>() ? v.as<const char *>() : "";
+    if (key == "state") {
+      if (!(word = find_state(text))) problems.push_back({at, "is not a state or alias"});
+    } else if (key == "intensity") {
+      double number;
+      if (read_number(v, at, 0, 1, number, problems)) intensity = number;
+    } else if (key == "fx") {
+      if (!pick(kFxNames, text, r.fx)) problems.push_back({at, "is not an effect"});
+    } else if (key == "motion" || key == "gesture") {
+      int8_t &field = key == "motion" ? r.motion : r.gesture;
+      const bool found = text == "none" ? (field = -1, true) : key == "motion" ? pick(kMotionNames, text, field) : pick(kGestureNames, text, field);
+      if (!found) problems.push_back({at, key == "motion" ? "is not a motion" : "is not a gesture"});
+    } else if (key == "gaze") {
+      double x, y;
+      if (!v.is<JsonObjectConst>() || !read_number(v["x"], at + ".x", -1, 1, x, problems) || !read_number(v["y"], at + ".y", -1, 1, y, problems)) {
+        if (!v.is<JsonObjectConst>()) problems.push_back({at, "must be like {\"x\": 0, \"y\": -0.8}"});
+      } else {
+        r.gazes = true;
+        r.gaze_x = static_cast<float>(x), r.gaze_y = static_cast<float>(y);
+      }
+    } else {
+      problems.push_back({at, "is not a known field", true});
+    }
+  }
+  if (word) {
+    r.state = static_cast<int8_t>(word->state);
+    r.intensity = static_cast<float>(intensity.value_or(word->intensity >= 0 ? static_cast<double>(word->intensity) : .7));
+  }
+  out = r;
+}
+
 }  // namespace
 
 bool read_number(JsonVariantConst value, const std::string &field, double min, double max, double &out,
@@ -55,7 +99,7 @@ bool read_number(JsonVariantConst value, const std::string &field, double min, d
 }
 
 void read_recipe(JsonObjectConst in, Character &character, std::vector<Problem> &problems) {
-  for (const char *section : {"parts", "layout", "palette", "personality"}) {
+  for (const char *section : {"parts", "layout", "palette", "personality", "weather"}) {
     const JsonVariantConst values = in[section];
     if (values.isNull()) continue;
     if (!values.is<JsonObjectConst>()) {
@@ -69,7 +113,7 @@ void read_recipe(JsonObjectConst in, Character &character, std::vector<Problem> 
       const std::string text = value.is<const char *>() ? value.as<const char *>() : "";
       bool known = false;
       if (name == "parts") {
-        known = key == "highlight" || key == "eye" || key == "pupil" || key == "brow" || key == "mouth" || key == "cheeks" || key == "plate" || key == "flair";
+        known = std::find(std::begin(kPartNames), std::end(kPartNames), key) != std::end(kPartNames);
         if (known && !set_part(character.parts, key, text)) problems.push_back({path, "is not a part this device has"});
       } else if (name == "layout" && key == "mono") {
         known = true;
@@ -77,6 +121,10 @@ void read_recipe(JsonObjectConst in, Character &character, std::vector<Problem> 
         else problems.push_back({path, "must be true or false"});
       } else if (name == "layout") {
         known = read_field(kLayoutFields, key, value, path, character.layout, problems);
+      } else if (name == "weather") {
+        Condition condition;
+        known = pick(kConditionNames, key, condition);
+        if (known) read_reaction(value, path, character.weather.reactions[static_cast<int>(condition)], problems);
       } else if (name == "personality") {
         known = read_field(kPersonalityFields, key, value, path, character.personality, problems);
       } else {
@@ -100,6 +148,15 @@ void write_recipe(const Character &c, JsonObject out) {
   parts["cheeks"] = kCheeksNames[static_cast<int>(c.parts.cheeks)];
   parts["plate"] = kPlateNames[static_cast<int>(c.parts.plate)];
   parts["flair"] = kFlairNames[static_cast<int>(c.parts.flair)];
+  parts["sun"] = kSunNames[static_cast<int>(c.parts.sun)];
+  parts["moon"] = kMoonNames[static_cast<int>(c.parts.moon)];
+  parts["cloud"] = kCloudNames[static_cast<int>(c.parts.cloud)];
+  parts["fog"] = kFogNames[static_cast<int>(c.parts.fog)];
+  parts["wind"] = kWindNames[static_cast<int>(c.parts.wind)];
+  parts["rain"] = kRainNames[static_cast<int>(c.parts.rain)];
+  parts["snow"] = kSnowNames[static_cast<int>(c.parts.snow)];
+  parts["lightning"] = kLightningNames[static_cast<int>(c.parts.lightning)];
+  parts["readout"] = kReadoutNames[static_cast<int>(c.parts.readout)];
   parts["highlight"] = c.parts.highlight ? "on" : "off";
   const JsonObject layout = out["layout"].to<JsonObject>();
   for (const auto &f : kLayoutFields) layout[f.name] = c.layout.*f.field;
@@ -113,4 +170,21 @@ void write_recipe(const Character &c, JsonObject out) {
   }
   const JsonObject personality = out["personality"].to<JsonObject>();
   for (const auto &f : kPersonalityFields) personality[f.name] = c.personality.*f.field;
+  const JsonObject weather = out["weather"].to<JsonObject>();
+  for (int i = 0; i < kConditions; i++) {
+    const Reaction &r = c.weather.reactions[i];
+    const JsonObject reaction = weather[kConditionNames[i]].to<JsonObject>();
+    if (r.state >= 0) {
+      reaction["state"] = kStateNames[r.state];
+      reaction["intensity"] = r.intensity;
+    }
+    if (r.fx != Fx::none) reaction["fx"] = kFxNames[static_cast<int>(r.fx)];
+    if (r.motion >= 0) reaction["motion"] = kMotionNames[r.motion];
+    if (r.gesture >= 0) reaction["gesture"] = kGestureNames[r.gesture];
+    if (r.gazes) {
+      const JsonObject gaze = reaction["gaze"].to<JsonObject>();
+      gaze["x"] = r.gaze_x;
+      gaze["y"] = r.gaze_y;
+    }
+  }
 }

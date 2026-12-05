@@ -288,9 +288,27 @@ bool Director::show_reel(double now) {
   return true;
 }
 
+bool Director::urgent() const { return shown_.word->state == State::error || std::string_view(shown_.word->name) == "help"; }
+
+void Director::set_weather(std::optional<weather::Conditions> conditions, double now, bool announce) {
+  const bool known = weather_.has_value(), compare = known && !announce;
+  const weather::Conditions before = compare ? *weather_ : weather::Conditions{};
+  weather_ = conditions;
+  if (!conditions || (!known && !announce) || !weather::has_weather(worn_.parts) || asleep_ || !reel_.scenes.empty() || urgent()) return;
+  const auto started = [&](std::optional<Condition> now_c, std::optional<Condition> before) {
+    if (!now_c || now_c == before) return;
+    const Reaction &r = worn_.weather.reactions[static_cast<int>(*now_c)];
+    if (r.gesture >= 0) animator_.play(static_cast<Gesture>(r.gesture), now);
+  };
+  started(conditions->sky, compare ? std::optional(before.sky) : std::nullopt);
+  started(conditions->temperature, compare ? before.temperature : std::nullopt);
+}
+
 void Director::show(double now) {
   if (!reel_.scenes.empty() && !shut_) {
     if (show_reel(now)) {
+      reacting_ = false;  // the reel's characters show their own faces
+      animator_.set_weather(Fx::none, std::nullopt, std::nullopt);
       last_active_ = now;
       animator_.set_gaze(finger_.gaze);
       return animator_.set_speaking(reel_.speak);
@@ -298,10 +316,28 @@ void Director::show(double now) {
     stop_demo();
   }
   asleep_ = shut_ || (idle_ > 0 && !shown_.stay_awake && now - last_active_ >= idle_);
-  const Now n = asleep_ ? Now{State::sleeping, 1} : current(now);
+  Now n = asleep_ ? Now{State::sleeping, 1} : current(now);
+  // The weather's reaction stands in for neutral. The temperature's effect replaces the sky's, its movement adds to it,
+  // and its state shows only if the sky's reaction has none.
+  reacting_ = !asleep_ && weather_ && n.state == State::neutral && shown_.caption.empty() && weather::has_weather(worn_.parts);
+  Fx fx = Fx::none;
+  std::optional<Motion> motions[2];
+  std::optional<Point> looks;
+  if (reacting_) {
+    const Reaction &sky = worn_.weather.reactions[static_cast<int>(weather_->sky)];
+    const Reaction *heat = weather_->temperature ? &worn_.weather.reactions[static_cast<int>(*weather_->temperature)] : nullptr;
+    for (const Reaction *r : {heat, &sky})
+      if (r && r->state >= 0) n = {static_cast<State>(r->state), r->intensity};
+    fx = heat && heat->fx != Fx::none ? heat->fx : sky.fx;
+    if (sky.motion >= 0) motions[0] = static_cast<Motion>(sky.motion);
+    if (heat && heat->motion >= 0) motions[1] = static_cast<Motion>(heat->motion);
+    for (const Reaction *r : {heat, &sky})
+      if (r && r->gazes) looks = Point{r->gaze_x, r->gaze_y};
+  }
+  animator_.set_weather(fx, motions[0], motions[1]);
   if (n != posed_) animator_.set_state(n.state, n.intensity);
   posed_ = n;
-  animator_.set_gaze(asleep_ ? std::nullopt : finger_.gaze ? finger_.gaze : shown_.gaze);
+  animator_.set_gaze(asleep_ ? std::nullopt : finger_.gaze ? finger_.gaze : shown_.gaze ? shown_.gaze : looks);
   animator_.set_speaking(!asleep_ && shown_.speaks_until && now < *shown_.speaks_until);
 }
 
@@ -375,7 +411,7 @@ Pose Director::step(double now) {
 }
 
 void Director::write_state(JsonObject out, double now) const {
-  const Now n = current(now);
+  const Now n = reacting_ ? posed_ : current(now);
   const auto ms = [&](double since) { return static_cast<int64_t>((now - since) * 1000 + .5); };
   out["character"] = who_;
   out["state"] = kStateNames[static_cast<int>(n.state)];
@@ -386,5 +422,17 @@ void Director::write_state(JsonObject out, double now) const {
   out["state_ms"] = ms(shown_.started);
   out["last_message_ms"] = ms(last_message_);
   out["asleep"] = asleep_;
+  out["eyes_closed"] = shut_;  // with a two-finger swipe, apart from idle sleep
   out["demo"] = !reel_.scenes.empty();
+  // What is driving the face: the demo reel, a weather reaction, a caller's face or words, or nothing.
+  out["source"] = !reel_.scenes.empty() ? "show" : reacting_ ? "weather" : n.state == State::neutral && shown_.caption.empty() ? "idle" : "message";
+  if (!weather_) {
+    out["weather"] = nullptr;
+    return;
+  }
+  JsonObject w = out["weather"].to<JsonObject>();
+  JsonArray conditions = w["conditions"].to<JsonArray>();
+  conditions.add(kConditionNames[static_cast<int>(weather_->sky)]);
+  if (weather_->temperature) conditions.add(kConditionNames[static_cast<int>(*weather_->temperature)]);
+  w["reacting"] = reacting_;
 }

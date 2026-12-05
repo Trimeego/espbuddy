@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "director.h"
+#include "weather.h"
 
 namespace stage {
 
@@ -23,6 +24,16 @@ void set_brightness(int percent);
 
 // Where a finger is on the panel, and another if there are two. None once they lift.
 void touch(std::optional<face::Point> finger, std::optional<face::Point> second = {});
+
+// The latest live weather, or none to forget it. A reading over 2 hours old is not shown.
+void set_weather(std::optional<weather::Reading> reading);
+// Whether characters react to live weather, and at what temperatures and wind. In the reading's units.
+void set_weather_rules(bool reactions, weather::Limits limits, float windy);
+// Weather from a caller for `seconds`, in place of the live weather. Characters react to it even if reactions are off.
+// None goes back to the live weather.
+void set_manual_weather(std::optional<face::Sky> sky, double seconds = 0);
+// For GET /api/weather: whether the sky is known, the sky, its conditions, and whether a reaction shows.
+void write_weather(JsonObject out);
 
 // Pictures drawn since startup.
 uint32_t frames();

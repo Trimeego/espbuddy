@@ -21,7 +21,7 @@ There is nothing to log in to. The lists below match the firmware this guide cam
 
 ## Characters
 
-![The eleven built-in characters](guide/characters.webp)
+![The thirteen built-in characters](guide/characters.webp)
 
 | Id | Name | Looks like | Mouth | Expressiveness |
 |---|---|---|---|---|
@@ -36,6 +36,10 @@ There is nothing to log in to. The lists below match the firmware this guide cam
 | `alley_cat` | Alley Cat | Hex eyes with slits, brush brows, fang and whiskers. | `fang` | 1 |
 | `cyclops` | Cyclops | One ring eye on a round plate, grille mouth. | `grille` | 1 |
 | `buddy_duck` | Buddy the Duck | Orange bill, rosy cheeks, and feathers that fly off in a fright. | `beak` | 1.1 |
+| `buddy_duck_weather` | Buddy the Weather Duck | Buddy with the sky behind him: sun, clouds, rain, snow and the temperature in the sun. | `beak` | 1.1 |
+| `classic_bot_weather` | Classic Bot Weather | Classic Bot under a pixel sky, with the temperature in the corner. | none | 1 |
+
+The last two show the [weather](#weather).
 
 Leave out `character` to keep whoever is showing. To let your users choose, show them the pictures: `GET /api/characters/<id>/image` returns a PNG and does not change the display. Add `?state=happy` for another expression.
 
@@ -141,7 +145,7 @@ A **caption** is one line of up to 64 characters under the face. If it is too wi
 
 ## Make your own character
 
-The easiest way is the Character Lab at `http://espbuddy.local`, where the display follows your edits. A program can send the same recipe. It has four sections, and anything you leave out gets its default:
+The easiest way is the app at `http://espbuddy.local`, or the Character Lab at `http://espbuddy.local/lab` for every detail. In both, the display can follow your edits. A program can send the same recipe. It has four sections, and anything you leave out gets its default:
 
 ```sh
 curl -X PUT --json '{"name":"Night Owl","parts":{"eye":"ring","pupil":"dot","mouth":"tiny"},"layout":{"eyeScale":1.2},"palette":{"eye":"#ffcc00"},"personality":{"energy":0.4}}' http://espbuddy.local/api/characters/night_owl
@@ -199,6 +203,62 @@ Values: `none`, `round`, `visor`
 
 Values: `none`, `feathers`
 
+The weather parts are drawn only under a sky (see [Weather](#weather)). Each is `none` by default.
+
+**`sun`**: crosses the sky from sunrise to sunset
+
+![Every sun value](guide/sun.webp)
+
+Values: `none`, `disc`, `rays`, `glow`
+
+**`moon`**: crosses the sky at night
+
+![Every moon value](guide/moon.webp)
+
+Values: `none`, `crescent`, `full`
+
+**`cloud`**: more of them as the sky clouds over, drifting faster in wind
+
+![Every cloud value](guide/cloud.webp)
+
+Values: `none`, `puffy`, `pill`, `pixel`
+
+**`fog`**: lies along the bottom of the display, until a strong wind clears it
+
+![Every fog value](guide/fog.webp)
+
+Values: `none`, `bands`, `haze`
+
+**`wind`**: gusts sweep across when it is windy
+
+![Every wind value](guide/wind.webp)
+
+Values: `none`, `streams`, `dashes`
+
+**`rain`**: falls from the clouds
+
+![Every rain value](guide/rain.webp)
+
+Values: `none`, `streaks`, `drops`
+
+**`snow`**: drifts down from the clouds
+
+![Every snow value](guide/snow.webp)
+
+Values: `none`, `dots`, `flakes`
+
+**`lightning`**: flashes twice every four seconds in a storm
+
+![Every lightning value](guide/lightning.webp)
+
+Values: `none`, `bolt`
+
+**`readout`**: where the temperature is written: in the sun, full moon or middle cloud (`in_icon`), in the top corner, or beside a thermometer
+
+![Every readout value](guide/readout.webp)
+
+Values: `none`, `in_icon`, `corner`, `thermometer`
+
 ### Layout
 
 Positions are in pixels on the 480 × 480 display. Eyes and mouth are measured from the middle of the face, with X to the right and Y downward. Brows and cheeks follow the eyes: a larger `browX` moves the brows closer together, and a larger `cheekX` moves the cheeks apart.
@@ -223,6 +283,10 @@ Positions are in pixels on the 480 × 480 display. Eyes and mouth are measured f
 | `cheekY` | -50 to 80 | 0 | Cheeks: Y |
 | `cheekScale` | 0.5 to 1.8 | 1 | Cheeks: size |
 | `blushBase` | 0 to 1 | 0 | Cheeks: resting blush |
+| `skyY` | 20 to 200 | 70 | Sky: how far down from the top the sun, moon and clouds travel |
+| `skyScale` | 0.5 to 1.3 | 1 | Sky: size of everything in it |
+| `skyArc` | 0 to 120 | 36 | Sky: how much higher the sun is at midday |
+| `skySpan` | 80 to 220 | 180 | Sky: how far the sun travels either side of the middle |
 | `mono` | true or false | false | One eye in the middle instead of two |
 
 ### Palette
@@ -239,6 +303,10 @@ Positions are in pixels on the 480 × 480 display. Eyes and mouth are measured f
 | `beak` | `#ffa62b` | Beak |
 | `blush` | `#ff6b8a` | Blush |
 | `fx` | `#ffd166` | Effects |
+| `sun` | `#ffd166` | Sun, and lightning |
+| `moon` | `#e8e4d8` | Moon |
+| `cloud` | `#c9d3de` | Clouds; darker in rain, snow and storms |
+| `weather` | `#9fb3c8` | Wind, fog, rain, snow |
 
 ### Personality
 
@@ -249,6 +317,30 @@ Positions are in pixels on the 480 × 480 display. Eyes and mouth are measured f
 | `expressiveness` | 0.5 to 1.25 | 1 | Multiplies intensity, so the same message looks stronger or milder |
 | `blinkRate` | 0 to 2 | 1 | How often it blinks; 0 for never |
 | `restless` | 0 to 1 | 0.5 | How much the eyes wander |
+
+## Weather
+
+A character with any weather part shows the sky behind its face: the sun or moon moving across it through the day, clouds, wind, rain, snow, fog, lightning and the temperature, each drawn the way the character's parts say. Turn on live weather and choose a place in the app, under Settings, or send weather yourself with [`POST /api/weather`](api.md#weather).
+
+While no message is showing, such a character also rests on a **weather reaction** in place of `neutral`. Here is Buddy the Weather Duck in each:
+
+![Buddy the Weather Duck reacting to the weather](guide/weather.webp)
+
+The sun and moon hide behind thick cloud, rain or snow, and a strong wind clears the fog. The sky's condition is the first that applies of `storm`, `snow`, `rain`, `fog`, `wind`, `sunny` or `cloudy`, and `night`, following what is drawn. Then `hot` or `cold` mixes in, at the temperatures set on the Settings page: its effect replaces the sky's, its motion adds to it, and its state shows only when the sky's reaction has none. Any message wins over the weather, and so does a caption. When a condition starts, its gesture plays, but never over `help` or `error`.
+
+Each reaction can set a state and intensity, an effect, a motion added to the state's own, a gesture, and a gaze. A character's recipe sets them in `weather`; a condition it gives replaces the default for that condition whole:
+
+```json
+"weather": {
+  "storm": {"state": "scared", "intensity": 0.6, "gesture": "startle"},
+  "snow": {"state": "excited", "intensity": 0.5, "gaze": {"x": 0, "y": -0.8}, "gesture": "bounce"},
+  "wind": {"state": "skeptical", "intensity": 0.3, "motion": "sway"},
+  "hot": {"state": "sleepy", "intensity": 0.4, "fx": "sweat"},
+  "cold": {"motion": "tremble"}
+}
+```
+
+By default: storm is `scared` 0.3 with `startle`, snow `curious` 0.4 looking up, rain `sad` 0.2 looking up, fog `confused` 0.2, wind `skeptical` 0.3, sunny `happy` 0.3, hot `sleepy` 0.3 with `sweat`, and cold adds `tremble`. Cloudy and night do nothing. The Character Lab's Weather panel edits them, with a sky preview to try them under.
 
 ## Checklist for your program
 

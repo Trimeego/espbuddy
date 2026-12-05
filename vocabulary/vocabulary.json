@@ -215,6 +215,42 @@
     "flair": {
       "note": "Optional. Feathers fly off when scared or very excited",
       "values": ["none", "feathers"]
+    },
+    "sun": {
+      "note": "Weather. Crosses the sky from sunrise to sunset",
+      "values": ["none", "disc", "rays", "glow"]
+    },
+    "moon": {
+      "note": "Weather. Crosses the sky at night",
+      "values": ["none", "crescent", "full"]
+    },
+    "cloud": {
+      "note": "Weather. More of them as the sky clouds over",
+      "values": ["none", "puffy", "pill", "pixel"]
+    },
+    "fog": {
+      "note": "Weather. Lies along the bottom of the display",
+      "values": ["none", "bands", "haze"]
+    },
+    "wind": {
+      "note": "Weather. Gusts sweep across when it is windy",
+      "values": ["none", "streams", "dashes"]
+    },
+    "rain": {
+      "note": "Weather. Falls from the clouds",
+      "values": ["none", "streaks", "drops"]
+    },
+    "snow": {
+      "note": "Weather. Drifts down from the clouds",
+      "values": ["none", "dots", "flakes"]
+    },
+    "lightning": {
+      "note": "Weather. Flashes now and then in a storm",
+      "values": ["none", "bolt"]
+    },
+    "readout": {
+      "note": "Weather. Where the temperature is written",
+      "values": ["none", "in_icon", "corner", "thermometer"]
     }
   },
   "layout": [
@@ -265,9 +301,19 @@
         "cheekScale": {"label": "Size", "min": 0.5, "max": 1.8, "step": 0.01},
         "blushBase": {"label": "Resting blush", "min": 0, "max": 1, "step": 0.01}
       }
+    },
+    {
+      "label": "Sky",
+      "part": "sky",
+      "fields": {
+        "skyY": {"label": "Height", "min": 20, "max": 200, "step": 1},
+        "skyScale": {"label": "Size", "min": 0.5, "max": 1.3, "step": 0.01},
+        "skyArc": {"label": "Midday rise", "min": 0, "max": 120, "step": 1},
+        "skySpan": {"label": "Travel", "min": 80, "max": 220, "step": 1}
+      }
     }
   ],
-  "palette": {"bg": "Background", "plate": "Plate", "eye": "Eye", "pupil": "Pupil", "iris": "Iris", "hl": "Highlight", "feature": "Brows / mouth", "beak": "Beak", "blush": "Blush", "fx": "Effects"},
+  "palette": {"bg": "Background", "plate": "Plate", "eye": "Eye", "pupil": "Pupil", "iris": "Iris", "hl": "Highlight", "feature": "Brows / mouth", "beak": "Beak", "blush": "Blush", "fx": "Effects", "sun": "Sun", "moon": "Moon", "cloud": "Clouds", "weather": "Wind, fog, rain, snow"},
   "personality": {
     "snappiness": {"label": "How fast it changes", "min": 0, "max": 1},
     "energy": {"label": "Motion amplitude", "min": 0, "max": 1.5},
@@ -275,11 +321,32 @@
     "blinkRate": {"label": "Blinks per cycle", "min": 0, "max": 2},
     "restless": {"label": "Saccades and glances", "min": 0, "max": 1}
   },
+  "weather": {"storm": "Thunderstorm", "snow": "Snow", "rain": "Rain", "fog": "Fog", "wind": "Windy", "sunny": "Sunny", "cloudy": "Cloudy", "night": "Night", "hot": "Hot", "cold": "Cold"},
   "defaults": {
-    "parts": {"eye": "rounded_rect", "pupil": "none", "brow": "flat_bar", "mouth": "none", "cheeks": "none", "plate": "none", "highlight": "off", "flair": "none"},
-    "layout": {"faceX": 0, "faceY": 0, "faceScale": 1, "rotation": 0, "spacing": 100, "eyeX": 0, "eyeY": -30, "eyeScale": 1, "mono": false, "browGap": 30, "browX": 8, "browScale": 1, "mouthX": 0, "mouthY": 120, "mouthScale": 1, "cheekX": 0, "cheekY": 0, "cheekScale": 1, "blushBase": 0},
-    "palette": {"bg": "#0b0d10", "plate": "#16191e", "eye": "#3ee6c4", "pupil": "#0b0d10", "iris": "#3a7bd5", "hl": "#ffffff", "feature": "#3ee6c4", "beak": "#ffa62b", "blush": "#ff6b8a", "fx": "#ffd166"},
-    "personality": {"snappiness": 0.6, "energy": 0.7, "expressiveness": 1, "blinkRate": 1, "restless": 0.5}
+    "parts": {"eye": "rounded_rect", "pupil": "none", "brow": "flat_bar", "mouth": "none", "cheeks": "none", "plate": "none", "highlight": "off", "flair": "none", "sun": "none", "moon": "none", "cloud": "none", "fog": "none", "wind": "none", "rain": "none", "snow": "none", "lightning": "none", "readout": "none"},
+    "layout": {"faceX": 0, "faceY": 0, "faceScale": 1, "rotation": 0, "spacing": 100, "eyeX": 0, "eyeY": -30, "eyeScale": 1, "mono": false, "browGap": 30, "browX": 8, "browScale": 1, "mouthX": 0, "mouthY": 120, "mouthScale": 1, "cheekX": 0, "cheekY": 0, "cheekScale": 1, "blushBase": 0, "skyY": 70, "skyScale": 1, "skyArc": 36, "skySpan": 180},
+    "palette": {"bg": "#0b0d10", "plate": "#16191e", "eye": "#3ee6c4", "pupil": "#0b0d10", "iris": "#3a7bd5", "hl": "#ffffff", "feature": "#3ee6c4", "beak": "#ffa62b", "blush": "#ff6b8a", "fx": "#ffd166", "sun": "#ffd166", "moon": "#e8e4d8", "cloud": "#c9d3de", "weather": "#9fb3c8"},
+    "personality": {"snappiness": 0.6, "energy": 0.7, "expressiveness": 1, "blinkRate": 1, "restless": 0.5},
+    "weather": {
+      "storm": {"state": "scared", "intensity": 0.3, "gesture": "startle"},
+      "snow": {
+        "state": "curious",
+        "intensity": 0.4,
+        "gaze": {"x": 0, "y": -0.8}
+      },
+      "rain": {
+        "state": "sad",
+        "intensity": 0.2,
+        "gaze": {"x": 0, "y": -0.8}
+      },
+      "fog": {"state": "confused", "intensity": 0.2},
+      "wind": {"state": "skeptical", "intensity": 0.3},
+      "sunny": {"state": "happy", "intensity": 0.3},
+      "cloudy": {},
+      "night": {},
+      "hot": {"state": "sleepy", "intensity": 0.3, "fx": "sweat"},
+      "cold": {"motion": "tremble"}
+    }
   },
   "characters": {
     "classic_bot": {
@@ -288,7 +355,8 @@
       "parts": {},
       "layout": {"eyeY": 10},
       "palette": {},
-      "personality": {}
+      "personality": {},
+      "weather": {}
     },
     "energetic_sidekick": {
       "name": "Energetic Sidekick",
@@ -296,7 +364,8 @@
       "parts": {"eye": "tall_oval", "pupil": "dot", "brow": "arched_thin", "highlight": "on"},
       "layout": {"eyeY": 10},
       "palette": {"bg": "#11141d", "eye": "#ffffff", "pupil": "#1b1f2a", "feature": "#ffb02e", "fx": "#ffb02e"},
-      "personality": {"snappiness": 0.85, "energy": 1.1, "expressiveness": 1.1, "restless": 0.7}
+      "personality": {"snappiness": 0.85, "energy": 1.1, "expressiveness": 1.1, "restless": 0.7},
+      "weather": {}
     },
     "stoic_veteran": {
       "name": "Stoic Veteran",
@@ -304,7 +373,8 @@
       "parts": {"eye": "heavy_lid", "pupil": "dot", "brow": "thick_block"},
       "layout": {"eyeY": 10},
       "palette": {"bg": "#121212", "eye": "#e8e2d0", "pupil": "#2a2622", "feature": "#c9b38a", "fx": "#c9b38a"},
-      "personality": {"snappiness": 0.3, "energy": 0.35, "expressiveness": 0.75, "blinkRate": 0.6, "restless": 0.2}
+      "personality": {"snappiness": 0.3, "energy": 0.35, "expressiveness": 0.75, "blinkRate": 0.6, "restless": 0.2},
+      "weather": {}
     },
     "cyber_analyst": {
       "name": "Cyber Analyst",
@@ -312,7 +382,8 @@
       "parts": {"eye": "almond", "pupil": "slit", "brow": "tapered_blade"},
       "layout": {"eyeY": 10},
       "palette": {"bg": "#07090f", "eye": "#7aa2ff", "pupil": "#0a1030", "feature": "#7aa2ff", "fx": "#ff4fd8"},
-      "personality": {"snappiness": 0.9, "energy": 0.5, "expressiveness": 0.9, "restless": 0.85}
+      "personality": {"snappiness": 0.9, "energy": 0.5, "expressiveness": 0.9, "restless": 0.85},
+      "weather": {}
     },
     "tactical_visor": {
       "name": "Tactical Visor",
@@ -320,7 +391,8 @@
       "parts": {"eye": "wide_visor", "brow": "chevron", "mouth": "grille", "plate": "visor"},
       "layout": {"spacing": 110},
       "palette": {"bg": "#101215", "plate": "#040506", "eye": "#ff5a3c", "feature": "#ff5a3c"},
-      "personality": {"energy": 0.5}
+      "personality": {"energy": 0.5},
+      "weather": {}
     },
     "friendly_companion": {
       "name": "Friendly Companion",
@@ -328,7 +400,8 @@
       "parts": {"eye": "soft_circle", "pupil": "iris", "brow": "pill", "mouth": "arc", "cheeks": "blush", "highlight": "on"},
       "layout": {"blushBase": 0.25},
       "palette": {"bg": "#fff3e3", "plate": "#ffe8cc", "eye": "#ffffff", "pupil": "#2b2118", "iris": "#4a90d9", "feature": "#2b2118", "blush": "#ff8a8a", "fx": "#ff9f1c"},
-      "personality": {"snappiness": 0.55, "energy": 0.8}
+      "personality": {"snappiness": 0.55, "energy": 0.8},
+      "weather": {}
     },
     "kawaii_pet": {
       "name": "Kawaii Pet",
@@ -336,7 +409,8 @@
       "parts": {"eye": "anime", "pupil": "iris", "brow": "none", "mouth": "cat", "cheeks": "blush", "highlight": "on"},
       "layout": {"spacing": 105, "eyeY": -20, "eyeScale": 1.1, "mouthY": 110, "blushBase": 0.45},
       "palette": {"bg": "#ffd8e2", "eye": "#ffffff", "pupil": "#1d1430", "iris": "#6b4bd8", "feature": "#3a2340", "blush": "#ff6f91", "fx": "#ff4f8b"},
-      "personality": {"snappiness": 0.8, "energy": 1, "expressiveness": 1.15}
+      "personality": {"snappiness": 0.8, "energy": 1, "expressiveness": 1.15},
+      "weather": {}
     },
     "pixel_pal": {
       "name": "Pixel Pal",
@@ -344,7 +418,8 @@
       "parts": {"eye": "square", "brow": "maro", "mouth": "pixel", "cheeks": "stripes"},
       "layout": {"spacing": 95, "eyeY": -35, "eyeScale": 0.9, "browGap": 26},
       "palette": {"bg": "#0d1a0f", "eye": "#7dff6b", "feature": "#7dff6b", "blush": "#ffb84d", "fx": "#ffe066"},
-      "personality": {"snappiness": 1, "energy": 0.6}
+      "personality": {"snappiness": 1, "energy": 0.6},
+      "weather": {}
     },
     "alley_cat": {
       "name": "Alley Cat",
@@ -352,7 +427,8 @@
       "parts": {"eye": "hexagon", "pupil": "slit", "brow": "brush", "mouth": "fang", "cheeks": "whiskers", "highlight": "on"},
       "layout": {"eyeY": -25, "mouthY": 105, "cheekY": 10},
       "palette": {"bg": "#1a1424", "eye": "#f6d743", "pupil": "#1a1424", "feature": "#f0e6ff", "blush": "#f0e6ff", "fx": "#f6d743"},
-      "personality": {"snappiness": 0.75, "restless": 0.8}
+      "personality": {"snappiness": 0.75, "restless": 0.8},
+      "weather": {}
     },
     "cyclops": {
       "name": "Cyclops",
@@ -360,7 +436,8 @@
       "parts": {"eye": "ring", "pupil": "dot", "mouth": "grille", "plate": "round"},
       "layout": {"eyeY": -40, "eyeScale": 1.25, "mono": true, "mouthY": 125},
       "palette": {"bg": "#050505", "plate": "#141414", "eye": "#ffcc00", "pupil": "#ffcc00", "feature": "#ffcc00", "fx": "#ff6a00"},
-      "personality": {"snappiness": 0.7, "energy": 0.6, "restless": 0.7}
+      "personality": {"snappiness": 0.7, "energy": 0.6, "restless": 0.7},
+      "weather": {}
     },
     "buddy_duck": {
       "name": "Buddy the Duck",
@@ -368,7 +445,48 @@
       "parts": {"eye": "anime", "pupil": "iris", "brow": "arched_thin", "mouth": "beak", "cheeks": "blush", "plate": "round", "highlight": "on", "flair": "feathers"},
       "layout": {"spacing": 88, "eyeY": -42, "eyeScale": 0.72, "browGap": 24, "browScale": 0.8, "mouthY": 62, "mouthScale": 1.35, "cheekX": 22, "cheekY": 4, "cheekScale": 0.8, "blushBase": 0.35},
       "palette": {"bg": "#ffffff", "plate": "#f4f0e6", "eye": "#16302b", "pupil": "#0c1c19", "iris": "#1c3a34", "feature": "#16302b", "blush": "#ff9a8f", "fx": "#f2b632"},
-      "personality": {"snappiness": 0.75, "energy": 1, "expressiveness": 1.1, "blinkRate": 1.1, "restless": 0.6}
+      "personality": {"snappiness": 0.75, "energy": 1, "expressiveness": 1.1, "blinkRate": 1.1, "restless": 0.6},
+      "weather": {}
+    },
+    "buddy_duck_weather": {
+      "name": "Buddy the Weather Duck",
+      "blurb": "Buddy with the sky behind him: sun, clouds, rain, snow and the temperature in the sun.",
+      "parts": {"eye": "anime", "pupil": "iris", "brow": "arched_thin", "mouth": "beak", "cheeks": "blush", "plate": "round", "highlight": "on", "flair": "feathers", "sun": "rays", "moon": "crescent", "cloud": "puffy", "fog": "bands", "wind": "streams", "rain": "drops", "snow": "flakes", "lightning": "bolt", "readout": "in_icon"},
+      "layout": {"faceY": 44, "faceScale": 0.86, "spacing": 88, "eyeY": -42, "eyeScale": 0.72, "browGap": 24, "browScale": 0.8, "mouthY": 62, "mouthScale": 1.35, "cheekX": 22, "cheekY": 4, "cheekScale": 0.8, "blushBase": 0.35, "skyY": 62},
+      "palette": {"bg": "#bfe3f7", "plate": "#f4f0e6", "eye": "#16302b", "pupil": "#0c1c19", "iris": "#1c3a34", "feature": "#16302b", "blush": "#ff9a8f", "fx": "#f2b632", "sun": "#ffc93c", "moon": "#fff3c4", "cloud": "#9fb2c6", "weather": "#4f86b8"},
+      "personality": {"snappiness": 0.75, "energy": 1, "expressiveness": 1.1, "blinkRate": 1.1, "restless": 0.6},
+      "weather": {
+        "storm": {"state": "scared", "intensity": 0.6, "gesture": "startle"},
+        "snow": {
+          "state": "excited",
+          "intensity": 0.5,
+          "gaze": {"x": 0, "y": -0.8},
+          "gesture": "bounce"
+        },
+        "rain": {
+          "state": "sad",
+          "intensity": 0.3,
+          "gaze": {"x": 0, "y": -0.8}
+        },
+        "fog": {"state": "confused", "intensity": 0.3},
+        "wind": {"state": "skeptical", "intensity": 0.3, "motion": "sway"},
+        "sunny": {"state": "happy", "intensity": 0.4},
+        "night": {"state": "sleepy", "intensity": 0.25},
+        "hot": {"state": "sleepy", "intensity": 0.4, "fx": "sweat"}
+      }
+    },
+    "classic_bot_weather": {
+      "name": "Classic Bot Weather",
+      "blurb": "Classic Bot under a pixel sky, with the temperature in the corner.",
+      "parts": {"sun": "disc", "moon": "crescent", "cloud": "pixel", "fog": "bands", "wind": "dashes", "rain": "streaks", "snow": "dots", "lightning": "bolt", "readout": "corner"},
+      "layout": {"eyeY": 40, "skyY": 60},
+      "palette": {"moon": "#d9e2ec", "cloud": "#5d6f82", "weather": "#7fb2e5"},
+      "personality": {},
+      "weather": {
+        "storm": {"state": "scared", "intensity": 0.4, "gesture": "glitch"},
+        "wind": {"state": "focused", "intensity": 0.3, "motion": "scan"},
+        "night": {"state": "sleepy", "intensity": 0.2}
+      }
     }
   }
 }

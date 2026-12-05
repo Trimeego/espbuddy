@@ -9,6 +9,7 @@
 #include "animator.h"
 #include "characters.h"
 #include "recipe.h"
+#include "weather.h"
 
 class Director {
  public:
@@ -27,6 +28,14 @@ class Director {
   void stop_demo();
   int demo_scenes() const { return static_cast<int>(reel_.scenes.size()); }
   double demo_seconds() const { return 2 * reel_.title_time() + reel_.each * demo_scenes(); }
+
+  // The weather outside, or none while it is unknown. A character with weather parts rests on its reaction in place of
+  // neutral while no message is showing, and plays a condition's gesture when the condition starts. Gestures do not play
+  // when the weather first becomes known, unless `announce` (someone chose this weather to see what happens).
+  void set_weather(std::optional<weather::Conditions> conditions, double now, bool announce = false);
+  const std::optional<weather::Conditions> &weather() const { return weather_; }
+  // Whether the face shows a weather reaction now.
+  bool reacting() const { return reacting_; }
 
   // The face falls asleep after this long without a message or touch. 0 for never.
   void set_idle(double seconds) { idle_ = seconds; }
@@ -80,6 +89,7 @@ class Director {
   void wake(double now);    // to neutral, because what showed before is old
   void expire(double now);  // moves on from a face whose time is up
   void show(double now);
+  bool urgent() const;  // help or an error is showing
   void wear(const face::Character &look);
   bool show_reel(double now);  // false once it is over
 
@@ -115,5 +125,7 @@ class Director {
     float lids = 0;                  // how far they closed them, from 0 to 1
   } finger_;
   bool shut_ = false;
+  std::optional<weather::Conditions> weather_;
+  bool reacting_ = false;
   float lids_ = 0;  // catches up with the fingers
 };

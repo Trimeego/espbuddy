@@ -17,6 +17,7 @@
 #include "esp_timer.h"
 #include "mbedtls/base64.h"
 #include "frame.h"
+#include "live_weather.h"
 #include "names.h"
 #include "pages.gen.h"
 #include "png.h"
@@ -323,6 +324,45 @@ esp_err_t patch_settings(httpd_req_t *request) {
   return send_settings(request, settings);
 }
 
+esp_err_t get_weather(httpd_req_t *request) {
+  const Settings settings = load_settings();
+  JsonDocument body;
+  body["enabled"] = settings.weather;
+  body["place"] = settings.weather_place;
+  live_weather::write(body.as<JsonObject>());
+  stage::write_weather(body.as<JsonObject>());
+  return send(request, "200 OK", body);
+}
+
+// Weather from a caller, to try how characters react: {"condition": "rain", "temperature": 41, "duration_ms": 60000}.
+esp_err_t post_weather(httpd_req_t *request) {
+  JsonDocument message;
+  if (!read_body(request, message)) return ESP_OK;
+  const Settings settings = load_settings();
+  const char *condition = message["condition"] | "";
+  std::optional<face::Sky> sky = weather::typical_sky(condition);
+  if (!sky) return fail(request, "422 Unprocessable Content", "invalid", "must be storm, snow, rain, fog, wind, sunny, cloudy or night", "condition");
+  sky->unit = settings.weather_units == 'c' ? 'C' : 'F';
+  sky->temperature = sky->unit == 'C' ? 21 : 70;
+  if (!message["temperature"].isNull()) {
+    if (!message["temperature"].is<float>()) return fail(request, "422 Unprocessable Content", "invalid", "must be a number", "temperature");
+    sky->temperature = message["temperature"].as<float>();
+  }
+  double ms = 10 * 60 * 1000;
+  if (!message["duration_ms"].isNull()) {
+    ms = message["duration_ms"] | -1.0;
+    if (!message["duration_ms"].is<double>() || ms < 1000 || ms > 24 * 60 * 60 * 1000.0)
+      return fail(request, "422 Unprocessable Content", "invalid", "must be from 1000 to 86400000", "duration_ms");
+  }
+  stage::set_manual_weather(sky, ms / 1000);
+  return get_weather(request);
+}
+
+esp_err_t delete_weather(httpd_req_t *request) {
+  stage::set_manual_weather(std::nullopt);
+  return get_weather(request);
+}
+
 // ---- protected ----
 
 // Answers the request and returns false if the caller may not go on.
@@ -444,6 +484,14 @@ esp_err_t handle(httpd_req_t *request) {
   }
   for (const Page &page : kPages)
     if (path == page.path) return request->method == HTTP_GET ? send_page(request, page) : wrong_method(request);
+  // Pages that moved into the app (docs/decisions/0004-companion-app.md).
+  constexpr std::pair<std::string_view, const char *> kMoved[] = {{"/settings", "/#/settings"}, {"/demo", "/#/play/demo"}};
+  for (const auto &[from, to] : kMoved)
+    if (path == from && request->method == HTTP_GET) {
+      httpd_resp_set_status(request, "302 Found");
+      httpd_resp_set_hdr(request, "Location", to);
+      return httpd_resp_sendstr(request, "It moved into the app.");
+    }
   const struct {
     httpd_method_t method;
     std::string_view path;
@@ -457,6 +505,9 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_POST, "/api/demo", post_demo},
       {HTTP_DELETE, "/api/demo", stop_demo},
       {HTTP_GET, "/api/characters", get_characters},
+      {HTTP_GET, "/api/weather", get_weather},
+      {HTTP_POST, "/api/weather", post_weather},
+      {HTTP_DELETE, "/api/weather", delete_weather},
       {HTTP_GET, "/api/settings", get_settings},
       {HTTP_PATCH, "/api/settings", patch_settings},
       {HTTP_GET, "/api/wifi", get_wifi},

@@ -1,6 +1,8 @@
 #include "face.h"
 
 #include <algorithm>
+#include <array>
+#include <cstdio>
 #include <cmath>
 #include <initializer_list>
 
@@ -289,6 +291,216 @@ void mouth_shape(Canvas &c, float w, float ly, float ry, float cx, float up, flo
 Color shade(Color c, float k) {
   const auto part = [k](uint8_t v) { return static_cast<uint8_t>(static_cast<float>(v) * k + .5f); };
   return {part(c.r), part(c.g), part(c.b)};
+}
+
+// ---- sky ----
+
+Color ink_on(Color c) { return c.r * 299 + c.g * 587 + c.b * 114 > 140000 ? Color{0, 0, 0} : Color{255, 255, 255}; }
+
+Color mix(Color a, Color b, float k) {
+  const auto part = [k](uint8_t x, uint8_t y) { return static_cast<uint8_t>(std::floor(static_cast<float>(x) * (1 - k) + static_cast<float>(y) * k + .5f)); };
+  return {part(a.r, b.r), part(a.g, b.g), part(a.b, b.b)};
+}
+
+int cloud_count(const Sky &sky) { return sky.clouds < .15f ? 0 : sky.clouds < .45f ? 1 : sky.clouds < .75f ? 2 : 3; }
+
+int rounded(float x) { return static_cast<int>(std::floor(x + .5f)); }
+
+void draw_cloud(Canvas &c, Cloud type, float x, float y, float w, Color color) {
+  if (type == Cloud::puffy) {
+    for (const auto [dx, dy, r] : {std::array{-.28f, .02f, .24f}, std::array{0.0f, -.1f, .32f}, std::array{.27f, .03f, .22f}}) dot(c, x + dx * w, y + dy * w, r * w, color);
+    c.fill_rect(x - .28f * w, y - .02f * w, .55f * w, .24f * w, color);
+  } else if (type == Cloud::pill) {
+    c.round_rect(x - .5f * w, y - .06f * w, w, .26f * w, .13f * w);
+    c.fill(color);
+    c.round_rect(x - .26f * w, y - .26f * w, .56f * w, .24f * w, .12f * w);
+    c.fill(color);
+  } else {
+    const float b = static_cast<float>(rounded(w / 8)), l = static_cast<float>(rounded(x)) - 4 * b, t = static_cast<float>(rounded(y)) - 2 * b;
+    for (const auto [r, a, e] : {std::array{0, 2, 5}, std::array{1, 1, 7}, std::array{2, 0, 8}})
+      c.fill_rect(l + static_cast<float>(a) * b, t + static_cast<float>(r) * b, static_cast<float>(e - a) * b, b, color);
+  }
+}
+
+void draw_sky(Canvas &c, const Character &ch, const Sky &sky, double t) {
+  const Parts &pt = ch.parts;
+  const Layout &l = ch.layout;
+  const Palette &pal = ch.palette;
+  const float s = l.sky_scale, top = -240 + l.sky_y, u = std::clamp(sky.sun, 0.0f, 1.0f);
+  const float ox = static_cast<float>(rounded(-l.sky_span + 2 * l.sky_span * u)), oy = static_cast<float>(rounded(top - l.sky_arc * std::sin(kPi * u))), orb_r = 30 * s;
+  // One kind of rain or snow at a time, and no fog with either or in a strong wind, so a busy sky fits on the canvas.
+  const float rain = sky.rain > sky.snow ? sky.rain : 0, snow = rain > 0 ? 0 : sky.snow;
+  const float fog = rain > 0 || snow > 0 || sky.wind >= 1.0f / 3 ? 0 : sky.fog;
+  const bool wet = rain > 0 || snow > 0;
+  const bool clear = sky.clouds < .85f && !wet;  // a thick cover, rain or snow hides the sun and the moon
+  const bool sun = clear && sky.day && pt.sun != Sun::none, moon = clear && !sky.day && pt.moon != Moon::none;
+  const int n = pt.cloud == Cloud::none ? 0 : std::min(wet || fog > 0 ? 2 : 3, cloud_count(sky));  // two clouds, at most, over rain, snow or fog
+  const Color cloud_color = sky.storm ? shade(pal.cloud, .62f) : rain > .5f || snow > .5f ? shade(pal.cloud, .82f) : pal.cloud;
+  const double speed = 6 + 30 * static_cast<double>(sky.wind), drift = std::floor(t * speed);
+  struct Puff {
+    float x, y, w;
+  } clouds[3];
+  const Puff *middle = nullptr;
+  for (int i = 0; i < n; i++) {
+    const float w = 150 * s * std::array{1.0f, .8f, .64f}[i];
+    const double offset = std::array{300, 150, 430}[i];
+    clouds[i] = {-240 - w / 2 + static_cast<float>(std::fmod(offset + drift, 480.0 + static_cast<double>(w))), top + std::array{10, -14, 28}[i] * s, w};
+    if (!middle || std::fabs(clouds[i].x) < std::fabs(middle->x)) middle = &clouds[i];  // the temperature goes in the cloud nearest the middle
+  }
+
+  // The sun or the moon.
+  if (sun && pt.sun == Sun::glow) {
+    c.set_alpha(.25f);
+    dot(c, ox, oy, orb_r * 1.5f, pal.sun);
+    c.set_alpha(1);
+  }
+  if (sun) {
+    dot(c, ox, oy, pt.sun == Sun::rays ? orb_r * .78f : orb_r, pal.sun);
+    if (pt.sun == Sun::rays) {
+      const float spin = static_cast<float>(std::floor(t * 2) / 2 * .3);
+      for (int i = 0; i < 8; i++) {
+        const float a = spin + static_cast<float>(i) * kTau / 8;
+        polygon(c, {{ox + std::cos(a) * orb_r * 1.5f, oy + std::sin(a) * orb_r * 1.5f},
+                    {ox + std::cos(a + .14f) * orb_r * 1.02f, oy + std::sin(a + .14f) * orb_r * 1.02f},
+                    {ox + std::cos(a - .14f) * orb_r * 1.02f, oy + std::sin(a - .14f) * orb_r * 1.02f}});
+        c.fill(pal.sun);
+      }
+    }
+  }
+  if (moon) {
+    const float r = orb_r * .9f;
+    if (pt.moon == Moon::crescent) {
+      c.begin_path();
+      c.move_to(ox, oy - r);
+      c.ellipse(ox, oy, r, r, -kPi / 2, kPi / 2);
+      c.quad_to(ox + r * .7f, oy, ox, oy - r);
+      c.fill(pal.moon);
+    } else {
+      dot(c, ox, oy, r, pal.moon);
+      for (const auto [dx, dy, k] : {std::array{-.3f, -.25f, .22f}, std::array{.25f, .15f, .16f}, std::array{-.1f, .4f, .12f}})
+        dot(c, ox + dx * r, oy + dy * r, k * r, shade(pal.moon, .8f));
+    }
+  }
+  for (int i = 0; i < n; i++) draw_cloud(c, pt.cloud, clouds[i].x, clouds[i].y, clouds[i].w, cloud_color);
+
+  // Lightning, in two quick flashes every four seconds.
+  const float flash = cycle(t, .25);
+  if (sky.storm && pt.lightning == Lightning::bolt && (flash < .06f || (flash > .09f && flash < .13f))) {
+    const float x = middle ? middle->x : 60 * s, y = middle ? middle->y + .16f * middle->w : top + 10 * s, k = 1.2f * s;
+    c.begin_path();
+    for (const auto [a, b] : {std::array{0, 0}, {-14, 26}, {-2, 26}, {-12, 52}, {16, 18}, {3, 18}, {12, 0}})
+      c.line_to(x + static_cast<float>(a) * k, y + static_cast<float>(b) * k);
+    c.close_path();
+    c.fill(pal.sun);
+  }
+
+  // Rain and snow fall under the clouds.
+  const auto fall = [&](int k, double hz) -> std::array<float, 2> {
+    const float q = cycle(t, hz, k * .37), g = static_cast<float>(std::fmod(k * .618, 1.0));
+    if (n) {
+      const Puff &p = clouds[k % n];
+      return {p.x + (g - .5f) * p.w * .8f, p.y + .2f * p.w + q * 70 * s};
+    }
+    return {-l.sky_span + g * 2 * l.sky_span, top + q * 70 * s};
+  };
+  if (rain > 0 && pt.rain != Rain::none)
+    for (int k = 0, count = rounded(3 + rain * 4); k < count; k++) {
+      const auto [fx, fy] = fall(k, 1.1);
+      const float x = static_cast<float>(rounded(fx)), y = static_cast<float>(rounded(fy));
+      if (pt.rain == Rain::streaks) {
+        const float dx = -(5 + 8 * sky.wind) * s, h = 1.5f * s;
+        polygon(c, {{x - h, y}, {x + h, y}, {x + dx + h, y + 14 * s}, {x + dx - h, y + 14 * s}});
+        c.fill(pal.weather);
+      } else {
+        drop(c, x, y, 4 * s, pal.weather);
+      }
+    }
+  if (snow > 0 && pt.snow != Snow::none)
+    for (int k = 0, count = rounded(3 + snow * 6); k < count; k++) {
+      const auto [fx, fy] = fall(k, .25);
+      const float x = static_cast<float>(rounded(fx + static_cast<float>(std::sin(std::floor(t * 8) / 8 * 1.3 + k)) * 8 * s)), y = static_cast<float>(rounded(fy));
+      if (pt.snow == Snow::dots) {
+        dot(c, x, y, 3.5f * s, pal.weather);
+        continue;
+      }
+      for (int j = 0; j < 3; j++) {
+        const float a = static_cast<float>(j) * kPi / 3 + static_cast<float>(k), ux = std::cos(a) * 8 * s, uy = std::sin(a) * 8 * s,
+                    vx = -std::sin(a) * 1.1f * s, vy = std::cos(a) * 1.1f * s;
+        polygon(c, {{x + ux + vx, y + uy + vy}, {x - ux + vx, y - uy + vy}, {x - ux - vx, y - uy - vy}, {x + ux - vx, y + uy - vy}});
+        c.fill(pal.weather);
+      }
+    }
+
+  // Gusts sweep across.
+  if (sky.wind > 0 && pt.wind != Wind::none) {
+    const int count = std::min(pt.wind == Wind::streams ? (wet || n >= 2 ? 1 : 2) : 3, 1 + static_cast<int>(std::floor(sky.wind * 2.5f)));
+    const float len = 120 * s;
+    const double go = std::floor(t * (140 + 80 * static_cast<double>(sky.wind)));
+    c.set_alpha(.75f);
+    for (int k = 0; k < count; k++) {
+      const float x = -240 - len + static_cast<float>(std::fmod(k * 211 + go, 480.0 + static_cast<double>(len))), y = top + std::array{30, -6, 54}[k] * s;
+      c.begin_path();
+      if (pt.wind == Wind::streams) {
+        c.move_to(x, y);
+        c.cubic_to(x + len * .3f, y - 10 * s, x + len * .6f, y + 10 * s, x + len * .85f, y);
+        c.ellipse(x + len * .85f, y - 9 * s, 9 * s, 9 * s, kPi / 2, kPi / 2 + 1.6f * kPi);
+      } else {
+        for (int d = 0; d < 3; d++) {
+          c.move_to(x + static_cast<float>(d) * 22 * s, y + static_cast<float>(d - 1) * 9 * s);
+          c.line_to(x + static_cast<float>(d) * 22 * s + len * .45f, y + static_cast<float>(d - 1) * 9 * s);
+        }
+      }
+      c.stroke(pal.weather, 4 * s);
+    }
+    c.set_alpha(1);
+  }
+
+  // Fog lies along the bottom, under the face.
+  if (fog > 0 && pt.fog != Fog::none) {
+    const float a = .3f + .45f * fog;
+    for (int k = 0; k < 3; k++) {
+      const float kf = static_cast<float>(k);
+      if (pt.fog == Fog::haze) {
+        c.set_alpha(a * (.25f + kf * .15f));
+        c.fill_rect(-240, 240 - (84 - kf * 28) * s, 480, (84 - kf * 28) * s, pal.weather);
+      } else {
+        const float w = std::array{380, 300, 420}[k] * s, x = static_cast<float>(rounded(-w / 2 + static_cast<float>(std::sin(std::floor(t * 4) / 4 * .4 + k * 2)) * 14));
+        c.set_alpha(a);
+        c.round_rect(x, 240 - (78 - kf * 24) * s, w, 14 * s, 7 * s);
+        c.fill(pal.weather);
+      }
+    }
+    c.set_alpha(1);
+  }
+
+  // The temperature.
+  if (pt.readout == Readout::none) return;
+  char text[16];
+  std::snprintf(text, sizeof text, "%d°", rounded(sky.temperature));
+  Readout place = pt.readout;
+  if (place == Readout::in_icon) {
+    float hx = 0, hy = 0;
+    Color host;
+    // A crescent leaves most of its circle empty, so the temperature goes in a cloud or the corner instead.
+    if (sky.clouds < .6f && (sun || (moon && pt.moon != Moon::crescent))) hx = ox, hy = oy, host = sun ? pal.sun : pal.moon;
+    else if (middle) hx = middle->x, hy = middle->y + .04f * middle->w, host = cloud_color;
+    else place = Readout::corner;
+    if (place == Readout::in_icon) {
+      const float size = 22 * s;
+      return draw_text(c, text, hx - text_width(text, size) / 2, hy + size * .36f, size, ink_on(host));
+    }
+  }
+  if (place == Readout::corner) return draw_text(c, text, 222 - text_width(text, 26), -200, 26, ink_on(pal.bg));
+  const float f = sky.unit == 'C' ? sky.temperature * 9 / 5 + 32 : sky.temperature, level = std::clamp(f / 100, 0.0f, 1.0f);
+  const Color color = mix({0x4a, 0xa3, 0xff}, {0xff, 0x5a, 0x4a}, level);
+  const float x = 212, y = -222, h = 80 * s, m = (h - 8 * s) * level + 4 * s;
+  c.set_alpha(.35f);
+  c.round_rect(x - 8 * s, y, 16 * s, h, 8 * s);
+  c.fill(pal.weather);
+  c.set_alpha(1);
+  c.fill_rect(x - 4 * s, y + h - m, 8 * s, m, color);
+  dot(c, x, y + h + 6 * s, 11 * s, color);
+  draw_text(c, text, x - 18 * s - text_width(text, 24), y + h * .5f + 9, 24, ink_on(pal.bg));
 }
 
 void draw_beak(Canvas &c, const Pose &p, Color color) {
@@ -631,7 +843,7 @@ Touched touched(const Character &ch, Point at, int quarter_turns) {
           from_eye < eye.w / 2 + kFinger && std::fabs(fy) < eye.h / 2 + kFinger};
 }
 
-void draw(Canvas &c, const Character &ch, const Pose &p, double t, int quarter_turns) {
+void draw(Canvas &c, const Character &ch, const Pose &p, double t, int quarter_turns, const Sky *sky) {
   const auto &pal = ch.palette;
   const auto &l = ch.layout;
   c.begin(pal.bg, quarter_turns);
@@ -639,6 +851,12 @@ void draw(Canvas &c, const Character &ch, const Pose &p, double t, int quarter_t
   c.translate(240, 240);
   c.rotate(radians(l.rotation));
   if (ch.parts.plate == Plate::round) dot(c, 0, 0, 226, pal.plate);
+  if (sky) {
+    c.save();
+    c.rotate(-radians(l.rotation));
+    draw_sky(c, ch, *sky, t);
+    c.restore();
+  }
   c.translate(l.face_x + p.head_x, l.face_y + p.head_y);
   c.rotate(radians(p.head_rot));
   c.scale(l.face_scale, l.face_scale);

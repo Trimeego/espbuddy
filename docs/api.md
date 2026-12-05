@@ -64,14 +64,49 @@ curl http://espbuddy.local/api/state
 ```json
 {
   "character": "alley_cat", "state": "curious", "requested_state": "curious",
-  "intensity": 0.7, "caption": "Hello there", "caller": "",
-  "state_ms": 1250, "last_message_ms": 1250, "asleep": false, "demo": false
+  "intensity": 0.7, "caption": "Hello there", "caller": "CI", "source": "message",
+  "state_ms": 1250, "last_message_ms": 1250, "asleep": false, "eyes_closed": false, "demo": false,
+  "weather": {"conditions": ["rain", "cold"], "reacting": false}
 }
 ```
 
+`source` says what is driving the face: `message` while a caller's face or words show, `show` during the demo reel, `weather` while a weather reaction is the resting face, and `idle` otherwise. `caller` stays after a timed face ends, so `source` is the way to tell whether a caller is still using the display.
+
+`asleep` is true while the face sleeps, either after `idle_minutes` or because someone closed its eyes with a two-finger swipe down; `eyes_closed` is true only for the second, and a tap on the screen opens them.
+
+`weather` is `null` until the weather is known. While `reacting`, `state` is the character's weather reaction and `requested_state` is still what was asked for.
+
+## Weather
+
+Characters with weather parts (sun, moon, clouds, fog, wind, rain, snow, lightning or a temperature readout) show the sky behind their face. While no message is showing, they also rest on their weather reaction in place of `neutral`. Turn on live weather and choose a place in the app, under Settings; it comes from [Open-Meteo](https://open-meteo.com) every 15 minutes.
+
+```sh
+curl http://espbuddy.local/api/weather
+```
+
+```json
+{
+  "enabled": true, "place": "Paris, Île-de-France, FR", "age_s": 412, "summary": "Light rain, 41°F", "error": "",
+  "reading": {"time": 1796500800, "temperature": 41.3, "code": 61, "clouds": 0.72, "wind": 23.4, "unit": "F"},
+  "known": true, "manual_ms": 0, "reacting": true, "conditions": ["rain", "cold"],
+  "sky": {"day": true, "sun": 0.67, "clouds": 0.8, "wind": 0.42, "fog": 0, "rain": 0.4, "snow": 0, "storm": false, "temperature": 41.3, "unit": "F"}
+}
+```
+
+`error` says why there is no reading, or what went wrong with the last one. A reading over 2 hours old is not shown.
+
+To try how characters react, send weather for a while. It works with live weather off too, and characters react to it even if reactions are off:
+
+```sh
+curl -X POST --json '{"condition":"storm","temperature":96,"duration_ms":60000}' http://espbuddy.local/api/weather
+curl -X DELETE http://espbuddy.local/api/weather   # back to the live weather
+```
+
+`condition` is `storm`, `snow`, `rain`, `fog`, `wind`, `sunny`, `cloudy` or `night`. `temperature` is in the settings' units, 70°F or 21°C by default. `duration_ms` is from 1 second to 24 hours, 10 minutes by default.
+
 ## Play a demo reel
 
-Every character and every expression, a second each, with captions. The page at `http://espbuddy.local/demo` has the same options as buttons.
+Every character and every expression, a second each, with captions. The app has the same options under Play, Demo reel.
 
 ```sh
 curl -X POST http://espbuddy.local/api/demo
@@ -109,7 +144,7 @@ curl http://espbuddy.local/api/characters/cyclops
 
 ## Save your own characters
 
-The easiest way is the Character Lab, at `http://espbuddy.local`. To do it from a program, send a recipe. Anything you leave out gets a default:
+The easiest way is the app, at `http://espbuddy.local`, or the Character Lab at `http://espbuddy.local/lab` for every detail. To do it from a program, send a recipe. Anything you leave out gets a default:
 
 ```sh
 curl -X PUT --json '{"name":"Night Owl","parts":{"eye":"ring"},"palette":{"bg":"#0b0d10","eye":"#ffcc00"}}' http://espbuddy.local/api/characters/night_owl
@@ -143,6 +178,14 @@ curl -X PATCH --json '{"brightness":60,"default_character":"alley_cat"}' http://
 | `orientation` | 0, 90, 180 or 270 degrees. 180 by default, which is upright in the [printed enclosure](../enclosure/README.md) |
 | `brightness` | 5 to 100 percent |
 | `idle_minutes` | Before the face falls asleep; 0 for never |
+| `weather` | `true` to fetch live weather. Off by default |
+| `weather_place` | The place's name, for people |
+| `weather_lat`, `weather_lon` | Where the weather is fetched for |
+| `weather_units` | `"f"` for °F and mph, or `"c"` for °C and km/h. Changing it alone converts the three limits below |
+| `weather_reactions` | `false` to show the sky without characters reacting |
+| `weather_hot`, `weather_cold` | At or above `weather_hot` characters react to heat, at or below `weather_cold` to cold. 85 and 40 by default |
+| `weather_windy` | Wind speed at which characters react to wind. 20 by default |
+| `time_zone` | The place's time zone, such as `"America/Chicago"`, for local time. `""`, the default, is UTC. The app sets it with the place. The device sets its clock only while live weather is on |
 
 If any value is wrong, nothing changes.
 
