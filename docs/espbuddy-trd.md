@@ -219,6 +219,7 @@ Times are ages in milliseconds, so the device needs no clock. While asleep, `sta
 - **Staying awake:** a message that asks for `help`, or for `error` or any of its aliases, does not sleep. `stay_awake` overrides this either way for any message. Other words for `confused`, such as `huh`, sleep normally.
 - **Waking:** a message shows what it asks for. A touch, or a message without a state, returns to neutral, because the earlier expression is old.
 - **Touch:** eyes follow a finger. A tap on an eye blinks; a tap elsewhere startles. The first touch while asleep only wakes it. Touch never changes the caller's state.
+- **Closed eyes:** the eyelids follow two fingers down, and the backlight goes off. Only a tap, two fingers moving up, or a restart open them. Messages are kept until then. The processor stays on, because the touchscreen cannot wake it.
 
 ### 3.6. Setup, updates and recovery
 

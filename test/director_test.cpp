@@ -290,10 +290,82 @@ void touching() {
     }
 }
 
+void closing_eyes() {
+  for (int turns = 0; turns < 4; turns++) {
+    Device d;
+    d.director.set_idle(900);
+    // Moves fingers down the picture, or up, however the picture is turned.
+    const auto at = [&](float x, float y) {
+      x -= 240, y -= 240;
+      for (int i = turns; i < 4; i++) std::swap(x, y), y = -y;
+      return face::Point{x + 240, y + 240};
+    };
+    const auto swipe = [&](float from, float to, bool two = true, bool lift = true) {
+      d.director.touch(at(140, from), turns, d.now);  // one finger always lands first
+      for (int i = 0; i <= 10; i++) {
+        const float y = from + (to - from) * static_cast<float>(i) / 10;
+        d.wait(.03).director.touch(at(140, y), turns, d.now, two && i != 5 ? std::optional(at(340, y)) : std::nullopt);
+      }
+      if (lift) d.director.touch({}, turns, d.now);
+      for (int i = 0; i < 10; i++) d.wait(.03);
+    };
+    const auto lids = [&] { return d.director.step(d.now).blink; };
+
+    d.send(R"({"state":"happy"})");
+    swipe(150, 350, false);
+    CHECK(!d.director.shut());
+    swipe(350, 150);
+    CHECK(!d.director.shut());
+    swipe(200, 240);
+    CHECK(!d.director.shut());
+
+    // The lids follow the fingers, and stay shut.
+    swipe(200, 280, true, false);
+    CHECK(!d.director.shut() && lids() > .45f && lids() < .99f);
+    d.director.touch({}, turns, d.now);
+    d.wait(1);
+    swipe(150, 350);
+    CHECK(d.director.shut() && d.get("asleep") == "true" && lids() > .99f);
+
+    // A tap opens them, and so do two fingers moving up. A finger that stays, or more of the same swipe, does not.
+    const auto hold = [&](double seconds) {
+      d.director.touch(at(240, 240), turns, d.now);
+      d.wait(seconds).director.touch(at(240, 240), turns, d.now);
+      d.director.touch({}, turns, d.now);
+      d.wait(.1);
+    };
+    hold(1);
+    swipe(150, 350);
+    d.wait(5000);
+    CHECK(d.director.shut() && d.get("asleep") == "true" && lids() > .99f);
+    hold(.1);
+    CHECK(!d.director.shut() && d.get("asleep") == "false" && d.get("state") == "neutral");
+    for (int i = 0; i < 60; i++) d.wait(.03);
+    CHECK(d.get("asleep") == "false");
+    swipe(150, 350);
+    swipe(350, 150);
+    CHECK(!d.director.shut() && d.get("asleep") == "false");
+
+    // A message waits until they open.
+    swipe(150, 350);
+    d.wait(10).send(R"({"state":"help"})").wait(10);
+    CHECK(d.director.shut() && d.get("asleep") == "true" && d.get("requested_state") == "help");
+    d.play("{}").wait(1);
+    CHECK(d.director.shut() && lids() > .99f);
+    d.director.stop_demo();
+    d.send(R"({"caption":"Hi"})");
+    swipe(350, 300);  // not far enough
+    CHECK(d.director.shut());
+    hold(.1);
+    CHECK(!d.director.shut() && d.get("asleep") == "false" && d.get("requested_state") == "help");
+  }
+}
+
 }  // namespace
 
 int main() {
   touching();
+  closing_eyes();
   sleeping();
   demo();
   replacing();

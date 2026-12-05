@@ -273,3 +273,9 @@ After 15 minutes without a message or a touch, the face falls asleep and the dis
 - `help`, and `error` under any of its names, stay on the display. To keep another face up, send `"stay_awake":true`.
 - While it sleeps, `/api/state` reports `"asleep": true` and still has the last state a program set.
 - The first touch only wakes it, to neutral.
+
+### Close its eyes
+
+Swipe down with two fingers to close the eyes. The display goes dark and stays dark until you tap it, swipe up with two fingers, or restart the device.
+
+Messages do not wake it. `/api/state` reports `"asleep": true`, and what you send shows when the eyes open. Without a message, they open to neutral.

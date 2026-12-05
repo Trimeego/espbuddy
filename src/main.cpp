@@ -37,9 +37,9 @@ void watch_touch(void *) {
   if (!touch::init()) return vTaskDelete(nullptr);
   constexpr int kMisses = 3;  // the touchscreen sometimes has nothing new while a finger is down
   for (int misses = kMisses;; vTaskDelay(pdMS_TO_TICKS(25))) {
-    uint16_t x, y;
-    if (touch::read(x, y)) {
-      stage::touch(face::Point{static_cast<float>(x), static_cast<float>(y)});
+    face::Point fingers[2];
+    if (const int count = touch::read(fingers)) {
+      stage::touch(fingers[0], count > 1 ? std::optional(fingers[1]) : std::nullopt);
       misses = 0;
     } else if (misses < kMisses && ++misses == kMisses) {
       stage::touch({});
