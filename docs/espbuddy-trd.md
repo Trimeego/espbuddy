@@ -214,7 +214,7 @@ Times are ages in milliseconds, so the device needs no clock. While asleep, `sta
 
 - **Startup:** the default character, neutral. Callers' changes are not remembered.
 - **Caption:** one upright line at the bottom, on a pill in the background color with readable contrast whatever the palette. Text that does not fit ends in an ellipsis. Supports Latin-1 characters, dashes and curly quotes; others show as `?`.
-- **Orientation:** a device setting of 0, 90, 180 or 270 degrees that turns everything, including captions and touch. A character's own `rotation` is part of its art and turns only the face.
+- **Orientation:** a device setting of 0, 90, 180 (the default) or 270 degrees that turns everything, including captions and touch. A character's own `rotation` is part of its art and turns only the face.
 - **Sleep:** after 15 minutes without a message or touch (adjustable, 0 for never), the face changes to `sleeping` and the backlight dims to 10%.
 - **Staying awake:** a message that asks for `help`, or for `error` or any of its aliases, does not sleep. `stay_awake` overrides this either way for any message. Other words for `confused`, such as `huh`, sleep normally.
 - **Waking:** a message shows what it asks for. A touch, or a message without a state, returns to neutral, because the earlier expression is old.
