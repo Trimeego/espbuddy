@@ -180,6 +180,12 @@ async function act(run, done) {
 }
 const express = (message, done) => act(() => api('express', {...message, ...(message.state && {caller: APP})}), done);
 
+// A place's name as typed, and with Saint and St. swapped (Sainte and Ste. too), for the place search.
+const spellings = name => {
+  const swaps = [[/^saint(e?)\s+/i, (m, e) => `St${e}. `], [/^st(e?)\.?\s+/i, (m, e) => `Saint${e} `]];
+  return [name, ...swaps.filter(([re]) => re.test(name)).map(([re, to]) => name.replace(re, to))];
+};
+
 /* ---------------- Home ---------------- */
 const FEELINGS = ['happy', 'excited', 'love', 'curious', 'thinking', 'surprised', 'smug', 'sleepy', 'sad', 'angry'];
 const TRICKS = ['wink', 'nod', 'shake', 'bounce', 'eyeroll', 'sigh'];
@@ -380,7 +386,7 @@ pages.weather = () => { const s = S.settings, w = S.weather, f = s.weather_units
   const zoneList = tz ? [...new Set(['', s.time_zone, ...zones])] : [];
   return sub('Weather and place', `
   <section class="card"><h2>Where</h2><p>${s.weather_place ? `<b>${esc(s.weather_place)}</b>` : '<span class="mute">No place yet.</span>'}${w.known && w.summary && !(w.manual_ms > 0) ? ` <span class="mute">· ${esc(w.summary)}, ${Math.max(0, Math.round(w.age_s / 60))} min ago</span>` : w.error && s.weather_place ? ` <span class="mute">· ${esc(w.error)}</span>` : ''}</p>
-   <form class="row" data-form="place"><input type="search" name="place" placeholder="A town, city or postcode" maxlength="80" aria-label="Town, city or postcode" style="flex:1 1 180px" autocomplete="off"><button>Find</button></form>
+   <form class="row" data-form="place"><input type="search" name="place" placeholder="A town, city or zip code" maxlength="80" aria-label="Town, city or zip code" style="flex:1 1 180px" autocomplete="off"><button>Find</button></form>
    ${places.length ? `<div class="tight">${places.map((p, i) => `<button data-do="place" data-v="${i}" style="justify-content:start;text-align:left">${esc(p.label)}${p.zone && tz ? ` <span class="mute">· ${esc(zoneName(p.zone))}</span>` : ''}</button>`).join('')}</div>` : ''}
    ${tz ? `<label>Time zone<select data-set="time_zone">${zoneList.map(z => option(z, zoneName(z), s.time_zone)).join('')}</select></label>
    <p class="mute small">Set with the place. Change it if the place is right but the time is not.</p>` : ''}
@@ -587,8 +593,15 @@ document.addEventListener('submit', async e => {
     const name = (data.place ?? '').trim();
     if (!name) return;
     try {
-      const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=8&language=en&format=json&name=${encodeURIComponent(name)}`, {signal: AbortSignal.timeout(8000)});
-      places = ((await r.json()).results ?? []).map(p => ({label: [p.name, p.admin1, p.country_code].filter(Boolean).join(', '), lat: +p.latitude.toFixed(4), lon: +p.longitude.toFixed(4), zone: p.timezone ?? ''}));
+      // The search knows some places only as St. and others only as Saint, so both spellings are asked.
+      const found = await Promise.all(spellings(name).map(n => fetch(`https://geocoding-api.open-meteo.com/v1/search?count=8&language=en&format=json&name=${encodeURIComponent(n)}`, {signal: AbortSignal.timeout(8000)}).then(r => r.json())));
+      const seen = new Set(), all = found.flatMap(f => f.results ?? []).filter(p => { const key = p.id ?? `${p.latitude},${p.longitude}`; return !seen.has(key) && seen.add(key); });
+      // A place with exactly the zip code typed first, then places in the browser's country (the US when it does not
+      // say), then the best-known. The search matches zip codes loosely, and can find a near one in another country.
+      const typed = name.trim().toUpperCase(), zip = p => (p.postcodes ?? []).some(c => c.toUpperCase() === typed) ? 1 : 0;
+      const home = (navigator.language.split('-')[1] ?? 'US').toUpperCase(), ours = p => p.country_code === home ? 1 : 0;
+      all.sort((p, q) => zip(q) - zip(p) || ours(q) - ours(p) || (q.population ?? 0) - (p.population ?? 0));
+      places = all.slice(0, 8).map(p => ({label: [p.name, p.admin1, p.country_code].filter(Boolean).join(', '), lat: +p.latitude.toFixed(4), lon: +p.longitude.toFixed(4), zone: p.timezone ?? ''}));
     } catch (x) { return toast('The place search needs the internet, and it could not be reached.'); }
     if (!places.length) toast(`Nothing called ${name} was found.`);
     render();
