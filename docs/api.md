@@ -140,7 +140,7 @@ curl -X PATCH --json '{"brightness":60,"default_character":"alley_cat"}' http://
 |---|---|
 | `name` | The address is `http://<name>.local`. Lowercase letters, digits and hyphens |
 | `default_character` | Shown when the device starts |
-| `orientation` | 0, 90, 180 or 270 degrees |
+| `orientation` | 0, 90, 180 or 270 degrees. 180 by default, which is upright in the [printed enclosure](../enclosure/README.md) |
 | `brightness` | 5 to 100 percent |
 | `idle_minutes` | Before the face falls asleep; 0 for never |
 
