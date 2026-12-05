@@ -95,6 +95,8 @@ curl http://espbuddy.local/api/weather
 
 `error` says why there is no reading, or what went wrong with the last one. A reading over 2 hours old is not shown.
 
+In `sky`, `sun` goes from 0 at sunrise to 1 at sunset. Once the device knows the date, `phase` is the moon's (0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter), `moon` goes from 0 at moonrise to 1 at moonset and is -1 while it is down, and `south` says the place is south of the equator.
+
 To try how characters react, send weather for a while. It works with live weather off too, and characters react to it even if reactions are off:
 
 ```sh
@@ -185,7 +187,7 @@ curl -X PATCH --json '{"brightness":60,"default_character":"alley_cat"}' http://
 | `weather_reactions` | `false` to show the sky without characters reacting |
 | `weather_hot`, `weather_cold` | At or above `weather_hot` characters react to heat, at or below `weather_cold` to cold. 85 and 40 by default |
 | `weather_windy` | Wind speed at which characters react to wind. 20 by default |
-| `time_zone` | The place's time zone, such as `"America/Chicago"`, for local time. `""`, the default, is UTC. The app sets it with the place. The device sets its clock only while live weather is on |
+| `time_zone` | The place's time zone, such as `"America/Chicago"`, for local time. `""`, the default, is UTC. The app sets it with the place. The device sets its clock from the internet whenever it is online |
 
 If any value is wrong, nothing changes.
 

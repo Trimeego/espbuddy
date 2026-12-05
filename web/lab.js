@@ -1,5 +1,5 @@
 // The Character Lab. Starts from the page in web/reference, with its vocabulary and characters loaded from the device.
-import {loadVocabulary,NEUTRAL,RANGE,ST,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,WEATHER,clone,drawFace,drawCaption,targetsFor,applyMotion,applyGesture,eyeDims,TAU,clamp} from './face.js';
+import {loadVocabulary,NEUTRAL,RANGE,ST,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,WEATHER,clone,drawFace,drawCaption,targetsFor,applyMotion,weatherMotion,applyGesture,eyeDims,TAU,clamp} from './face.js';
 
 const $=s=>document.querySelector(s),sleep=ms=>new Promise(done=>setTimeout(done,ms));
 const dpr=Math.min(2,window.devicePixelRatio||1);
@@ -61,9 +61,12 @@ const SKIES={sunny:{},cloudy:{clouds:.6},overcast:{clouds:.95},windy:{clouds:.4,
 const SKY_LABEL={sunny:'Sunny',cloudy:'Partly cloudy',overcast:'Overcast',windy:'Windy',rain:'Rain',storm:'Thunderstorm',snow:'Snow',fog:'Fog',none:'No sky',live:'Live from the device'};
 const skyUi={cond:'sunny',time:11,temp:72,clouds:0,wind:0,live:null};
 // Sunrise at 6:30 and sunset at 19:30 for the preview.
+// Today's moon at the slider's hour: its phase from the date, and up for twelve hours around the time it is highest,
+// which comes about 50 minutes later each day, at noon when new and at midnight when full.
+function previewMoon(h){const phase=((Date.now()/1000-947182440)/86400/29.530588853%1+1)%1,rise=(h-(12+phase*24-6)+48)%24/12;return {phase,moon:rise<=1?rise:-1,south:false}}
 function previewSky(){if(skyUi.cond==='none')return null;if(skyUi.cond==='live')return skyUi.live;
  const h=skyUi.time,day=h>=6.5&&h<19.5,sun=day?(h-6.5)/13:((h-19.5+24)%24)/11;
- return {day,sun,fog:0,rain:0,snow:0,storm:false,temperature:skyUi.temp,unit:'F',...SKIES[skyUi.cond],clouds:skyUi.clouds,wind:skyUi.wind}}
+ return {day,sun,...previewMoon(h),fog:0,rain:0,snow:0,storm:false,temperature:skyUi.temp,unit:'F',...SKIES[skyUi.cond],clouds:skyUi.clouds,wind:skyUi.wind}}
 // The sky a weather part's tile shows itself under.
 function tileSky(p){const base={day:true,sun:.3,clouds:0,wind:0,fog:0,rain:0,snow:0,storm:false,temperature:72,unit:'F'};
  return {...base,...{moon:{day:false,sun:.35},cloud:{clouds:.5},fog:{fog:.8},wind:{wind:.8,clouds:.2},rain:{clouds:.6,rain:.7},snow:{clouds:.6,snow:.8},lightning:{clouds:.9,rain:.5,storm:true},readout:{sun:.5,clouds:.2}}[p]}}
@@ -95,7 +98,6 @@ function weatherMood(){const sky=hasWeather(rec)?previewSky():null;
  const s=rec.weather[c.sky]||{},h=c.temperature?rec.weather[c.temperature]||{}:{};
  const rest=s.state?s:h.state?h:null;
  return {state:rest?.state??'neutral',intensity:rest?rest.intensity??.7:ui.intensity,fx:h.fx||s.fx||null,motions:[s.motion,h.motion].filter(Boolean),gaze:s.gaze||h.gaze||null}}
-const motionOf=type=>{const st=Object.values(ST).find(x=>x.m&&x.m[0]===type);return st?st.m:null};
 $('#personality').innerHTML=Object.entries(PERS).map(([k,[a,b,l]])=>`<label title="${l}">${k} <input type="range" data-per="${k}" min="${a}" max="${b}" step="0.01"></label>`).join('');
 $('#tabs').innerHTML=[['express','Express message'],['recipe','Character recipe'],['catalog','Discovery catalog']].map(([k,l])=>`<button data-tab="${k}">${l}</button>`).join('');
 $('#bus').innerHTML=Object.keys(NEUTRAL).map(k=>`<div><span>${k}<br><em>${RANGE[k][2]}</em></span><span class="bar"><u></u><i></i></span><code></code></div>`).join('');
@@ -361,7 +363,7 @@ function frame(nowMs){const t=nowMs/1000,dt=Math.min(.05,Math.max(0,t-last));las
  for(const k in NEUTRAL){let g=T[k];if(look&&(k==='gazeX'||k==='gazeY'))g=k==='gazeX'?look.x:look.y;cur[k]+=(g-cur[k])*a}
  const P={...cur,_glyph:T._glyph,_fx:mood?.fx||T._fx,blink:0,winkL:0};
  applyMotion(P,S.m,T._eff,pers.energy,t);
- for(const m of mood?.motions??[])applyMotion(P,motionOf(m),T._eff,pers.energy,t);
+ for(const m of mood?.motions??[])applyMotion(P,weatherMotion(m),T._eff,pers.energy,t);
  if(ui.alive){
   P.headY+=Math.sin(t*.35*TAU)*2.5;P.browY+=Math.sin(t*.35*TAU)*1.5;
   if(!S.noBlink&&pers.blinkRate>0){if(t>alive.nextBlink){alive.blinkAt=t;alive.nextBlink=t+(3+Math.random()*2.5)/pers.blinkRate;if(Math.random()<.15)alive.nextBlink=t+.35}

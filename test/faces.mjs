@@ -92,6 +92,12 @@ pictures.push(['alley_cat', 'happy', .7, 2.2, {...looks[0], ...skies[3], rotatio
 // The busiest sky the canvas must hold: every weather part at its largest, a long caption and a quarter turn.
 for (const sky of [skies[4], skies[5], {sky_clouds: .84, sky_wind: .3, sky_fog: 1, sky_sun: .5, sky_temp: -88}])
   pictures.push(['buddy_duck', 'excited', 1, 1.7, {...looks[0], sun: 'glow', moon: 'full', readout: 'thermometer', ...sky, skyScale: 1.3, turns: 1, caption: 'W'.repeat(64)}]);
+// The real moon in each phase, by night and by day beside the sun, in both hemispheres, and with the temperature in it.
+for (const [i, phase] of [.03, .15, .25, .4, .5, .62, .75, .9].entries())
+  for (const look of [looks[0], looks[1]])
+    pictures.push(['buddy_duck', 'neutral', .7, 1.3, {...look, sky_day: i % 3 ? 0 : 1, sky_sun: .35, sky_phase: phase, sky_moon: [.3, .5, .7, .45][i % 4], sky_south: i % 2, sky_temp: 61}]);
+pictures.push(['classic_bot', 'neutral', .7, 1.3, {...looks[1], sky_day: 1, sky_sun: .5, sky_phase: .5, sky_moon: .52, sky_temp: 70}]);  // the moon in front of the sun
+pictures.push(['classic_bot', 'neutral', .7, 1.3, {...looks[1], sky_day: 0, sky_phase: .3, sky_moon: -1, sky_temp: 50}]);  // down: no moon
 // Without weather parts, a sky changes nothing.
 pictures.push(['kawaii_pet', 'happy', .7, 1.3, skies[4]]);
 
@@ -131,7 +137,7 @@ for (const [id, state, intensity, t, changes] of pictures) {
       if (k in lab.PARTS) recipe.parts[k] = v;
       else if (layout.includes(k)) recipe.layout[k] = v;
       else if (k === 'glitch') { pose._glitch = true; Math.random = seeded(v); }
-      else if (k.startsWith('sky_')) (sky ??= {day: true, sun: .5, clouds: 0, wind: 0, fog: 0, rain: 0, snow: 0, storm: false, temperature: 0, unit: 'F'})[{sky_temp: 'temperature'}[k] ?? k.slice(4)] = k === 'sky_day' || k === 'sky_storm' ? !!v : v;
+      else if (k.startsWith('sky_')) (sky ??= {day: true, sun: .5, clouds: 0, wind: 0, fog: 0, rain: 0, snow: 0, storm: false, temperature: 0, unit: 'F', phase: -1, moon: -1, south: false})[{sky_temp: 'temperature'}[k] ?? k.slice(4)] = k === 'sky_day' || k === 'sky_storm' || k === 'sky_south' ? !!v : v;
       else if (k !== 'turns' && k !== 'caption') pose[k] = v;
     }
     const make = () => Object.assign(document.createElement('canvas'), {width: S, height: S}).getContext('2d', {willReadFrequently: true});

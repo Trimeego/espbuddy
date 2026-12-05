@@ -211,7 +211,7 @@ The weather parts are drawn only under a sky (see [Weather](#weather)). Each is 
 
 Values: `none`, `disc`, `rays`, `glow`
 
-**`moon`**: crosses the sky at night
+**`moon`**: crosses the sky where the real moon is, in its phase, and by day too, paler and in front of the sun. `crescent` is plain; `full` has craters and a faint dark side. Until the device knows the date, such as on a network without internet, a whole moon crosses the sky at night
 
 ![Every moon value](guide/moon.webp)
 
@@ -320,13 +320,13 @@ Positions are in pixels on the 480 × 480 display. Eyes and mouth are measured f
 
 ## Weather
 
-A character with any weather part shows the sky behind its face: the sun or moon moving across it through the day, clouds, wind, rain, snow, fog, lightning and the temperature, each drawn the way the character's parts say. Turn on live weather and choose a place in the app, under Settings, or send weather yourself with [`POST /api/weather`](api.md#weather).
+A character with any weather part shows the sky behind its face: the sun and moon where they really are, the moon in its phase, clouds, wind, rain, snow, fog, lightning and the temperature, each drawn the way the character's parts say. Turn on live weather and choose a place in the app, under Settings, or send weather yourself with [`POST /api/weather`](api.md#weather).
 
 While no message is showing, such a character also rests on a **weather reaction** in place of `neutral`. Here is Buddy the Weather Duck in each:
 
 ![Buddy the Weather Duck reacting to the weather](guide/weather.webp)
 
-The sun and moon hide behind thick cloud, rain or snow, and a strong wind clears the fog. The sky's condition is the first that applies of `storm`, `snow`, `rain`, `fog`, `wind`, `sunny` or `cloudy`, and `night`, following what is drawn. Then `hot` or `cold` mixes in, at the temperatures set on the Settings page: its effect replaces the sky's, its motion adds to it, and its state shows only when the sky's reaction has none. Any message wins over the weather, and so does a caption. When a condition starts, its gesture plays, but never over `help` or `error`.
+The sun rises and sets with the place's sunrise and sunset. The moon's phase and position are worked out on the device from the date and the place, so they need the clock, which the device sets from the internet whenever it is online. The sun and moon hide behind thick cloud, rain or snow, and a strong wind clears the fog. The sky's condition is the first that applies of `storm`, `snow`, `rain`, `fog`, `wind`, `sunny` or `cloudy`, and `night`, following what is drawn. Then `hot` or `cold` mixes in, at the temperatures set on the Settings page: its effect replaces the sky's, its motion adds to it, and its state shows only when the sky's reaction has none. Any message wins over the weather, and so does a caption. When a condition starts, its gesture plays, but never over `help` or `error`.
 
 Each reaction can set a state and intensity, an effect, a motion added to the state's own, a gesture, and a gaze. A character's recipe sets them in `weather`; a condition it gives replaces the default for that condition whole:
 

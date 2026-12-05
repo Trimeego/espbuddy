@@ -185,11 +185,22 @@ function drawCloud(c,type,x,y,w,col){c.fillStyle=col;
  if(type==='puffy'){for(const [dx,dy,r] of [[-.28,.02,.24],[0,-.1,.32],[.27,.03,.22]]){c.beginPath();c.arc(x+dx*w,y+dy*w,r*w,0,TAU);c.fill()}c.fillRect(x-.28*w,y-.02*w,.55*w,.24*w)}
  else if(type==='pill'){rr(c,x-.5*w,y-.06*w,w,.26*w,.13*w);c.fill();rr(c,x-.26*w,y-.26*w,.56*w,.24*w,.12*w);c.fill()}
  else{const b=Math.round(w/8),l=Math.round(x)-4*b,t=Math.round(y)-2*b;for(const [r,a,e] of [[0,2,5],[1,1,7],[2,0,8]])c.fillRect(l+a*b,t+r*b,(e-a)*b,b)}}
+// The moon in its phase, at x, y. Waxing, it is lit on the right north of the equator and on the left south of it.
+function drawMoon(c,style,x,y,r,sky,pal){const waxing=sky.phase<.5,side=waxing!==!!sky.south?1:-1,bulge=4/3*Math.cos(TAU*(waxing?sky.phase:1-sky.phase))*r;
+ const lit=()=>{c.beginPath();c.moveTo(0,-r);c.ellipse(0,0,r,r,0,-Math.PI/2,Math.PI/2);c.bezierCurveTo(bulge,r,bulge,-r,0,-r)};
+ c.save();c.translate(x,y);c.scale(side,1);
+ if(style!=='crescent'){c.fillStyle=mix(pal.bg,pal.moon,.25);c.beginPath();c.arc(0,0,r,0,TAU);c.fill()}
+ lit();c.fillStyle=pal.moon;c.fill();
+ if(style!=='crescent'){lit();c.clip();c.fillStyle=shade(pal.moon,.8);for(const [dx,dy,k] of [[-.3,-.25,.22],[.25,.15,.16],[-.1,.4,.12]]){c.beginPath();c.arc(dx*side*r,dy*r,k*r,0,TAU);c.fill()}}
+ c.restore()}
 function drawSky(c,R,sky,t){const pt=R.parts,L=R.layout,pal=R.palette,s=L.skyScale,top=-240+L.skyY,u=clamp(sky.sun,0,1);
  // One kind of rain or snow at a time, and no fog with either or in a strong wind, so a busy sky fits on the device's canvas.
  const rain=sky.rain>sky.snow?sky.rain:0,snow=rain?0:sky.snow,fog=rain||snow||sky.wind>=1/3?0:sky.fog,wet=rain>0||snow>0;
- const ox=Math.round(-L.skySpan+2*L.skySpan*u),oy=Math.round(top-L.skyArc*Math.sin(Math.PI*u)),or=30*s;
- const orb=sky.clouds>=.85||wet?'none':sky.day?pt.sun:pt.moon,n=pt.cloud==='none'?0:Math.min(wet||fog>0?2:3,cloudCount(sky));
+ // a place on the arc the sun and moon follow, 0 where they rise and 1 where they set
+ const along=k=>[Math.round(-L.skySpan+2*L.skySpan*k),Math.round(top-L.skyArc*Math.sin(Math.PI*k))],[ox,oy]=along(u),or=30*s;
+ // the real moon goes where it is; without its phase, it takes the sun's path at night
+ const realMoon=(sky.phase??-1)>=0,moonAt=realMoon?sky.moon:sky.day?-1:sky.sun,[mx,my]=along(clamp(moonAt,0,1));
+ const clear=sky.clouds<.85&&!wet,orb=clear&&sky.day?pt.sun:'none',moon=clear&&moonAt>=0&&moonAt<=1?pt.moon:'none',n=pt.cloud==='none'?0:Math.min(wet||fog>0?2:3,cloudCount(sky));
  const cloudCol=sky.storm?shade(pal.cloud,.62):rain>.5||snow>.5?shade(pal.cloud,.82):pal.cloud;
  const speed=6+30*sky.wind,drift=Math.floor(t*speed),clouds=[];
  for(let i=0;i<n;i++){const w=150*s*[1,.8,.64][i];clouds.push([-240-w/2+([300,150,430][i]+drift)%(480+w),top+[10,-14,28][i]*s,w])}
@@ -201,9 +212,12 @@ function drawSky(c,R,sky,t){const pt=R.parts,L=R.layout,pal=R.palette,s=L.skySca
   if(orb==='rays'){const spin=Math.floor(t*2)/2*.3;
    for(let i=0;i<8;i++){const a=spin+i*TAU/8;c.beginPath();c.moveTo(ox+Math.cos(a)*or*1.5,oy+Math.sin(a)*or*1.5);
     for(const b of [a+.14,a-.14])c.lineTo(ox+Math.cos(b)*or*1.02,oy+Math.sin(b)*or*1.02);c.fill()}}}
- if(!sky.day&&orb!=='none'){c.fillStyle=pal.moon;const r=or*.9;c.beginPath();
-  if(orb==='crescent'){c.ellipse(ox,oy,r,r,0,-Math.PI/2,Math.PI/2);c.quadraticCurveTo(ox+r*.7,oy,ox,oy-r);c.fill()}
-  else{c.arc(ox,oy,r,0,TAU);c.fill();c.fillStyle=shade(pal.moon,.8);for(const [dx,dy,k] of [[-.3,-.25,.22],[.25,.15,.16],[-.1,.4,.12]]){c.beginPath();c.arc(ox+dx*r,oy+dy*r,k*r,0,TAU);c.fill()}}}
+ // the moon, in front of the sun, and by day half faded into the sky
+ if(moon!=='none'){const r=or*.9;
+  if(realMoon)drawMoon(c,moon,mx,my,r,sky,sky.day?{...pal,moon:mix(pal.bg,pal.moon,.5)}:pal);
+  else{c.fillStyle=pal.moon;c.beginPath();
+   if(moon==='crescent'){c.ellipse(mx,my,r,r,0,-Math.PI/2,Math.PI/2);c.quadraticCurveTo(mx+r*.7,my,mx,my-r);c.fill()}
+   else{c.arc(mx,my,r,0,TAU);c.fill();c.fillStyle=shade(pal.moon,.8);for(const [dx,dy,k] of [[-.3,-.25,.22],[.25,.15,.16],[-.1,.4,.12]]){c.beginPath();c.arc(mx+dx*r,my+dy*r,k*r,0,TAU);c.fill()}}}}
  for(const [x,y,w] of clouds)drawCloud(c,pt.cloud,x,y,w,cloudCol);
  // lightning, in two quick flashes every four seconds
  const flash=cycle(t,.25);
@@ -235,7 +249,8 @@ function drawSky(c,R,sky,t){const pt=R.parts,L=R.layout,pal=R.palette,s=L.skySca
  // the temperature
  if(pt.readout!=='none'){const text=`${Math.round(sky.temperature)}°`;let place=pt.readout;
   let host=null;
-  if(place==='in_icon'){if(sky.clouds<.6&&orb!=='none'&&orb!=='crescent')host=[ox,oy,sky.day?pal.sun:pal.moon];else if(n)host=[middle[0],middle[1]+.04*middle[2],cloudCol];else place='corner'}
+  const round=moon!=='none'&&moon!=='crescent'&&(!realMoon||Math.abs(sky.phase-.5)<.2);
+  if(place==='in_icon'){if(sky.clouds<.6&&(orb!=='none'||round))host=orb!=='none'?[ox,oy,pal.sun]:[mx,my,pal.moon];else if(n)host=[middle[0],middle[1]+.04*middle[2],cloudCol];else place='corner'}
   if(host){const size=22*s,w=skyTextWidth(c,text,size);skyText(c,text,host[0]-w/2,host[1]+size*.36,size,inkOn(host[2]))}
   else if(place==='corner'){const w=skyTextWidth(c,text,26);skyText(c,text,222-w,-200,26,inkOn(pal.bg))}
   else if(place==='thermometer'){const f=sky.unit==='C'?sky.temperature*9/5+32:sky.temperature,level=clamp(f/100,0,1),col=mix('#4aa3ff','#ff5a4a',level),x=212,y=-222,h=80*s;
@@ -264,6 +279,9 @@ function drawFace(c,S,R,P,t,o={}){const pal=R.palette,L=R.layout,pt=R.parts;
 function targetsFor(name,inten,R){const S=ST[name]||ST.neutral,eff=clamp(inten*R.personality.expressiveness,0,1.25),T={...NEUTRAL};
  for(const k in S.t)T[k]=NEUTRAL[k]+(S.t[k]-NEUTRAL[k])*eff;
  T._glyph=S.gl&&inten>=S.gl[1]?S.gl[0]:null;T._fx=S.fx&&inten>=S.fx[1]?S.fx[0]:null;if(R.parts.flair==='feathers'&&inten>=FEATHERS[name])T._fx='feathers';T._eff=eff;return T}
+// A weather reaction's movement: a sway is slow and small, so a windy day is calm to watch. lib/face/motion.cpp has the same.
+const WEATHER_SWAY=['sway',3,.25];
+function weatherMotion(type){return type==='sway'?WEATHER_SWAY:Object.values(ST).find(x=>x.m&&x.m[0]===type)?.m??null}
 function applyMotion(P,m,eff,energy,t){if(!m)return;const [type,amp,f]=m,A=amp*eff*energy;
  if(type==='bob')P.headY+=Math.sin(t*f*TAU)*A;
  else if(type==='bounce')P.headY-=Math.abs(Math.sin(t*f*Math.PI))*A;
@@ -298,4 +316,4 @@ function drawCaption(c,S,R,text){if(!text)return;const size=24,most=420,n=parseI
  c.fillStyle=R.palette.bg;rr(c,240-w/2-18,424,w+36,40,20);c.fill();
  c.fillStyle=(n>>16)*299+(n>>8&255)*587+(n&255)*114>140000?'#000000':'#ffffff';let x=240-w/2;for(const ch of t){c.fillText(ch,x,452);x+=c.measureText(ch).width}c.restore()}
 
-export {loadVocabulary,NEUTRAL,RANGE,ST,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,WEATHER,clone,drawFace,drawCaption,targetsFor,applyMotion,applyGesture,eyeDims,TAU,clamp};
+export {loadVocabulary,NEUTRAL,RANGE,ST,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,WEATHER,clone,drawFace,drawCaption,targetsFor,applyMotion,weatherMotion,applyGesture,eyeDims,TAU,clamp};

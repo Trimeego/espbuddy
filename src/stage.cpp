@@ -27,6 +27,7 @@ struct {
   bool reactions = true;
   weather::Limits limits;
   float windy = 20;
+  std::optional<weather::Place> place;  // for where the moon is
   std::optional<face::Sky> manual;
   double manual_until = 0;
   bool announce = false;  // the manual weather is new, so its gestures play
@@ -42,17 +43,21 @@ std::optional<face::Sky> sky_now(double t, bool &reacts) {
   if (outside.manual && t >= outside.manual_until) outside.manual.reset();
   const time_t utc = std::time(nullptr);
   const bool live = outside.reading && utc > 1700000000 && utc - outside.reading->time < kStale;
+  const bool clock = utc > 1700000000;  // set from the internet once the device is online
+  face::Sky s;
   if (outside.manual) {
-    face::Sky s = *outside.manual;
+    s = *outside.manual;
     if (live) {
       const face::Sky real = weather::sky(*outside.reading, utc, outside.windy);
       if (s.day == real.day) s.sun = real.sun;  // where the sun really is
     }
-    return s;
+  } else {
+    if (!live) return {};
+    reacts = outside.reactions;
+    s = weather::sky(*outside.reading, utc, outside.windy);
   }
-  if (!live) return {};
-  reacts = outside.reactions;
-  return weather::sky(*outside.reading, utc, outside.windy);
+  if (clock) weather::add_moon(s, utc, outside.place);  // the real moon, in its phase
+  return s;
 }
 
 void draw(void *) {
@@ -124,6 +129,11 @@ void set_weather(std::optional<weather::Reading> reading) {
   outside.reading = reading;
 }
 
+void set_place(std::optional<weather::Place> place) {
+  const std::lock_guard guard(lock);
+  outside.place = place;
+}
+
 void set_weather_rules(bool reactions, weather::Limits limits, float windy) {
   const std::lock_guard guard(lock);
   outside.reactions = reactions, outside.limits = limits, outside.windy = windy;
@@ -159,6 +169,11 @@ void write_weather(JsonObject out) {
   sky["rain"] = s.rain;
   sky["snow"] = s.snow;
   sky["storm"] = s.storm;
+  if (s.phase >= 0) {
+    sky["phase"] = s.phase;
+    sky["moon"] = s.moon;
+    sky["south"] = s.south;
+  }
   sky["temperature"] = s.temperature;
   sky["unit"] = std::string(1, s.unit);
   JsonArray conditions = out["conditions"].to<JsonArray>();
