@@ -79,6 +79,38 @@ void skies() {
   CHECK(weather::address(48.85, 2.35, 'C').find("temperature_unit=celsius&wind_speed_unit=kmh") != std::string::npos);
 }
 
+// The phases of March 2025, from the US Naval Observatory, and where the full moon was in Chicago.
+void moon() {
+  const auto at = [](int64_t now, std::optional<weather::Place> place = {}, bool day = false) {
+    face::Sky s;
+    s.day = day, s.sun = .3f;
+    weather::add_moon(s, now, place);
+    return s;
+  };
+  const auto near = [](float phase, float want) { return std::fabs(std::remainder(phase - want, 1.0f)) < .02f; };
+  CHECK(near(at(1741278720).phase, .25f));  // first quarter, 6 March 16:32 UTC
+  CHECK(near(at(1741935300).phase, .5f));   // full, 14 March 06:55
+  CHECK(near(at(1742642940).phase, .75f));  // last quarter, 22 March 11:29
+  CHECK(near(at(1743245880).phase, 0));     // new, 29 March 10:58
+  // Without a place, the moon takes the sun's path at night and is not shown by day.
+  CHECK(at(1741935300).moon == .3f && at(1741935300, {}, true).moon < 0);
+  // The full moon is high at 1:55 am in Chicago, and down at 1 pm.
+  const weather::Place chicago{41.88, -87.63}, sydney{-33.87, 151.21};
+  const face::Sky night = at(1741935300, chicago), noon = at(1741975200, chicago, true);
+  CHECK(night.moon > .35f && night.moon < .75f && !night.south);
+  CHECK(noon.moon < 0);
+  CHECK(at(1741935300, sydney).south);
+  // It rises and sets once a day or so: up for about half of the day, and always moving from rising to setting.
+  int up = 0, backwards = 0;
+  float last = -1;
+  for (int64_t t = 1741935300; t < 1741935300 + 86400; t += 600) {
+    const float m = at(t, chicago).moon;
+    if (m >= 0) up++, backwards += last >= 0 && m < last;
+    last = m;
+  }
+  CHECK(up > 50 && up < 100 && backwards == 0);
+}
+
 void conditions() {
   const weather::Limits limits;
   face::Sky s;
@@ -121,6 +153,7 @@ void conditions() {
 }  // namespace
 
 int main() {
+  moon();
   reading();
   skies();
   conditions();

@@ -29,6 +29,8 @@ void touch(std::optional<face::Point> finger, std::optional<face::Point> second 
 void set_weather(std::optional<weather::Reading> reading);
 // Whether characters react to live weather, and at what temperatures and wind. In the reading's units.
 void set_weather_rules(bool reactions, weather::Limits limits, float windy);
+// Where the device is, for where the moon is; none without a place.
+void set_place(std::optional<weather::Place> place);
 // Weather from a caller for `seconds`, in place of the live weather. Characters react to it even if reactions are off.
 // None goes back to the live weather.
 void set_manual_weather(std::optional<face::Sky> sky, double seconds = 0);

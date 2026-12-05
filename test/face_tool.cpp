@@ -61,6 +61,9 @@ bool set_sky(Sky &sky, const std::string &key, const std::string &value) {
   else if (key == "sky_storm") sky.storm = n != 0;
   else if (key == "sky_temp") sky.temperature = n;
   else if (key == "sky_unit") sky.unit = value[0];
+  else if (key == "sky_phase") sky.phase = n;
+  else if (key == "sky_moon") sky.moon = n;
+  else if (key == "sky_south") sky.south = n != 0;
   else return false;
   return true;
 }

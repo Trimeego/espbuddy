@@ -120,6 +120,39 @@ face::Sky sky(const Reading &r, int64_t now, float windy) {
   return s;
 }
 
+// From the low-precision formulas of the Astronomical Almanac, good to about a degree, which is plenty for a picture.
+void add_moon(face::Sky &sky, int64_t now, std::optional<Place> place) {
+  constexpr double kPi = 3.14159265358979323846, rad = kPi / 180, kTilt = 23.4397 * rad;
+  const double d = static_cast<double>(now - 946728000) / 86400;  // days since noon UTC on 1 January 2000
+  // The moon's place along the ecliptic, and the sun's, give the phase.
+  const double anomaly = (134.963 + 13.064993 * d) * rad, from_node = (93.272 + 13.229350 * d) * rad;
+  const double moon_lon = (218.316 + 13.176396 * d + 6.289 * std::sin(anomaly)) * rad, moon_lat = 5.128 * std::sin(from_node) * rad;
+  const double sun_anomaly = (357.5291 + .98560028 * d) * rad;
+  const double sun_lon = sun_anomaly + (1.9148 * std::sin(sun_anomaly) + .02 * std::sin(2 * sun_anomaly) + 102.9372) * rad + kPi;
+  const double phase = std::fmod(moon_lon - sun_lon, 2 * kPi) / (2 * kPi);
+  sky.phase = static_cast<float>(phase < 0 ? phase + 1 : phase);
+  if (!place) {
+    sky.moon = sky.day ? -1 : sky.sun;
+    sky.south = false;
+    return;
+  }
+  sky.south = place->latitude < 0;
+  // Where it is: rising when its hour angle is -h0, setting at +h0.
+  const double ra = std::atan2(std::sin(moon_lon) * std::cos(kTilt) - std::tan(moon_lat) * std::sin(kTilt), std::cos(moon_lon));
+  const double dec = std::asin(std::sin(moon_lat) * std::cos(kTilt) + std::cos(moon_lat) * std::sin(kTilt) * std::sin(moon_lon));
+  const double lat = place->latitude * rad;
+  double hour = std::fmod((280.16 + 360.9856235 * d + place->longitude) * rad - ra, 2 * kPi);
+  if (hour > kPi) hour -= 2 * kPi;
+  if (hour < -kPi) hour += 2 * kPi;
+  const double up = (std::sin(.125 * rad) - std::sin(lat) * std::sin(dec)) / (std::cos(lat) * std::cos(dec));
+  if (up >= 1) sky.moon = -1;                                                     // down all day
+  else if (up <= -1) sky.moon = static_cast<float>(.5 + hour / (2 * kPi));       // up all day
+  else {
+    const double h0 = std::acos(up);
+    sky.moon = std::fabs(hour) < h0 ? static_cast<float>((hour + h0) / (2 * h0)) : -1;
+  }
+}
+
 std::optional<face::Sky> typical_sky(std::string_view condition) {
   face::Sky s;
   if (condition == "storm") s.clouds = 1, s.rain = 1, s.wind = .7f, s.storm = true;

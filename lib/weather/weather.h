@@ -50,6 +50,14 @@ std::optional<Reading> read_reply(std::string_view json, char unit, std::string 
 // The sky at `now`. Wind at `windy` (in the reading's unit) or more draws at kWindyLevel or more.
 face::Sky sky(const Reading &reading, int64_t now, float windy);
 
+// A place on Earth, in degrees: latitude north, longitude east.
+struct Place {
+  double latitude, longitude;
+};
+
+// Adds the real moon at `now` to the sky: its phase, and where it is at `place`. Without a place, it takes the sun's path at night.
+void add_moon(face::Sky &sky, int64_t now, std::optional<Place> place);
+
 // A typical sky for one of the sky's conditions (storm to night), for trying how characters react. None if it is not one.
 std::optional<face::Sky> typical_sky(std::string_view condition);
 

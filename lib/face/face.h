@@ -27,7 +27,11 @@ Touched touched(const Character &character, Point at, int quarter_turns = 0);
 // The weather to draw. The character's weather parts decide how each piece looks; a part that is none is never drawn.
 struct Sky {
   bool day = true;
-  float sun = .5f;  // 0 at sunrise, 1 at sunset; at night the same for the moon, from sunset to sunrise
+  float sun = .5f;  // 0 at sunrise, 1 at sunset; at night the same for the moon, from sunset to sunrise, unless `phase` is known
+  // The real moon, when `phase` is 0 or more: 0 new, .25 first quarter, .5 full, .75 last quarter. `moon` is 0 at moonrise
+  // and 1 at moonset, and below 0 while it is down. Without a phase, the moon shows at night on the sun's path, whole.
+  float phase = -1, moon = -1;
+  bool south = false;  // south of the equator, where the moon is lit from the other side
   float clouds = 0, wind = 0, fog = 0, rain = 0, snow = 0;  // 0 to 1
   bool storm = false;
   float temperature = 0;

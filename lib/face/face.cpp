@@ -302,6 +302,31 @@ Color mix(Color a, Color b, float k) {
   return {part(a.r, b.r), part(a.g, b.g), part(a.b, b.b)};
 }
 
+// The moon in its phase, at x, y. Waxing, it is lit on the right north of the equator and on the left south of it.
+void draw_moon(Canvas &c, Moon style, float x, float y, float r, const Sky &sky, const Palette &pal) {
+  const bool waxing = sky.phase < .5f;
+  const float side = waxing != sky.south ? 1 : -1, bulge = 4.0f / 3 * std::cos(kTau * (waxing ? sky.phase : 1 - sky.phase)) * r;
+  const auto lit = [&] {  // the bright edge, then back along the line between light and dark
+    c.begin_path();
+    c.move_to(0, -r);
+    c.ellipse(0, 0, r, r, -kPi / 2, kPi / 2);
+    c.cubic_to(bulge, r, bulge, -r, 0, -r);
+  };
+  c.save();
+  c.translate(x, y);
+  c.scale(side, 1);
+  if (style != Moon::crescent) dot(c, 0, 0, r, mix(pal.bg, pal.moon, .25f));  // the dark side, faintly
+  lit();
+  c.fill(pal.moon);
+  if (style != Moon::crescent) {
+    lit();
+    c.clip();
+    for (const auto [dx, dy, k] : {std::array{-.3f, -.25f, .22f}, std::array{.25f, .15f, .16f}, std::array{-.1f, .4f, .12f}})
+      dot(c, dx * side * r, dy * r, k * r, shade(pal.moon, .8f));
+  }
+  c.restore();
+}
+
 int cloud_count(const Sky &sky) { return sky.clouds < .15f ? 0 : sky.clouds < .45f ? 1 : sky.clouds < .75f ? 2 : 3; }
 
 int rounded(float x) { return static_cast<int>(std::floor(x + .5f)); }
@@ -327,13 +352,21 @@ void draw_sky(Canvas &c, const Character &ch, const Sky &sky, double t) {
   const Layout &l = ch.layout;
   const Palette &pal = ch.palette;
   const float s = l.sky_scale, top = -240 + l.sky_y, u = std::clamp(sky.sun, 0.0f, 1.0f);
-  const float ox = static_cast<float>(rounded(-l.sky_span + 2 * l.sky_span * u)), oy = static_cast<float>(rounded(top - l.sky_arc * std::sin(kPi * u))), orb_r = 30 * s;
+  const auto along = [&](float k) {  // a place on the arc the sun and moon follow, 0 where they rise and 1 where they set
+    return std::array{static_cast<float>(rounded(-l.sky_span + 2 * l.sky_span * k)), static_cast<float>(rounded(top - l.sky_arc * std::sin(kPi * k)))};
+  };
+  const auto [ox, oy] = along(u);
+  const float orb_r = 30 * s;
+  // The real moon goes where it is; without its phase, it takes the sun's path at night.
+  const bool real_moon = sky.phase >= 0;
+  const float moon_at = real_moon ? sky.moon : sky.day ? -1 : sky.sun;
+  const auto [mx, my] = along(std::clamp(moon_at, 0.0f, 1.0f));
   // One kind of rain or snow at a time, and no fog with either or in a strong wind, so a busy sky fits on the canvas.
   const float rain = sky.rain > sky.snow ? sky.rain : 0, snow = rain > 0 ? 0 : sky.snow;
   const float fog = rain > 0 || snow > 0 || sky.wind >= 1.0f / 3 ? 0 : sky.fog;
   const bool wet = rain > 0 || snow > 0;
   const bool clear = sky.clouds < .85f && !wet;  // a thick cover, rain or snow hides the sun and the moon
-  const bool sun = clear && sky.day && pt.sun != Sun::none, moon = clear && !sky.day && pt.moon != Moon::none;
+  const bool sun = clear && sky.day && pt.sun != Sun::none, moon = clear && moon_at >= 0 && moon_at <= 1 && pt.moon != Moon::none;
   const int n = pt.cloud == Cloud::none ? 0 : std::min(wet || fog > 0 ? 2 : 3, cloud_count(sky));  // two clouds, at most, over rain, snow or fog
   const Color cloud_color = sky.storm ? shade(pal.cloud, .62f) : rain > .5f || snow > .5f ? shade(pal.cloud, .82f) : pal.cloud;
   const double speed = 6 + 30 * static_cast<double>(sky.wind), drift = std::floor(t * speed);
@@ -367,18 +400,22 @@ void draw_sky(Canvas &c, const Character &ch, const Sky &sky, double t) {
       }
     }
   }
-  if (moon) {
+  if (moon) {  // in front of the sun, and by day half faded into the sky
     const float r = orb_r * .9f;
-    if (pt.moon == Moon::crescent) {
+    Palette shown = pal;
+    if (sky.day) shown.moon = mix(pal.bg, pal.moon, .5f);
+    if (real_moon) {
+      draw_moon(c, pt.moon, mx, my, r, sky, shown);
+    } else if (pt.moon == Moon::crescent) {
       c.begin_path();
-      c.move_to(ox, oy - r);
-      c.ellipse(ox, oy, r, r, -kPi / 2, kPi / 2);
-      c.quad_to(ox + r * .7f, oy, ox, oy - r);
+      c.move_to(mx, my - r);
+      c.ellipse(mx, my, r, r, -kPi / 2, kPi / 2);
+      c.quad_to(mx + r * .7f, my, mx, my - r);
       c.fill(pal.moon);
     } else {
-      dot(c, ox, oy, r, pal.moon);
+      dot(c, mx, my, r, pal.moon);
       for (const auto [dx, dy, k] : {std::array{-.3f, -.25f, .22f}, std::array{.25f, .15f, .16f}, std::array{-.1f, .4f, .12f}})
-        dot(c, ox + dx * r, oy + dy * r, k * r, shade(pal.moon, .8f));
+        dot(c, mx + dx * r, my + dy * r, k * r, shade(pal.moon, .8f));
     }
   }
   for (int i = 0; i < n; i++) draw_cloud(c, pt.cloud, clouds[i].x, clouds[i].y, clouds[i].w, cloud_color);
@@ -482,7 +519,8 @@ void draw_sky(Canvas &c, const Character &ch, const Sky &sky, double t) {
     float hx = 0, hy = 0;
     Color host;
     // A crescent leaves most of its circle empty, so the temperature goes in a cloud or the corner instead.
-    if (sky.clouds < .6f && (sun || (moon && pt.moon != Moon::crescent))) hx = ox, hy = oy, host = sun ? pal.sun : pal.moon;
+    const bool round = moon && pt.moon != Moon::crescent && (!real_moon || std::fabs(sky.phase - .5f) < .2f);
+    if (sky.clouds < .6f && (sun || round)) hx = sun ? ox : mx, hy = sun ? oy : my, host = sun ? pal.sun : pal.moon;
     else if (middle) hx = middle->x, hy = middle->y + .04f * middle->w, host = cloud_color;
     else place = Readout::corner;
     if (place == Readout::in_icon) {

@@ -8,6 +8,9 @@
 namespace face {
 namespace {
 
+// A weather sway's amplitude and speed: one swing every 4 seconds. web/face.js has the same.
+constexpr float kWeatherSway[] = {3, .25f};
+
 // Rises and falls smoothly over the first and last fifth.
 float ease_in_out(float p) {
   const auto smooth = [](float x) { return x * x * (3 - 2 * x); };
@@ -68,6 +71,11 @@ void apply_motion(Pose &p, State state, float energy, double t, Random &random) 
 void apply_motion(Pose &p, Motion motion, float energy, double t, Random &random) {
   for (const StateInfo &s : kStates)
     if (s.motion == motion) return move(p, motion, s.amplitude, s.hz, energy, t, random);
+}
+
+void apply_weather_motion(Pose &p, Motion motion, float energy, double t, Random &random) {
+  if (motion == Motion::sway) return move(p, motion, kWeatherSway[0], kWeatherSway[1], energy, t, random);
+  apply_motion(p, motion, energy, t, random);
 }
 
 void apply_gesture(Pose &p, Gesture gesture, float progress, Random &random) {

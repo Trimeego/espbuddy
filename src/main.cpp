@@ -3,6 +3,7 @@
 #include "characters.h"
 #include "esp_littlefs.h"
 #include "esp_log.h"
+#include "esp_netif_sntp.h"
 #include "live_weather.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -69,6 +70,9 @@ extern "C" void app_main() {
   const Settings settings = load_settings();
   stage::start(characters, settings.default_character);
   wifi::start(settings.name);
+  // The clock, from the internet whenever the device is online, for local time and the moon. It keeps trying until it can.
+  esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+  esp_netif_sntp_init(&sntp);
   live_weather::start();
   apply_settings(settings);
   start_web_server(characters);

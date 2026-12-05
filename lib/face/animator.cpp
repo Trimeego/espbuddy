@@ -68,7 +68,7 @@ Pose Animator::step(double t) {
   static_cast<Params &>(p) = now_;
   apply_motion(p, state_, character_.personality.energy, t, random_);
   for (const auto &m : weather_motions_)
-    if (m) apply_motion(p, *m, character_.personality.energy, t, random_);
+    if (m) apply_weather_motion(p, *m, character_.personality.energy, t, random_);
   if (weather_fx_ != Fx::none) p.fx = weather_fx_;
   idle(p, t, dt);
 

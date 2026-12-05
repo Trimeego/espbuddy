@@ -376,10 +376,11 @@ Decisions 1–21 were made by Jason in the 2026-12-03 interview. Decisions 22–
 | 32 | Weather | Part of the character: weather parts, palette, Sky layout and reactions; see `docs/decisions/0003-weather.md` | A device-wide background | Resolved (2026-12-05) |
 | 33 | Weather reactions | Rest on one sky reaction plus hot or cold, only while no message shows | Override messages; one reaction only | Resolved (2026-12-05) |
 | 34 | Live weather | Open-Meteo over HTTPS, no key; place set in the settings page; callers may set weather | Callers only; a weather service with a key | Resolved (2026-12-05) |
-| 35 | Internal memory | TLS buffers, and every allocation of 4 KB or more, go in PSRAM (`sdkconfig.defaults`); the internet clock starts only with live weather | Keep large allocations internal | Resolved (2026-12-05) |
+| 35 | Internal memory | TLS buffers, and every allocation of 4 KB or more, go in PSRAM (`sdkconfig.defaults`); the internet clock starts only with live weather (changed by decision 39) | Keep large allocations internal | Resolved (2026-12-05) |
 | 36 | Onboard app | One app at `/` (Home, Characters, Play, Settings), the Lab at `/lab`, setup at `/setup`; see `docs/decisions/0004-companion-app.md` | Keep separate pages | Resolved (2026-12-05) |
 | 37 | Time zone | Saved with the weather place (`time_zone`, IANA), turned into a POSIX rule on the device; reverses decision 0003's "no time zone" for local time | No time zone; a separate setting | Resolved (2026-12-05) |
 | 38 | Who has the display | `GET /api/state` reports `source` and `eyes_closed` | Clients work it out | Resolved (2026-12-05) |
+| 39 | The real moon | The device works out the moon's phase and position from the date and the place; by day it shows in front of the sun, half faded into the sky. The clock is set from the internet whenever the device is online, so the moon and local time work without live weather | Moon only at night on the sun's path; times from a weather service; clock only with live weather | Resolved (2026-12-05) |
 
 ## 8. Open Questions
 

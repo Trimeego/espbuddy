@@ -9,7 +9,6 @@
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
-#include "esp_netif_sntp.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
 #include "freertos/task.h"
@@ -31,7 +30,6 @@ struct Place {
   bool operator==(const Place &) const = default;
 } wanted;
 bool chosen = false;  // whether a place was chosen at all
-bool clock_started = false;  // the clock is set from the internet only once live weather is on
 uint32_t generation = 0;  // changes with the place, so an answer for the old one is dropped
 std::optional<weather::Reading> last;
 std::string problem;
@@ -118,15 +116,11 @@ void configure(const Settings &s) {
   stage::set_weather_rules(s.weather_reactions, {static_cast<float>(s.weather_hot), static_cast<float>(s.weather_cold)},
                            static_cast<float>(s.weather_windy));
   const bool has_place = s.weather_lat != 0 || s.weather_lon != 0;
+  stage::set_place(has_place ? std::optional(weather::Place{s.weather_lat, s.weather_lon}) : std::nullopt);
   const Place place = {s.weather && has_place, s.weather_lat, s.weather_lon, unit};
   {
     const std::lock_guard guard(lock);
     chosen = has_place;
-    if (place.on && !clock_started) {
-      esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
-      esp_netif_sntp_init(&sntp);
-      clock_started = true;
-    }
     if (place == wanted) return;
     wanted = place;
     generation++;
