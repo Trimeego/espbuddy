@@ -55,11 +55,11 @@ STATES, MODEL = list(VOCABULARY["states"]), "friendly_companion"
 CHARACTERS = list(VOCABULARY["characters"])
 OUT.mkdir(exist_ok=True)
 
-save("characters", sheet(wrap([(c, draw(c)) for c in CHARACTERS], 5), 180))
+save("characters", sheet(wrap([(c, draw(c)) for c in CHARACTERS], 6), 180))
 save("expressions", sheet(wrap([(s, draw("alley_cat", s)) for s in STATES], 7), 150))
 save("intensity", sheet([[(f"{s} {n}", draw("alley_cat", s, n)) for n in (0.2, 0.4, 0.6, 0.8, 1)] for s in ("happy", "sad", "angry", "scared")], 180))
 for part, spec in VOCABULARY["parts"].items():
-    if part != "highlight":
+    if part not in ("highlight", "flair"):
         who, more = {"eye": ("classic_bot", {}), "mouth": (MODEL, {"mouthOpen": 0.35}), "cheeks": (MODEL, {"blush": 0.6})}.get(part, (MODEL, {}))
         cells = [(v, draw(who, **{part: v}, **more)) for v in spec["values"]]
         save(part, sheet(wrap(cells, 6), 150))

@@ -11,7 +11,7 @@
 namespace face {
 namespace {
 
-constexpr Color kWater = {0x6C, 0xC4, 0xFF}, kAnger = {0xFF, 0x4D, 0x4D};
+constexpr Color kWater = {0x6C, 0xC4, 0xFF}, kAnger = {0xFF, 0x4D, 0x4D}, kThroat = {0x6B, 0x1F, 0x2A}, kTongue = {0xFF, 0x7F, 0x86};
 
 float radians(float degrees) { return degrees * (kPi / 180); }
 
@@ -286,6 +286,58 @@ void mouth_shape(Canvas &c, float w, float ly, float ry, float cx, float up, flo
   c.close_path();
 }
 
+Color shade(Color c, float k) {
+  const auto part = [k](uint8_t v) { return static_cast<uint8_t>(static_cast<float>(v) * k + .5f); };
+  return {part(c.r), part(c.g), part(c.b)};
+}
+
+void draw_beak(Canvas &c, const Pose &p, Color color) {
+  const Color dark = shade(color, .78f);
+  const float w = 72 * (.55f + .45f * p.mouth_width), open = std::clamp(p.mouth_open, 0.0f, 1.0f);
+  const float l = -p.mouth_curve * 13 - p.mouth_skew * 9, r = -p.mouth_curve * 13 + p.mouth_skew * 9;
+  const float lip = 13 + p.mouth_curve * 7, drop = lip + 9 + open * 46, inside = w * .6f;
+  const auto jaw = [&c](float x, float y) {
+    c.begin_path();
+    c.move_to(-x, 4);
+    c.cubic_to(-x * .95f, y * .75f, -x * .5f, y, 0, y);
+    c.cubic_to(x * .5f, y, x * .95f, y * .75f, x, 4);
+    c.close_path();
+  };
+  c.rotate(p.mouth_skew * .05f);
+  jaw(inside + 7, drop + 7);
+  c.fill(dark);
+  if (open > .04f) {
+    c.save();
+    jaw(inside - 3, drop - 3);
+    c.clip();
+    c.fill_rect(-w, -10, 2 * w, 120, kThroat);
+    c.begin_path();
+    c.ellipse(0, drop + 6, inside * .6f, 10 + open * 16, 0, kTau);
+    c.fill(kTongue);
+    c.restore();
+  }
+  c.begin_path();
+  c.move_to(-w, l - 4);
+  c.cubic_to(-w * .8f, l - 16, -w * .5f, -12, -w * .36f, -26);
+  c.cubic_to(-w * .2f, -42, w * .2f, -42, w * .36f, -26);
+  c.cubic_to(w * .5f, -12, w * .8f, r - 16, w, r - 4);
+  c.cubic_to(w * 1.14f, r + 6, w * 1.04f, r + 20, w * .86f, r + 19);
+  c.cubic_to(w * .6f, r * .4f + 17, w * .3f, lip, 0, lip);
+  c.cubic_to(-w * .3f, lip, -w * .6f, l * .4f + 17, -w * .86f, l + 19);
+  c.cubic_to(-w * 1.04f, l + 20, -w * 1.14f, l + 6, -w, l - 4);
+  c.close_path();
+  c.fill(color);
+  for (const float s : {-1.0f, 1.0f}) {
+    c.save();
+    c.translate(s * w * .15f, -19);
+    c.rotate(s * .35f);
+    c.begin_path();
+    c.ellipse(0, 0, 3.2f, 5, 0, kTau);
+    c.fill(dark);
+    c.restore();
+  }
+}
+
 void draw_mouth(Canvas &c, const Character &ch, const Pose &p, Color behind, double t) {
   const Mouth type = ch.parts.mouth;
   if (type == Mouth::none) return;
@@ -300,6 +352,7 @@ void draw_mouth(Canvas &c, const Character &ch, const Pose &p, Color behind, dou
   // How far a smile bends down at `u`, which runs from 0 to 1 across the mouth.
   const auto bend = [](float u) { return 1 - (2 * u - 1) * (2 * u - 1); };
   switch (type) {
+    case Mouth::beak: draw_beak(c, p, ch.palette.beak); break;
     case Mouth::grille: {
       const float hh = 16 + op * 54, ww = w * 1.1f;
       c.rotate(sk * .12f);
@@ -460,6 +513,28 @@ void centered(Canvas &c, std::string_view text, float x, float y, float size, Co
   draw_text(c, text, x - text_width(text, size) / 2, y, size, color);
 }
 
+void draw_feather(Canvas &c, float m, Color color, Color quill) {
+  c.begin_path();
+  c.move_to(m * .12f, -m * 1.1f);
+  c.cubic_to(m * .6f, -m * .95f, m * .72f, -m * .4f, m * .6f, -m * .12f);
+  c.line_to(m * .3f, -m * .12f);
+  c.line_to(m * .58f, m * .06f);
+  c.cubic_to(m * .55f, m * .4f, m * .3f, m * .62f, 0, m * .72f);
+  c.cubic_to(-m * .3f, m * .6f, -m * .5f, m * .45f, -m * .52f, m * .24f);
+  c.line_to(-m * .24f, m * .2f);
+  c.line_to(-m * .56f, m * .02f);
+  c.cubic_to(-m * .62f, -m * .5f, -m * .3f, -m * .95f, m * .12f, -m * 1.1f);
+  c.fill(color);
+  c.begin_path();
+  c.move_to(m * .1f, -m * .7f);
+  c.quad_to(m * .04f, 0, 0, m * .7f);
+  c.stroke(quill, m * .09f);
+  c.begin_path();
+  c.move_to(0, m * .7f);
+  c.line_to(-m * .1f, m * 1.15f);
+  c.stroke(color, m * .13f);
+}
+
 void draw_fx(Canvas &c, const Character &ch, const Pose &p, double t) {
   const auto &l = ch.layout;
   const Color color = ch.palette.fx;
@@ -467,6 +542,19 @@ void draw_fx(Canvas &c, const Character &ch, const Pose &p, double t) {
   const float ax = l.eye_x + (l.mono ? 125 : l.spacing + 70), ay = l.eye_y - h / 2 - 70;
   switch (p.fx) {
     case Fx::none: break;
+    case Fx::feathers:
+      for (int i = 0; i < 7; i++) {
+        const float n = static_cast<float>(i), third = static_cast<float>(i % 3), s = i % 2 ? 1 : -1;
+        const float q = cycle(t, .3 + i % 3 * .05, i * .381), out = std::min(1.0f, q * 5);
+        c.save();
+        c.set_alpha(std::min({1.0f, q * 12, (1 - q) * 3}));
+        c.translate(l.eye_x + s * (l.mono ? 150 : l.spacing + 50 + out * (24 + third * 14)) + std::sin(q * 9 + n) * 12,
+                    l.eye_y - 95 - third * 22 - out * 18 + q * q * 250 + q * 60);
+        c.rotate(s * .7f + std::sin(q * 9 + n + .8f) * .75f);
+        draw_feather(c, 17 + third * 4, color, shade(ch.palette.bg, .8f));
+        c.restore();
+      }
+      break;
     case Fx::sparkle: {
       const Point at[] = {{ax, ay}, {2 * l.eye_x - ax - 6, ay + 36}, {ax + 26, ay + 150}};
       for (int i = 0; i < 3; i++)
@@ -605,7 +693,9 @@ void draw_notice(Canvas &c, Character ch, Pose pose, double t, const std::vector
   constexpr float kSize = 28, kLine = 38, kWidest = 420;
   ch.layout.face_scale *= .7f;
   ch.layout.face_y -= 80;
-  pose.glyph = Glyph::none;  // spiral eyes take the room that the text needs
+  // Spiral eyes and feathers take the room that the text needs.
+  pose.glyph = Glyph::none;
+  if (pose.fx == Fx::feathers) pose.fx = Fx::none;
   draw(c, ch, pose, t, quarter_turns);
   const float height = kLine * static_cast<float>(lines.size()) + 24;
   c.round_rect(12, 468 - height, 456, height, 20);

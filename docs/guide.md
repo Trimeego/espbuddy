@@ -21,7 +21,7 @@ There is nothing to log in to. The lists below match the firmware this guide cam
 
 ## Characters
 
-![The ten built-in characters](guide/characters.webp)
+![The eleven built-in characters](guide/characters.webp)
 
 | Id | Name | Looks like | Mouth | Expressiveness |
 |---|---|---|---|---|
@@ -35,6 +35,7 @@ There is nothing to log in to. The lists below match the firmware this guide cam
 | `pixel_pal` | Pixel Pal | Square LED eyes, maro brows, pixel mouth, status stripes. | `pixel` | 1 |
 | `alley_cat` | Alley Cat | Hex eyes with slits, brush brows, fang and whiskers. | `fang` | 1 |
 | `cyclops` | Cyclops | One ring eye on a round plate, grille mouth. | `grille` | 1 |
+| `buddy_duck` | Buddy the Duck | Orange bill, rosy cheeks, and feathers that fly off in a fright. | `beak` | 1.1 |
 
 Leave out `character` to keep whoever is showing. To let your users choose, show them the pictures: `GET /api/characters/<id>/image` returns a PNG and does not change the display. Add `?state=happy` for another expression.
 
@@ -178,7 +179,7 @@ Values: `none`, `flat_bar`, `arched_thin`, `thick_block`, `tapered_blade`, `chev
 
 ![Every mouth value](guide/mouth.webp)
 
-Values: `none`, `line`, `arc`, `open`, `tiny`, `cat`, `grille`, `teeth`, `fang`, `wave`, `pixel`, `equalizer`, `ring`
+Values: `none`, `line`, `arc`, `open`, `tiny`, `cat`, `grille`, `teeth`, `fang`, `wave`, `pixel`, `equalizer`, `ring`, `beak`
 
 **`cheeks`**: `blush` and `lines` come and go with the expression; the others are always visible
 
@@ -193,6 +194,10 @@ Values: `none`, `blush`, `lines`, `dots`, `rings`, `stripes`, `whiskers`
 Values: `none`, `round`, `visor`
 
 **`highlight`**: `on` or `off`, the shine on the pupils
+
+**`flair`**: `feathers` fly off when `scared` (from 0.5) or `excited` (from 0.7), in place of the usual effect
+
+Values: `none`, `feathers`
 
 ### Layout
 
@@ -231,6 +236,7 @@ Positions are in pixels on the 480 × 480 display. Eyes and mouth are measured f
 | `iris` | `#3a7bd5` | Iris |
 | `hl` | `#ffffff` | Highlight |
 | `feature` | `#3ee6c4` | Brows / mouth |
+| `beak` | `#ffa62b` | Beak |
 | `blush` | `#ff6b8a` | Blush |
 | `fx` | `#ffd166` | Effects |
 

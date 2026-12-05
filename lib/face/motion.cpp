@@ -26,6 +26,7 @@ Pose pose_for(State state, float intensity, const Character &character) {
   }
   if (intensity >= s.glyph_from) pose.glyph = s.glyph;
   if (intensity >= s.fx_from) pose.fx = s.fx;
+  if (character.parts.flair == Flair::feathers && intensity >= s.feathers_from) pose.fx = Fx::feathers;
   return pose;
 }
 

@@ -1,4 +1,4 @@
-// The vocabulary, taken from the constants in the Lab as it was first published. The tests check that
+// The vocabulary, taken from the constants in web/reference/character-lab.html. The tests check that
 // vocabulary/vocabulary.json still equals it. With --write, writes the file.
 import {readFileSync, writeFileSync} from 'node:fs';
 
@@ -10,7 +10,7 @@ export const recipes = v => map(v.characters, c => ({name: c.name, blurb: c.blur
 
 const page = readFileSync(new URL('../web/reference/character-lab.html', import.meta.url), 'utf8');
 const constants = page.slice(page.indexOf('/* ---------- parameter model'), page.indexOf('/* ---------- drawing'));
-const lab = new Function(constants + 'return {base,NEUTRAL,RANGE,ST,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS}')();
+const lab = new Function(constants + 'return {base,NEUTRAL,RANGE,ST,GESTURES,EYES,PARTS,PART_NOTE,FEATHERS,LAYOUT,PALETTE,PERS,PRESETS}')();
 const map = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v, k)]));
 
 export function fromLab() {
@@ -18,13 +18,14 @@ export function fromLab() {
   const changed = (recipe, section) => Object.fromEntries(Object.entries(recipe[section]).filter(([k, v]) => v !== defaults[section][k]));
   return {
     params: map(lab.RANGE, ([min, max, group], k) => ({neutral: lab.NEUTRAL[k], min, max, group})),
-    states: map(lab.ST, s => ({
+    states: map(lab.ST, (s, k) => ({
       group: s.g,
       aliases: Object.fromEntries(s.a.map(a => a.split('@')).map(([name, at]) => [name, at ? +at : null])),
       targets: s.t,
       motion: {type: s.m[0], amplitude: s.m[1], hz: s.m[2]},
       ...(s.fx && {effect: {type: s.fx[0], from: s.fx[1]}}),
       ...(s.gl && {glyph: {type: s.gl[0], from: s.gl[1]}}),
+      ...(lab.FEATHERS[k] && {feathers: lab.FEATHERS[k]}),
       ...(s.noBlink && {blinks: false}),
     })),
     gestures: lab.GESTURES,
