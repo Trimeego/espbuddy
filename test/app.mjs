@@ -20,8 +20,9 @@ const curl = async (url, body, method = body ? 'POST' : 'GET', headers = {}) => 
 };
 const get = async path => JSON.parse((await curl(HOST + 'api/' + path)).body);
 const express = message => curl(HOST + 'api/express', JSON.stringify(message));
+const searched = [];  // the names the app asked the place search for
 const PLACES = {results: [
-  {name: 'Paris', latitude: 48.85341, longitude: 2.3488, timezone: 'Europe/Paris', country_code: 'FR', admin1: 'Île-de-France'},
+  {name: 'Paris', latitude: 48.85341, longitude: 2.3488, timezone: 'Europe/Paris', country_code: 'FR', admin1: 'Île-de-France', postcodes: ['75001']},
   {name: 'Paris', latitude: 33.66094, longitude: -95.55551, timezone: 'America/Chicago', country_code: 'US', admin1: 'Texas'},
   // Chrome knows this zone only as Asia/Calcutta; the device knows both.
   {name: 'Kolkata', latitude: 22.56263, longitude: 88.36304, timezone: 'Asia/Kolkata', country_code: 'IN', admin1: 'West Bengal'},
@@ -38,7 +39,7 @@ async function open(viewport) {
   page.on('console', m => { if (m.type() === 'error' && !/401|412|422|Precondition|Unauthorized|Unprocessable/.test(m.text())) check(false, 'console: ' + m.text()); });
   await page.route('**', async route => {
     const request = route.request(), url = request.url();
-    if (url.startsWith('https://geocoding-api.open-meteo.com/')) return route.fulfill({json: PLACES});
+    if (url.startsWith('https://geocoding-api.open-meteo.com/')) { searched.push(new globalThis.URL(url).searchParams.get('name')); return route.fulfill({json: PLACES}); }
     if (!url.startsWith(HOST)) { check(false, 'outside request: ' + url); return route.abort(); }
     if (url.endsWith('/api/state')) page.polls++;
     if (request.method() !== 'GET') page.sent.push({path: new globalThis.URL(url).pathname, method: request.method(), body: request.postDataJSON?.() ?? null});
@@ -105,7 +106,15 @@ async function settings(page) {
   await go(page, '#/settings/weather');
   await page.fill('[name=place]', 'paris'); await page.click('[data-form=place] button'); await sleep(500);
   check((await page.$$('[data-do=place]')).length === 4, 'lists the places found');
-  await page.click('[data-do=place][data-v="1"]'); await sleep(1000);
+  searched.length = 0;
+  await page.fill('[name=place]', 'Saint Paris'); await page.click('[data-form=place] button'); await sleep(500);
+  check(searched.includes('Saint Paris') && searched.includes('St. Paris'), 'searches the St. spelling too: ' + searched.join(' / '));
+  check((await page.$$('[data-do=place]')).length === 4, 'lists each place once');
+  await page.fill('[name=place]', '75001'); await page.click('[data-form=place] button'); await sleep(500);
+  check(/France/.test(await page.textContent('[data-do=place][data-v="0"]')) || /FR/.test(await page.textContent('[data-do=place][data-v="0"]')), 'lists the place with the zip code typed first');
+  await page.fill('[name=place]', 'Saint Paris'); await page.click('[data-form=place] button'); await sleep(500);
+  check(/Texas/.test(await page.textContent('[data-do=place][data-v="0"]')), 'lists places in the browser\'s country first');
+  await page.click('[data-do=place][data-v="0"]'); await sleep(1000);
   const s = await get('settings');
   check(s.weather_place === 'Paris, Texas, US' && s.weather_lat === 33.6609 && s.weather === true, 'saves the place: ' + s.weather_place);
   if ('time_zone' in s) {
@@ -116,7 +125,7 @@ async function settings(page) {
     t = await pick(3);
     check(t.weather_place.startsWith('Nowhere') && t.time_zone === 'Asia/Kolkata', 'saves a place whose zone the device does not know: ' + t.weather_place + ' ' + t.time_zone);
     check(/new to the device/.test(await page.textContent('#toast')), 'says the zone was not saved');
-    t = await pick(1);
+    t = await pick(0);
     check(t.weather_place === 'Paris, Texas, US' && t.time_zone === 'America/Chicago', 'back to Paris, Texas');
     await page.selectOption('[data-set=time_zone]', 'America/Denver'); await sleep(800);
     check((await get('settings')).time_zone === 'America/Denver', 'changes the time zone by hand');
