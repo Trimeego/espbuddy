@@ -34,15 +34,20 @@ void draw(void *) {
     std::string caption;
     std::vector<std::string> lines;
     const double t = now();
-    bool asleep;
+    bool asleep, shut;
     {
       const std::lock_guard guard(lock);
       if (!notice.empty()) director->keep_awake(t);  // people need to read it
       pose = director->step(t);
       asleep = director->asleep();
+      shut = director->shut();
       character = director->character();
       caption = director->caption();
       lines = notice;
+    }
+    if (shut && light == 0) {  // nothing to see
+      vTaskDelay(pdMS_TO_TICKS(33));
+      continue;
     }
     if (lines.empty()) {
       face::draw(canvas, character, pose, t, quarter_turns);
@@ -51,7 +56,7 @@ void draw(void *) {
       face::draw_notice(canvas, character, pose, t, lines, quarter_turns);
     }
     screen::show(canvas);
-    const int wanted = asleep ? std::min<int>(kAsleep, brightness) : brightness.load();
+    const int wanted = shut ? 0 : asleep ? std::min<int>(kAsleep, brightness) : brightness.load();
     if (light != wanted) panel::set_brightness(light += std::clamp(wanted - light, -2, 12));  // fades out slowly and in quickly
     drawn++;
   }
@@ -73,9 +78,9 @@ void set_brightness(int percent) { brightness = percent; }
 
 void set_orientation(int degrees) { quarter_turns = degrees / 90; }
 
-void touch(std::optional<face::Point> finger) {
+void touch(std::optional<face::Point> finger, std::optional<face::Point> second) {
   const std::lock_guard guard(lock);
-  director->touch(finger, quarter_turns, now());
+  director->touch(finger, quarter_turns, now(), second);
 }
 
 uint32_t frames() { return drawn; }

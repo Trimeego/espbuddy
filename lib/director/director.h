@@ -32,9 +32,12 @@ class Director {
   void set_idle(double seconds) { idle_ = seconds; }
   void keep_awake(double now) { last_active_ = now; }
   bool asleep() const { return asleep_; }
+  // Whether someone closed the eyes. Only a tap, two fingers opening them, or a restart ends this sleep.
+  bool shut() const { return shut_; }
 
   // Call often while a finger is down, with its place on the panel, and once when it lifts.
-  void touch(std::optional<face::Point> finger, int quarter_turns, double now);
+  // Two fingers close the eyelids by moving down, and open them by moving up. A tap also opens them.
+  void touch(std::optional<face::Point> finger, int quarter_turns, double now, std::optional<face::Point> second = {});
 
   // The body of GET /api/state.
   void write_state(JsonObject out, double now) const;
@@ -73,6 +76,7 @@ class Director {
   static Expression start(const face::StateWord *word, double now);
   static bool read_steps(JsonVariantConst value, float intensity, std::vector<Step> &steps, std::vector<Problem> &warnings);
   Now current(double now) const;
+  void move_lids(float height, double now);  // of two fingers, in pixels from the top
   void wake(double now);    // to neutral, because what showed before is old
   void expire(double now);  // moves on from a face whose time is up
   void show(double now);
@@ -107,5 +111,9 @@ class Director {
     bool down = false, woke = false, on_eye = false;
     double since = 0;
     std::optional<face::Point> gaze;
+    std::optional<float> lids_from;  // where two fingers would have the eyes fully open
+    float lids = 0;                  // how far they closed them, from 0 to 1
   } finger_;
+  bool shut_ = false;
+  float lids_ = 0;  // catches up with the fingers
 };

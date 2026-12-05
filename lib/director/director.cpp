@@ -92,7 +92,7 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
   // From here on, the message always applies.
   stop_demo();
   expire(now);
-  if (asleep_) wake(now);
+  if (asleep_ && !shut_) wake(now);
   const bool asks_for_look = !message["overrides"].isNull();
   bool new_character = false;
   if (!message["character"].isNull()) {
@@ -247,7 +247,7 @@ void Director::play_demo(JsonObjectConst options, double now, std::vector<Proble
   for (size_t i = 0; i < count; i++)
     reel.scenes.push_back({static_cast<uint8_t>(every ? i / states.size() : i % cast), states[i % states.size()].state});
   if (shuffle && every) mix_up(reel.scenes);
-  if (asleep_) wake(now);
+  if (asleep_ && !shut_) wake(now);
   reel_ = std::move(reel);
 }
 
@@ -289,7 +289,7 @@ bool Director::show_reel(double now) {
 }
 
 void Director::show(double now) {
-  if (!reel_.scenes.empty()) {
+  if (!reel_.scenes.empty() && !shut_) {
     if (show_reel(now)) {
       last_active_ = now;
       animator_.set_gaze(finger_.gaze);
@@ -297,7 +297,7 @@ void Director::show(double now) {
     }
     stop_demo();
   }
-  asleep_ = idle_ > 0 && !shown_.stay_awake && now - last_active_ >= idle_;
+  asleep_ = shut_ || (idle_ > 0 && !shown_.stay_awake && now - last_active_ >= idle_);
   const Now n = asleep_ ? Now{State::sleeping, 1} : current(now);
   if (n != posed_) animator_.set_state(n.state, n.intensity);
   posed_ = n;
@@ -305,18 +305,42 @@ void Director::show(double now) {
   animator_.set_speaking(!asleep_ && shown_.speaks_until && now < *shown_.speaks_until);
 }
 
-void Director::touch(std::optional<Point> finger, int quarter_turns, double now) {
+void Director::move_lids(float height, double now) {
+  constexpr float kTravel = 160, kPeek = .8f;
+  if (!finger_.lids_from) finger_.lids_from = height - (shut_ ? kTravel : 0);
+  finger_.lids = std::clamp((height - *finger_.lids_from) / kTravel, 0.0f, 1.0f);
+  if (!shut_ || finger_.lids > kPeek) return;
+  shut_ = asleep_ = false;
+  last_active_ = now;
+}
+
+void Director::touch(std::optional<Point> finger, int quarter_turns, double now, std::optional<Point> second) {
   constexpr double kTap = .4;
   if (!finger) {
-    if (finger_.down && !finger_.woke && now - finger_.since < kTap) animator_.play(finger_.on_eye ? Gesture::blink : Gesture::startle, now);
+    if (finger_.lids_from && !shut_ && finger_.lids > .5f) {
+      stop_demo();
+      if (!finger_.woke) wake(now);  // what showed is old once they open, unless they only opened a little
+      shut_ = true;
+    } else if (shut_ && finger_.down && !finger_.lids_from && now - finger_.since < kTap) {
+      shut_ = asleep_ = false;  // a tap opens them
+      last_active_ = now;
+    }
+    if (finger_.down && !finger_.lids_from && !finger_.woke && now - finger_.since < kTap) animator_.play(finger_.on_eye ? Gesture::blink : Gesture::startle, now);
     finger_ = {};
     return;
   }
   const Touched t = touched(character(), *finger, quarter_turns);
   if (!finger_.down) finger_ = {true, asleep_, t.on_eye, now, {}};
+  if (second) {
+    float x = (finger->x + second->x) / 2 - 240, y = (finger->y + second->y) / 2 - 240;
+    for (int i = 0; i < (quarter_turns & 3); i++) std::swap(x, y), y = -y;
+    move_lids(y + 240, now);
+  }
+  if (shut_) return;
   if (asleep_) wake(now);
   last_active_ = now;
-  if (!finger_.woke) finger_.gaze = t.gaze;
+  if (finger_.lids_from) finger_.gaze.reset();
+  else if (!finger_.woke) finger_.gaze = t.gaze;
 }
 
 void Director::wake(double now) {
@@ -344,7 +368,10 @@ void Director::character_saved(const CharacterEntry &entry) {
 Pose Director::step(double now) {
   expire(now);
   show(now);
-  return animator_.step(now);
+  Pose pose = animator_.step(now);
+  lids_ += std::clamp((finger_.lids_from ? finger_.lids : shut_ ? 1 : 0) - lids_, -.15f, .15f);
+  pose.blink = std::max(pose.blink, lids_);
+  return pose;
 }
 
 void Director::write_state(JsonObject out, double now) const {

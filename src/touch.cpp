@@ -68,15 +68,16 @@ bool init() {
 
 bool found() { return handle != nullptr; }
 
-bool read(uint16_t &x, uint16_t &y) {
-  if (handle == nullptr || esp_lcd_touch_read_data(handle) != ESP_OK) return false;
-  esp_lcd_touch_point_data_t point;
+int read(face::Point (&fingers)[2]) {
+  if (handle == nullptr || esp_lcd_touch_read_data(handle) != ESP_OK) return 0;
+  esp_lcd_touch_point_data_t points[2];
   uint8_t count = 0;
-  if (esp_lcd_touch_get_data(handle, &point, &count, 1) != ESP_OK || count == 0) return false;
+  if (esp_lcd_touch_get_data(handle, points, &count, 2) != ESP_OK) return 0;
   // The panel is turned 180 degrees from the touchscreen.
-  x = panel::kWidth - 1 - std::min<int>(point.x, panel::kWidth - 1);
-  y = panel::kHeight - 1 - std::min<int>(point.y, panel::kHeight - 1);
-  return true;
+  for (int i = 0; i < count; i++)
+    fingers[i] = {static_cast<float>(panel::kWidth - 1 - std::min<int>(points[i].x, panel::kWidth - 1)),
+                  static_cast<float>(panel::kHeight - 1 - std::min<int>(points[i].y, panel::kHeight - 1))};
+  return count;
 }
 
 }  // namespace touch
