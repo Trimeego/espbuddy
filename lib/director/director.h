@@ -44,6 +44,9 @@ class Director {
   bool asleep() const { return asleep_; }
   // Whether someone closed the eyes. Only a tap, two fingers opening them, or a restart ends this sleep.
   bool shut() const { return shut_; }
+  // Closes the eyes as two fingers swiping down do, from POST /api/sleep: the lids slide shut over the face showing, and
+  // then it sleeps. Opening slides them up again, and also wakes from idle sleep.
+  void close_eyes(bool closed, double now);
 
   // Call often while a finger is down, with its place on the panel, and once when it lifts.
   // Two fingers close the eyelids by moving down, and open them by moving up. A tap also opens them.
@@ -133,4 +136,8 @@ class Director {
   std::optional<weather::Conditions> weather_;
   bool reacting_ = false;
   float lids_ = 0;  // catches up with the fingers
+  struct {
+    double since = -1;  // when the lids started sliding, or -1
+    bool closing = false;
+  } slide_;  // the lids moving by themselves, for /api/sleep
 };

@@ -112,6 +112,15 @@ curl -X DELETE http://espbuddy.local/api/weather   # back to the live weather
 
 `condition` is `storm`, `snow`, `rain`, `fog`, `wind`, `sunny`, `cloudy` or `night`. `temperature` is in the settings' units, 70°F or 21°C by default. `duration_ms` is from 1 second to 24 hours, 10 minutes by default.
 
+## Put it to sleep
+
+```sh
+curl -X POST http://espbuddy.local/api/sleep     # close its eyes
+curl -X DELETE http://espbuddy.local/api/sleep   # open them
+```
+
+Closing slides the eyelids down over the face showing, as a two-finger swipe down does, and then it sleeps with `eyes_closed` true. Messages leave it asleep. Opening slides them up again, and also wakes it from idle sleep. A tap on the screen opens them too. Both reply with the state, as `/api/state` does.
+
 ## Play a demo reel
 
 Every character and every expression, a second each, with captions. The app has the same options under Play, Demo reel.

@@ -368,6 +368,6 @@ After 15 minutes without a message or a touch, the face falls asleep and the dis
 
 ### Close its eyes
 
-Swipe down with two fingers to close the eyes. The display goes dark and stays dark until you tap it, swipe up with two fingers, or restart the device.
+Swipe down with two fingers, or press **Put to sleep** on the app's home page, to close the eyes. The display goes dark and stays dark until you tap it, swipe up with two fingers, press **Wake up** in the app, or restart the device.
 
 Messages do not wake it. `/api/state` reports `"asleep": true`, and what you send shows when the eyes open. Without a message, they open to neutral.
