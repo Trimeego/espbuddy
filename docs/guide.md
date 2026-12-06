@@ -386,4 +386,4 @@ Closed with two fingers, Buddy also **dozes** to save the battery: the screen an
 
 ## First run
 
-A new Buddy with no Wi-Fi walks its owner through setup itself: it wakes up, says hello, shows a QR code that joins its own Wi-Fi, and then one for the setup page, cheers when it is online, and shows a code for the app. Left alone for 10 minutes it dozes, and a touch picks up where it was. While this runs, `/api/info` reports `"first_run": true`. Messages still show, and the next step takes the display back.
+A new Buddy with no Wi-Fi walks its owner through setup itself: it wakes up, says hello, shows a QR code that joins its own Wi-Fi, and then one for the setup page, cheers when it is online, and shows a code for the app. That code stays until a phone opens the app over the home Wi-Fi, or a tap, or 10 minutes. Where the phone keeps the setup page open after the hotspot closes, the page goes on to the app by itself. Left alone for 10 minutes it dozes, and a touch picks up where it was. While this runs, `/api/info` reports `"first_run": true`. Messages still show, and the next step takes the display back.

@@ -17,6 +17,7 @@ struct Setup {
   bool joined = false;       // a new network works, for a few seconds
   std::string hostname;      // such as espbuddy, without ".local"
   std::string hotspot_address;  // where the setup page is, such as 172.29.83.1
+  bool app_opened = false;      // a phone opened the app over the owner's own Wi-Fi
 };
 
 // Text for a QR code that joins a Wi-Fi network, as phone cameras read it.

@@ -31,7 +31,7 @@ constexpr uint8_t kHotspot[4] = {172, 29, 83, 1};
 esp_netif_t *station, *access_point;
 std::mutex lock;  // for `connection`
 Connection *connection;
-std::atomic<bool> up, hotspot_on, paused, page_opened;
+std::atomic<bool> up, hotspot_on, paused, page_opened, app_opened;
 std::atomic<int> phones;  // on the hotspot
 std::atomic<const char *> failure;
 std::string hotspot_name, hotspot_password;
@@ -155,6 +155,7 @@ void run(void *) {
       if (connection->trying()) setup.trying = connection->trying()->name;
       setup.problem = connection->problem();
       setup.joined = connection->just_joined();
+      setup.app_opened = app_opened;
     }
     setup.hostname = hostname();
     setup.hotspot_address = hotspot_address();
@@ -266,6 +267,7 @@ void resume() {
 }
 
 void opened_setup_page() { page_opened = true; }
+void opened_app() { app_opened = true; }
 
 void join(const Network &network) {
   const std::lock_guard guard(lock);

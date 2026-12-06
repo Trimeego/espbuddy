@@ -123,15 +123,36 @@ void walking_through() {
 }
 
 void on_its_own() {
-  // Without a tap, it moves on; the app's card goes away after a minute.
+  // Without a tap, it moves on. The app's card stays until a phone opens the app.
   Walk w;
   w.wait(5.25 + 20 + 3);
   CHECK(w.run.step() == FirstRun::Step::scan);
   w.setup.joined = true;
   w.wait(5.25);
   CHECK(w.run.step() == FirstRun::Step::app);
-  w.wait(60);
-  CHECK(!w.run.active());
+  w.wait(5 * 60);
+  CHECK(w.run.step() == FirstRun::Step::app && w.run.card());
+  w.setup.app_opened = true;
+  w.wait(.25);
+  CHECK(!w.run.active() && w.caption() == "Tell me where I live in the app!");
+
+  // Nobody opens it: the card gives up after 10 minutes.
+  Walk alone;
+  alone.wait(5.25 + 20 + 3);
+  alone.setup.joined = true;
+  alone.wait(5.25);
+  alone.wait(9 * 60);
+  CHECK(alone.run.step() == FirstRun::Step::app);
+  alone.wait(61);
+  CHECK(!alone.run.active());
+
+  // The app opened early, during the celebration, still ends the card.
+  Walk early;
+  early.wait(5.25 + 20 + 3);
+  early.setup.joined = true;
+  early.setup.app_opened = true;
+  early.wait(5.5);
+  CHECK(!early.run.active());
 
   // A device that is set up does nothing.
   FirstRun done(true, 0);

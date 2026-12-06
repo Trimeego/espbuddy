@@ -53,7 +53,7 @@ Script (captions short enough to fit one line):
 | Joining | Thinking: "Joining <network>…" | joined or failed |
 | Oops | Embarrassed or sad: "<problem>. Try again?" | back to Phone |
 | Online! | Celebrates (excited, bounce, confetti feathers): "We're online!" | 5 s |
-| Meet the app | Card with `http://<name>.local`, its QR code, and "Open me on your phone" | 60 s, or a tap |
+| Meet the app | Card with `http://<name>.local`, its QR code, and "Open me on your phone" | a phone opens the app, a tap, or 10 min (the setup page also goes to the app where the phone keeps it open) |
 | Done | Happy: "Tell me where I live in the app, and I'll show you the weather." Flag set, normal life | — |
 | Nobody around | After 2 min idle: sleepy, card stays. After 10 min: doze. A touch resumes the same step | |
 

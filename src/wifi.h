@@ -18,6 +18,8 @@ void pause();
 void resume();
 // Someone on the hotspot opened the setup page, for the first run.
 void opened_setup_page();
+// Someone opened the app over the owner's own Wi-Fi.
+void opened_app();
 
 struct Status {
   std::string network;  // where the device is connected, or empty

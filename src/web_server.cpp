@@ -531,6 +531,7 @@ esp_err_t handle(httpd_req_t *request) {
     return request->content_len > 8 * kMaxBody ? ESP_FAIL : ESP_OK;
   }
   if (path == "/setup" && from_hotspot(request)) wifi::opened_setup_page();
+  if (path == "/" && !from_hotspot(request)) wifi::opened_app();  // ends the first run's card for the app
   for (const Page &page : kPages)
     if (path == page.path) return request->method == HTTP_GET ? send_page(request, page) : wrong_method(request);
   // Pages that moved into the app (docs/decisions/0004-companion-app.md).

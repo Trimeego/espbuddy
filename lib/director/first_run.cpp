@@ -4,7 +4,7 @@
 
 namespace {
 
-constexpr double kBored = 2 * 60, kDoze = 10 * 60;
+constexpr double kBored = 2 * 60, kDoze = 10 * 60, kApp = 10 * 60;
 constexpr char kCaller[] = "Buddy", kDuck[] = "buddy_duck";  // the one with a bill to boop
 
 // How long a step lasts by itself, or 0 until something happens.
@@ -17,7 +17,7 @@ double length(FirstRun::Step step) {
     case S::giggle: return 2.5;
     case S::online: return 3;
     case S::hooray: return 5;
-    case S::app: return 60;
+    case S::app: return kApp;  // until a phone opens the app, or a tap
     default: return 0;
   }
 }
@@ -78,6 +78,7 @@ void FirstRun::update(const Setup &setup, double now) {
     active_at_ = now;
     if (drowsy_) drowsy_ = false, changed_ = true;
   }
+  if (step_ == Step::app && setup.app_opened) return go(Step::done, now);
   if (step_ >= Step::hooray) return;
   if (setup.joined) return go(Step::hooray, now);
   if (step_ < Step::scan) return;  // the network can wait until he has said hello
