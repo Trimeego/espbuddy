@@ -69,12 +69,14 @@ curl http://espbuddy.local/api/state
   "character": "alley_cat", "state": "curious", "requested_state": "curious",
   "intensity": 0.7, "caption": "Hello there", "caller": "CI", "source": "message",
   "state_ms": 1250, "last_message_ms": 1250, "asleep": false, "eyes_closed": false, "demo": false,
-  "held_by": null, "waiting": null,
+  "held_by": null, "waiting": null, "buddy": null, "playing": false,
   "weather": {"conditions": ["rain", "cold"], "reacting": false}
 }
 ```
 
 `source` says what is driving the face: `message` while a caller's face or words show, `show` during the demo reel, `weather` while a weather reaction is the resting face, and `idle` otherwise. `caller` stays after a timed face ends, so `source` is the way to tell whether a caller is still using the display.
+
+`buddy` is buddy mode's part of the day: `morning`, `day`, `afternoon`, `evening` or `night`, and `null` while buddy mode is off or the local time is unknown. While it is on, `state` can be its own: `happy` in the morning and `sleepy` before bed while nobody is using the display, and its reactions to touch while `playing` is true. `requested_state` stays what a program asked for.
 
 `held_by` names the caller holding the display, and `waiting` the caller of the message waiting for it (`""` if it gave none); both are `null` otherwise.
 
@@ -202,6 +204,8 @@ curl -X PATCH --json '{"brightness":60,"default_character":"alley_cat"}' http://
 | `weather_reactions` | `false` to show the sky without characters reacting |
 | `weather_hot`, `weather_cold` | At or above `weather_hot` characters react to heat, at or below `weather_cold` to cold. 85 and 40 by default |
 | `weather_windy` | Wind speed at which characters react to wind. 20 by default |
+| `buddy_mode` | `true` for buddy mode: Buddy keeps its own day and plays when touched while no program is using the display. Off by default. Its day needs `time_zone`; until one is set, idle sleep works as usual |
+| `wake_time`, `bedtime` | Buddy mode's day, in minutes after local midnight: 420 (7:00) and 1290 (21:30) by default. They must differ; a bedtime after midnight works |
 | `time_zone` | The place's time zone, such as `"America/Chicago"`, for local time. `""`, the default, is UTC. The app sets it with the place. The device sets its clock from the internet whenever it is online |
 
 If any value is wrong, nothing changes.

@@ -38,7 +38,20 @@ class Director {
   // Whether the face shows a weather reaction now.
   bool reacting() const { return reacting_; }
 
-  // The face falls asleep after this long without a message or touch. 0 for never.
+  // Buddy mode: a life of its own while nobody is sending anything (docs/decisions/0002-life-mode.md). Off unless set.
+  // Times are minutes after local midnight.
+  struct Rhythm {
+    int wake = 7 * 60, bed = 21 * 60 + 30;
+  };
+  void set_buddy(std::optional<Rhythm> rhythm) { buddy_ = rhythm; }
+  // The local time in minutes after midnight, or -1 while the clock or the time zone is unknown. Call before step().
+  void set_clock(int minute) { minute_ = minute; }
+  // Where the day is, in buddy mode with a known clock. Off otherwise, and then idle sleep works as without buddy mode.
+  enum class Phase { off, day, morning, afternoon, evening, night };
+  Phase phase() const;
+
+  // The face falls asleep after this long without a message or touch. 0 for never. In buddy mode with a known clock it
+  // stays awake by day, and a face that has had nothing new for this long gives way to resting.
   void set_idle(double seconds) { idle_ = seconds; }
   void keep_awake(double now) { last_active_ = now; }
   bool asleep() const { return asleep_; }
@@ -128,7 +141,25 @@ class Director {
     std::optional<face::Point> gaze;
     std::optional<float> lids_from;  // where two fingers would have the eyes fully open
     float lids = 0;                  // how far they closed them, from 0 to 1
+    std::optional<face::Point> first, last;  // where one finger went down and is now, for the touch toys
+    float path = 0;                          // and how far it travelled
   } finger_;
+  // Buddy mode.
+  std::optional<Rhythm> buddy_;
+  int minute_ = -1;
+  Phase was_ = Phase::off;
+  double next_yawn_ = 0;
+  // A touch toy's face, shown over whatever is showing until `until`.
+  struct {
+    face::State state = face::State::neutral;
+    float intensity = 0;
+    double until = 0;
+  } play_;
+  int taps_ = 0;  // quick taps in a row
+  double last_tap_ = 0, stroking_ = 0;  // when the last tap was, and how long strokes have gone on
+  bool overlaid_ = false;  // a rest face or a touch toy shows in place of the message's face
+  void play(face::State state, float intensity, double seconds, double now);
+  bool touch_toys(double now);  // when a finger lifts; whether a toy played
   bool shut_ = false;
   std::string holder_;      // the caller holding the display,
   double held_until_ = 0;   // until then

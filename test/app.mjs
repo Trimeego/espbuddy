@@ -100,6 +100,15 @@ async function settings(page) {
   check((await get('settings')).idle_minutes === 30, 'changes when it falls asleep');
   await page.selectOption('[data-set=orientation]', '90'); await sleep(800);
   check((await get('settings')).orientation === 90, 'turns the display');
+  await go(page, '#/settings/life');
+  await page.check('[data-set=buddy_mode]'); await sleep(800);
+  await page.fill('[data-set=bedtime]', '22:15'); await page.dispatchEvent('[data-set=bedtime]', 'change'); await sleep(800);
+  let b = await get('settings');
+  check(b.buddy_mode && b.bedtime === 22 * 60 + 15, 'turns on buddy mode and sets bedtime: ' + b.bedtime);
+  const st = await get('state');
+  check('buddy' in st && (st.buddy !== null) === !!b.time_zone, 'the device reports its part of the day: ' + st.buddy);
+  await page.uncheck('[data-set=buddy_mode]'); await sleep(800);
+  check(!(await get('settings')).buddy_mode && (await get('state')).buddy === null, 'turns it off again');
   await go(page, '#/settings/buddy');
   await page.click('.scroll [data-do=startup][data-v=cyclops]'); await sleep(800);
   check((await get('settings')).default_character === 'cyclops', 'changes the startup character');

@@ -1,6 +1,8 @@
 # 2. Life mode: a buddy that keeps itself busy
 
-**Status:** proposed, 2026-12-05. Not approved. If accepted, this revises TRD §2.4.
+**Status:** accepted, 2026-12-05, as **buddy mode**. This revises TRD §2.4.
+
+**First slice (built):** the switch, the day rhythm with wake and bed times, and the touch toys (stroke, taps, flick). An agent's face without `duration_ms` gives way to the day after `idle_minutes` with nothing new, so life resumes even when callers never say they are done. Outbound HTTPS, saved state, moods, overlays and games are later slices.
 
 ## Context
 

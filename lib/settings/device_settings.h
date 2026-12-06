@@ -21,6 +21,9 @@ struct Settings {
   bool weather_reactions = true;  // whether characters react, or only show the sky
   double weather_hot = 85, weather_cold = 40, weather_windy = 20;  // in weather_units
   std::string time_zone;  // an IANA name such as America/Chicago, chosen with the place; "" for UTC
+  // Buddy mode: a life of its own while nobody sends anything. Its day needs the time zone, which comes with a place.
+  bool buddy_mode = false;
+  int wake_time = 7 * 60, bedtime = 21 * 60 + 30;  // minutes after local midnight
 };
 
 // Changes the settings that `in` names. On a problem, returns it and changes nothing.

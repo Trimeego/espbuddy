@@ -20,6 +20,7 @@ std::mutex lock;
 Director *director;
 std::vector<std::string> notice;
 std::atomic<int> quarter_turns, brightness;
+std::atomic<bool> zone_known;
 std::atomic<uint32_t> drawn;
 DRAM_ATTR face::Canvas canvas;
 struct {
@@ -72,6 +73,13 @@ void draw(void *) {
     const double t = now();
     bool asleep, shut;
     std::optional<face::Sky> sky;
+    // The local time for buddy mode's day, once the clock and the time zone are known.
+    int minute = -1;
+    if (const time_t utc = std::time(nullptr); zone_known && utc > 1700000000) {
+      tm local;
+      localtime_r(&utc, &local);
+      minute = local.tm_hour * 60 + local.tm_min;
+    }
     {
       const std::lock_guard guard(lock);
       if (!notice.empty()) director->keep_awake(t);  // people need to read it
@@ -79,6 +87,7 @@ void draw(void *) {
       sky = sky_now(t, reacts);
       director->set_weather(sky && reacts ? std::optional(weather::conditions(*sky, outside.limits)) : std::nullopt, t, outside.announce);
       outside.announce = false;
+      director->set_clock(minute);
       pose = director->step(t);
       asleep = director->asleep();
       shut = director->shut();
@@ -116,6 +125,7 @@ void set_notice(const std::vector<std::string> &lines) {
 }
 
 void set_brightness(int percent) { brightness = percent; }
+void set_zone_known(bool known) { zone_known = known; }
 
 void set_orientation(int degrees) { quarter_turns = degrees / 90; }
 

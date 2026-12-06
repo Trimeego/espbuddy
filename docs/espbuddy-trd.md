@@ -63,7 +63,7 @@ A character emotion platform on a small display: a web-based character builder s
 
 ### 2.4. Out of Scope
 
-- **Any specific use of the platform**, including integrations for particular callers. Those belong to the callers.
+- **Any specific use of the platform**, including integrations for particular callers. Those belong to the callers. The one exception is buddy mode, a built-in, switchable life of its own (decision 42, `docs/decisions/0002-life-mode.md`).
 - Choosing between competing callers. The latest message wins.
 - Audio. "Speak" moves the mouth only.
 - HTTPS, user accounts and access from outside the local network.
@@ -381,9 +381,12 @@ Decisions 1–21 were made by Jason in the 2026-12-03 interview. Decisions 22–
 | 37 | Time zone | Saved with the weather place (`time_zone`, IANA), turned into a POSIX rule on the device; reverses decision 0003's "no time zone" for local time | No time zone; a separate setting | Resolved (2026-12-05) |
 | 38 | Who has the display | `GET /api/state` reports `source` and `eyes_closed` | Clients work it out | Resolved (2026-12-05) |
 | 39 | The real moon | The device works out the moon's phase and position from the date and the place; by day it shows in front of the sun, half faded into the sky. The clock is set from the internet whenever the device is online, so the moon and local time work without live weather | Moon only at night on the sun's path; times from a weather service; clock only with live weather | Resolved (2026-12-05) |
+| 40 | Live follow keeps the display | `hold_ms` on `/api/express` holds the display for its caller; other messages wait and the newest shows when it ends. The app and the Lab hold while following | Follow turns off when a program sends a message | Resolved (2026-12-05) |
+| 41 | Sleep from the app | `POST`/`DELETE /api/sleep` close and open the eyes, sliding the lids as a two-finger swipe does | Touch only | Resolved (2026-12-05) |
+| 42 | Buddy mode | A switchable life of its own, off by default: a day rhythm on the owner's wake and bed times in place of idle sleep, touch toys, and old undated faces giving way after `idle_minutes`; see `docs/decisions/0002-life-mode.md` | Keep the platform pure; run life from a computer; always on | Resolved (2026-12-05) |
 
 ## 8. Open Questions
 
 None. The image tolerance is set in `docs/decisions/0001-renderer.md`.
 
-**Proposed change (not approved):** `docs/decisions/0002-life-mode.md` would let a built-in, switchable life mode into scope, revising §2.4. The ideas behind it are in `docs/ideas/beyond-the-desk.md`.
+The ideas behind buddy mode's later slices are in `docs/ideas/beyond-the-desk.md`.

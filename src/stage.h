@@ -21,6 +21,8 @@ void set_orientation(int degrees);
 
 // In percent. The backlight is dimmer than this while the face sleeps.
 void set_brightness(int percent);
+// Whether a time zone is set, so the local time means something to buddy mode.
+void set_zone_known(bool known);
 
 // Where a finger is on the panel, and another if there are two. None once they lift.
 void touch(std::optional<face::Point> finger, std::optional<face::Point> second = {});

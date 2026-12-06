@@ -191,10 +191,15 @@ void settings() {
   CHECK(change(R"({"weather":"yes"})") == "weather" && change(R"({"weather_reactions":1})") == "weather_reactions");
   CHECK(change(R"({"weather_place":7})") == "weather_place");
   CHECK(change(R"({"weather_units":"c","weather_hot":61})") == "weather_hot" && s.weather_units == 'f');  // 60 °C is the most
+  // Buddy mode: off unless chosen, with its day in minutes after midnight.
+  CHECK(!Settings{}.buddy_mode);
+  CHECK(change(R"({"buddy_mode":true,"wake_time":390,"bedtime":1380})") == "" && s.buddy_mode && s.wake_time == 390 && s.bedtime == 1380);
+  CHECK(change(R"({"buddy_mode":"on"})") == "buddy_mode" && change(R"({"bedtime":1440})") == "bedtime" && change(R"({"wake_time":-1})") == "wake_time");
+  CHECK(change(R"({"bedtime":390})") == "bedtime" && s.bedtime == 1380);  // not the same as waking
   JsonDocument out;
   write_settings(s, out.to<JsonObject>());
   Settings back;
-  CHECK(!read_settings(out.as<JsonObjectConst>(), back) && back.weather_hot == s.weather_hot && back.weather_place == s.weather_place);
+  CHECK(!read_settings(out.as<JsonObjectConst>(), back) && back.weather_hot == s.weather_hot && back.weather_place == s.weather_place && back.buddy_mode && back.bedtime == 1380);
   CHECK(out["weather_units"] == "f" && out["weather_reactions"] == true);
 }
 

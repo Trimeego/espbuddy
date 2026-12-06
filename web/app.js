@@ -69,10 +69,11 @@ function who() {
   const source = s.source ?? (s.demo ? 'show' : s.weather?.reacting ? 'weather' : s.state === 'neutral' && !s.caption ? 'idle' : 'message');
   if (S.lost) return {...base, kind: 'lost', title: "Can't reach " + S.settings.name, detail: 'Is it plugged in, and are you on the same Wi-Fi?'};
   if (s.eyes_closed) return {...base, kind: 'asleep', title: `${name} has its eyes closed`, detail: 'Put to sleep from here or with a two-finger swipe down. Tap the screen, or Wake up, to open them.'};
-  if (s.asleep) return {...base, kind: 'asleep', title: `${name} is asleep`, detail: 'Pick a feeling to wake it.'};
+  if (s.asleep) return {...base, kind: 'asleep', title: `${name} is asleep`, detail: s.buddy === 'night' ? `It's night in buddy mode. It wakes at ${clock(S.settings.wake_time)}, or for a minute when touched or sent a feeling.` : 'Pick a feeling to wake it.'};
   if (source === 'show') return {...base, kind: 'show', title: 'A show is playing', detail: 'The demo reel is on the display.', act: ['stopshow', 'Stop the show']};
   if (source === 'weather') return {...base, kind: 'weather', title: `${name} is watching ${WEATHER_WORD[s.weather.conditions[0]] ?? 'the weather'}`, detail: `Nobody is using the display, so it reacts to the weather${s.weather.conditions[1] ? ` and ${WEATHER_WORD[s.weather.conditions[1]]}` : ''}.`};
-  if (source === 'idle') return {...base, kind: 'rest', title: `${name} is resting`, detail: s.caller && s.caller !== APP ? `Nobody is using the display. ${s.caller} was last, ${ago(s.last_message_ms)}.` : 'Nobody is using the display.'};
+  const day = {morning: 'Buddy mode: fresh from waking up.', afternoon: 'Buddy mode: a lazy afternoon.', evening: 'Buddy mode: getting sleepy before bed.', day: 'Buddy mode: keeping itself busy.'}[s.buddy];
+  if (source === 'idle') return {...base, kind: 'rest', title: s.playing ? `${name} is playing` : `${name} is resting`, detail: (s.caller && s.caller !== APP ? `Nobody is using the display. ${s.caller} was last, ${ago(s.last_message_ms)}.` : 'Nobody is using the display.') + (day ? ' ' + day : '')};
   const showing = `${s.state === 'neutral' ? 'words' : s.requested_state}${s.caption ? `, “${s.caption}”` : ''}`;
   if (s.caller === APP) return {...base, kind: 'you', title: s.state === 'neutral' ? `${name} is showing your words` : `${name} feels ${s.state}`, detail: `Chosen in this app · ${ago(s.last_message_ms)}${s.held_by === APP && s.waiting != null ? ` · ${s.waiting || 'A program'} is waiting for follow to end` : ''}`, act: ['rest', 'Let it rest']};
   if (s.caller) return {...base, kind: 'program', name: s.caller, title: `${s.caller} is using the display`, detail: `Showing ${showing} · ${ago(s.last_message_ms)}`};
@@ -394,6 +395,7 @@ pages.settings = () => { const s = S.settings, w = S.weather; return `<div class
   <div class="menu">
    ${row('settings/buddy', 'tag', 'Name and startup', `${esc(s.name)}.local · starts with ${esc(charName(s.default_character))}`)}
    ${row('settings/screen', 'screen', 'Screen', `Brightness ${s.brightness}% · sleeps after ${s.idle_minutes ? s.idle_minutes + ' minutes' : 'never'}`)}
+   ${'buddy_mode' in s ? row('settings/life', 'faces', 'Buddy mode', s.buddy_mode ? `On · awake ${clock(s.wake_time)} to ${clock(s.bedtime)}${s.time_zone ? '' : ' · choose a place for its day'}` : 'Off · a life of its own when no program is using it') : ''}
    ${row('settings/weather', 'sun', 'Weather and place', s.weather_place ? esc(s.weather_place) + ('time_zone' in s ? ' · ' + esc(zoneName(s.time_zone)) : '') + (s.weather ? (w.summary ? ' · ' + esc(w.summary) : '') : ' · live weather off') : 'No place chosen')}
    ${row('settings/safety', 'lock', 'Wi-Fi and safety', `${esc(S.wifi.network)} · password, update, start over`)}
   </div>
@@ -414,6 +416,21 @@ pages.screen = () => { const s = S.settings, idle = [[1, '1 minute'], [5, '5 min
   <label>Falls asleep after<select data-set="idle_minutes">${idle.map(([v, l]) => option(v, l, s.idle_minutes)).join('')}</select></label>
   <label>Which way up<select data-set="orientation">${[[0, 'Not turned'], [90, 'Turned 90°'], [180, 'Turned 180° (the printed case)'], [270, 'Turned 270°']].map(([v, l]) => option(v, l, s.orientation)).join('')}</select></label>
   <p class="mute small">To close its eyes at any time, swipe down on the screen with two fingers. Tap to open them.</p></section>`); };
+// Minutes after midnight, as people read them and as a time field holds them.
+const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const clock = m => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+pages.life = () => { const s = S.settings; return sub('Buddy mode', `<section class="card">
+  <label class="switch"><span>Buddy mode<small>When no program is using the display, Buddy keeps its own day and plays when touched.</small></span><input type="checkbox" data-set="buddy_mode" ${s.buddy_mode ? 'checked' : ''}></label>
+  <div class="two"><label>Wakes up<input type="time" value="${hhmm(s.wake_time)}" data-set="wake_time"></label><label>Goes to bed<input type="time" value="${hhmm(s.bedtime)}" data-set="bedtime"></label></div>
+  ${s.time_zone ? '' : `<p class="mute small">Its day needs the local time: <a href="#/settings/weather">choose a place</a>. Until then it sleeps after ${s.idle_minutes ? s.idle_minutes + ' minutes' : 'never'}, as usual.</p>`}</section>
+  <section class="card"><h2>Its day</h2><ul class="mute small">
+   <li>Wakes with a yawn, fresh and happy for half an hour.</li><li>Stays awake all day, and yawns now and then in the afternoon.</li>
+   <li>Gets sleepy half an hour before bed, and sleeps through the night. A touch or a message wakes it for a minute.</li>
+   <li>An agent's face with nothing new for ${s.idle_minutes ? s.idle_minutes + ' minutes' : 'a while'} gives way to Buddy's own day. A program's message always shows first.</li></ul></section>
+  <section class="card"><h2>Touch</h2><ul class="mute small">
+   <li><b>Stroke</b> the screen for hearts. Keep stroking and it melts into sleepiness.</li>
+   <li><b>Tap quickly</b> to tickle it. Too many and it gets dizzy.</li><li><b>Flick</b> across the screen to spin it.</li></ul></section>`,
+  'A life of its own while no program is using the display.'); };
 let places = [];
 const zones = (() => { try { return Intl.supportedValuesOf('timeZone'); } catch (e) { return []; } })();
 pages.weather = () => { const s = S.settings, w = S.weather, f = s.weather_units === 'f', tz = 'time_zone' in s;
@@ -467,7 +484,7 @@ function route() {
   const [a = 'home', b, c] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (a === 'characters') return ['characters', b ? (c === 'edit' || b === 'new' ? () => pages.edit(b) : () => pages.character(b)) : pages.characters];
   if (a === 'play') return ['play', {demo: pages.demo, focus: pages.focus}[b] ?? pages.play];
-  if (a === 'settings') return ['settings', {buddy: pages.buddy, screen: pages.screen, weather: pages.weather, safety: pages.safety, programs: pages.programs, about: pages.about}[b] ?? pages.settings];
+  if (a === 'settings') return ['settings', {buddy: pages.buddy, screen: pages.screen, weather: pages.weather, safety: pages.safety, life: pages.life, programs: pages.programs, about: pages.about}[b] ?? pages.settings];
   return ['home', pages.home];
 }
 let tryStage;
@@ -583,7 +600,7 @@ document.addEventListener('click', e => {
   DO[el.dataset.do]?.(el.dataset.v, el);
 });
 document.addEventListener('change', e => {
-  const el = e.target, value = el.type === 'checkbox' ? el.checked : el.type === 'number' || el.type === 'range' || (el.tagName === 'SELECT' && el.value !== '' && !isNaN(el.value)) ? +el.value : el.value;
+  const el = e.target, value = el.type === 'checkbox' ? el.checked : el.type === 'time' ? (([h, m]) => h * 60 + m)(el.value.split(':').map(Number)) : el.type === 'number' || el.type === 'range' || (el.tagName === 'SELECT' && el.value !== '' && !isNaN(el.value)) ? +el.value : el.value;
   if (el.matches('input[type=checkbox][data-do]')) return DO[el.dataset.do](el.dataset.v, el);
   if (el.dataset.set) return patch({[el.dataset.set]: value}, 'Saved.');
   if (el.dataset.ui) ui[el.dataset.ui] = value;

@@ -500,7 +500,132 @@ void sleeping_from_app() {
   CHECK(d.get("asleep") == "false");  // waking works from idle sleep too
 }
 
+// One finger moving from `from` to `to` over `seconds`, then lifting.
+void drag(Device &d, face::Point from, face::Point to, double seconds) {
+  constexpr int kSteps = 10;
+  for (int i = 0; i <= kSteps; i++) {
+    const float k = i / static_cast<float>(kSteps);
+    d.director.touch(face::Point{from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k}, 0, d.now);
+    d.wait(seconds / kSteps);
+  }
+  d.director.touch(std::nullopt, 0, d.now);
+  d.wait(.05);
+}
+void tap(Device &d) { drag(d, {240, 380}, {240, 380}, .1); }
+
+// Buddy mode's day: awake by day with no idle sleep, sleepy before bed, asleep at night, fresh in the morning.
+void buddy_day() {
+  Device d;
+  d.director.set_idle(15 * 60);
+  d.director.set_buddy(Director::Rhythm{7 * 60, 22 * 60});
+  d.wait(.1);
+  CHECK(d.get("buddy") == "null");  // no clock yet: idle sleep as before
+  d.director.set_clock(10 * 60);
+  d.wait(.1);
+  CHECK(d.get("buddy") == "day" && d.get("state") == "neutral");
+  d.wait(20 * 60);
+  CHECK(d.get("asleep") == "false");  // no idle sleep by day
+  d.director.set_clock(14 * 60);
+  d.wait(.1);
+  CHECK(d.get("buddy") == "afternoon");
+  d.director.set_clock(21 * 60 + 45);
+  d.wait(.1);
+  CHECK(d.get("buddy") == "evening" && d.get("state") == "sleepy" && d.get("source") == "idle");
+  d.director.set_clock(22 * 60 + 5);
+  d.wait(61);
+  CHECK(d.get("buddy") == "night" && d.get("asleep") == "true");
+  d.send(R"({"state":"happy"})").wait(.1);
+  CHECK(d.get("asleep") == "false");  // a message wakes it for a while
+  d.wait(61);
+  CHECK(d.get("asleep") == "true");
+  d.send(R"({"state":"error"})").wait(120);
+  CHECK(d.get("asleep") == "false");  // stay_awake still wins at night
+  d.send(R"({"state":"neutral","stay_awake":false})").wait(61);
+  d.director.set_clock(2 * 60);  // past midnight
+  d.wait(.1);
+  CHECK(d.get("buddy") == "night" && d.get("asleep") == "true");
+  d.director.set_clock(7 * 60);
+  d.wait(.1);
+  CHECK(d.get("buddy") == "morning" && d.get("asleep") == "false" && d.get("state") == "happy");
+  // Eyes closed by hand stay closed through the morning.
+  d.director.close_eyes(true, d.now);
+  d.wait(1);
+  d.director.set_clock(23 * 60);
+  d.wait(61);
+  d.director.set_clock(7 * 60 + 1);
+  d.wait(.1);
+  CHECK(d.get("eyes_closed") == "true");
+
+  // A bedtime after midnight.
+  Device late;
+  late.director.set_buddy(Director::Rhythm{9 * 60, 60});
+  late.director.set_clock(23 * 60 + 30);
+  late.wait(.1);
+  CHECK(late.get("buddy") == "day");
+  late.director.set_clock(40);
+  late.wait(.1);
+  CHECK(late.get("buddy") == "evening");
+  late.director.set_clock(3 * 60);
+  late.wait(.1);
+  CHECK(late.get("buddy") == "night");
+
+  // Knowing the time for the first time, even in the morning, does not play a wake-up.
+  Device first;
+  first.director.set_buddy(Director::Rhythm{});
+  first.director.set_clock(7 * 60 + 5);
+  first.wait(.1);
+  CHECK(first.get("buddy") == "morning" && first.get("asleep") == "false");
+}
+
+// An agent's face without duration_ms gives way to Buddy's own day after idle_minutes with nothing new.
+void buddy_old_faces() {
+  Device d;
+  d.director.set_idle(15 * 60);
+  d.director.set_buddy(Director::Rhythm{});
+  d.director.set_clock(10 * 60);
+  d.send(R"({"state":"focused","caller":"Agent"})").wait(10 * 60);
+  CHECK(d.get("requested_state") == "focused");
+  d.send(R"({"state":"focused","caller":"Agent"})").wait(10 * 60);
+  CHECK(d.get("requested_state") == "focused");  // sent again, so not old
+  d.wait(6 * 60);
+  CHECK(d.get("requested_state") == "neutral" && d.get("caller") == "Agent" && d.get("asleep") == "false");
+}
+
+void buddy_touch() {
+  Device d;
+  d.director.set_buddy(Director::Rhythm{});
+  drag(d, {150, 380}, {330, 380}, .8);
+  CHECK(d.get("state") == "love" && d.get("playing") == "true" && d.get("source") == "idle");
+  d.wait(3.5);
+  CHECK(d.get("state") == "neutral");
+  for (int i = 0; i < 4; i++) drag(d, {150, 380}, {330, 380}, 1.2);
+  CHECK(d.get("state") == "sleepy");  // a long stroke melts it
+  d.send(R"({"state":"curious"})");
+  CHECK(d.get("state") == "curious" && d.get("playing") == "false");  // a message wins
+  for (int i = 0; i < 3; i++) tap(d);
+  CHECK(d.get("state") == "excited");
+  for (int i = 0; i < 4; i++) tap(d);
+  CHECK(d.get("state") == "dizzy");
+  d.wait(3.5);
+  CHECK(d.get("state") == "curious");  // and what was showing comes back
+  drag(d, {100, 240}, {380, 240}, .15);
+  CHECK(d.get("state") == "dizzy");  // a flick spins it
+  d.wait(3);
+  d.send(R"({"state":"help"})");
+  drag(d, {150, 380}, {330, 380}, .8);
+  CHECK(d.get("requested_state") == "help" && d.get("state") != "love");  // never over help
+
+  // Without buddy mode, touch is as before.
+  Device plain;
+  drag(plain, {150, 380}, {330, 380}, .8);
+  for (int i = 0; i < 7; i++) tap(plain);
+  CHECK(plain.get("state") == "neutral" && plain.get("playing") == "false");
+}
+
 int main() {
+  buddy_day();
+  buddy_old_faces();
+  buddy_touch();
   holding();
   sleeping_from_app();
   sources();

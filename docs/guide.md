@@ -357,6 +357,16 @@ By default: storm is `scared` 0.3 with `startle`, snow `curious` 0.4 looking up,
 
 The eyes follow a finger on the display. A tap on an eye makes it blink, and a tap anywhere else startles it. Programs are not told, and what they set stays as it was.
 
+## Buddy mode
+
+The owner can turn on buddy mode in the app, under **Settings › Buddy mode**. Buddy then has a life of its own while no program is using the display:
+
+- **Its day.** It wakes at the owner's wake-up time with a yawn and stays fresh and happy for half an hour. It is awake all day, with the odd yawn in the afternoon, gets sleepy half an hour before bed, and sleeps through the night. A touch or a message at night wakes it for a minute. The day needs the local time, which comes with the weather place.
+- **Old faces.** A face sent without `duration_ms` stays until your next message. In buddy mode, once nothing new has come for the owner's sleep time (15 minutes unless changed), Buddy goes back to its own day. Send your state again, or use `duration_ms`, to keep it up.
+- **Touch.** Stroking the screen brings hearts, and a long stroke melts it into sleepiness. Quick taps tickle it, and too many make it dizzy. A flick spins it.
+
+Your messages always win: they show at once and end any touch play. Touch play never shows over `help` or `error`. `/api/state` reports the part of the day as `buddy`, and `playing` while a touch reaction shows.
+
 ## Sleep
 
 After 15 minutes without a message or a touch, the face falls asleep and the display dims. The owner can change that time.
