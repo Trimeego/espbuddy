@@ -87,8 +87,15 @@ async function test() {
   check(await page.getAttribute('#live', 'aria-pressed') === 'true', 'stays on while nobody else changes the display');
   await express({character: 'cyclops', state: 'happy', caller: 'Doorbell'});
   await sleep(3000);
-  check(await page.getAttribute('#live', 'aria-pressed') === 'false' && /Doorbell/.test(await status()), 'turns off when another caller takes over: ' + await status());
-  check((await state()).character === 'cyclops', 'leaves the other caller on the display');
+  let held = await state();
+  check(await page.getAttribute('#live', 'aria-pressed') === 'true' && held.character !== 'cyclops' && held.waiting === 'Doorbell' && /Doorbell is waiting/.test(await status()),
+    'holds the display while another caller waits: ' + await status());
+  await sleep(9000);
+  check((await state()).held_by?.startsWith('Character Lab'), 'keeps the hold past its first 15 seconds');
+  await page.click('#live');
+  await sleep(800);
+  held = await state();
+  check(held.character === 'cyclops' && held.caller === 'Doorbell' && held.held_by === null, 'turning it off shows what waited');
 
   // Lost connection, reload and unsaved edits.
   await slide('[data-lay=eyeX]', 12);

@@ -118,7 +118,7 @@ Where (search, then pick from a short list; the place brings its time zone, show
 - The preview stays in view: pinned on the left on a laptop, a small sticky face at the top on a phone.
 - Four tabs: **Face** (eyes, pupils, brows, mouth, cheeks, as pictures of each choice on your own character, plus eye size and spacing), **Colors** (six quick themes, then each color), **Personality** (five sliders with words at each end: Calm to Bouncy), **Sky** (one switch, and skies to try it under).
 - **Surprise me** makes a random character. **Save as mine** never changes a built-in one.
-- **Follow on the display** is the Lab's live follow, and one setting with it: on the character page and in the editor, the character, the feeling tried, each edit and the sky tried show on the display. It is kept in the browser, off until turned on, and turns itself off when a program sends a newer message. Nothing is saved until Save.
+- **Follow on the display** is the Lab's live follow, and one setting with it: on the character page and in the editor, the character, the feeling tried, each edit and the sky tried show on the display. It is kept in the browser and off until turned on. While on, it holds the display: messages from programs wait on the device, and the newest shows once follow is turned off, the page is left, or the page closes (the hold lapses 15 seconds later). Nothing is saved until Save.
 - Placement, sky part styles, weather reactions, import, export and the JSON stay in the Lab, one link away.
 
 ### Settings (`settings-*.png`, `safety-*.png`)

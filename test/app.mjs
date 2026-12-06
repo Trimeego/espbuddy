@@ -196,8 +196,12 @@ async function follow(page) {
   const w = await get('weather');
   check(w.manual_ms > 0 && w.conditions.includes('rain'), 'follow tries the sky on the display: ' + w.conditions);
   await curl(HOST + 'api/weather', null, 'DELETE');
-  await express({state: 'curious', caller: 'App Test Agent'}); await sleep(4500);
-  check(!(await page.isChecked('[data-do=follow]')), 'a program taking over turns follow off');
+  await express({state: 'curious', caller: 'App Test Agent'}); await sleep(7000);
+  s = await get('state');
+  check(await page.isChecked('[data-do=follow]') && s.caller === 'ESP Buddy app' && s.waiting === 'App Test Agent', 'a program waits while follow holds the display');
+  await page.uncheck('[data-do=follow]'); await sleep(900);
+  s = await get('state');
+  check(s.caller === 'App Test Agent' && s.requested_state === 'curious' && s.held_by === null, 'turning follow off shows what waited');
   check((await page.evaluate(() => localStorage['espbuddy-follow'])) === '0', 'and the Lab sees it off');
   await go(page, '#/characters/cyclops'); await sleep(900);
   check((await get('state')).caller === 'App Test Agent', 'with follow off, the program keeps the display');
