@@ -173,6 +173,16 @@ esp_err_t post_express(httpd_req_t *request) {
   return send(request, "200 OK", body);
 }
 
+// Closes the eyes, as a two-finger swipe down does, or opens them, as a tap does.
+esp_err_t sleep_or_wake(httpd_req_t *request) {
+  JsonDocument body;
+  stage::with_director([&](Director &d, double now) {
+    d.close_eyes(request->method == HTTP_POST, now);
+    d.write_state(body.to<JsonObject>(), now);
+  });
+  return send(request, "200 OK", body);
+}
+
 esp_err_t post_demo(httpd_req_t *request) {
   JsonDocument options, body;
   if (request->content_len > 0 && !read_body(request, options)) return ESP_OK;
@@ -504,6 +514,8 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_POST, "/api/express", post_express},
       {HTTP_POST, "/api/demo", post_demo},
       {HTTP_DELETE, "/api/demo", stop_demo},
+      {HTTP_POST, "/api/sleep", sleep_or_wake},
+      {HTTP_DELETE, "/api/sleep", sleep_or_wake},
       {HTTP_GET, "/api/characters", get_characters},
       {HTTP_GET, "/api/weather", get_weather},
       {HTTP_POST, "/api/weather", post_weather},

@@ -206,6 +206,11 @@ async function follow(page) {
   await go(page, '#/characters/cyclops'); await sleep(900);
   check((await get('state')).caller === 'App Test Agent', 'with follow off, the program keeps the display');
   check(await page.isVisible('a[href="/lab#cyclops"]'), 'every character opens in the Character Lab');
+  await go(page, '#/'); await sleep(600);
+  await page.click('[data-do=sleepnow]'); await sleep(1500);
+  check((await get('state')).eyes_closed && await page.isVisible('[data-do=wake]'), 'Put to sleep closes its eyes');
+  await page.click('[data-do=wake]'); await sleep(1500);
+  check(!(await get('state')).eyes_closed && await page.isVisible('[data-do=sleepnow]'), 'Wake up opens them');
 }
 
 async function play(page) {

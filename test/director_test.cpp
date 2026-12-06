@@ -478,8 +478,31 @@ void holding() {
   CHECK(!d.warned("hold_ms") && d.get("requested_state") == "sad");
 }
 
+// The app's sleep button closes the eyes as two fingers do; messages leave them closed, and waking opens them.
+void sleeping_from_app() {
+  Device d;
+  d.send(R"({"state":"happy"})");
+  d.director.close_eyes(true, d.now);
+  d.wait(.3);
+  CHECK(d.get("eyes_closed") == "false" && d.get("requested_state") == "happy");  // the lids are still sliding over the face
+  d.wait(.5);
+  CHECK(d.get("eyes_closed") == "true" && d.get("asleep") == "true" && d.get("requested_state") == "neutral");
+  d.send(R"({"state":"excited"})").wait(.1);
+  CHECK(d.get("asleep") == "true");
+  d.director.close_eyes(false, d.now);
+  d.wait(.1);
+  CHECK(d.get("eyes_closed") == "false" && d.get("asleep") == "false" && d.get("requested_state") == "excited");
+  d.director.set_idle(60);
+  d.wait(61);
+  CHECK(d.get("asleep") == "true" && d.get("eyes_closed") == "false");
+  d.director.close_eyes(false, d.now);
+  d.wait(.1);
+  CHECK(d.get("asleep") == "false");  // waking works from idle sleep too
+}
+
 int main() {
   holding();
+  sleeping_from_app();
   sources();
   reacting();
   touching();

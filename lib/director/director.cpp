@@ -375,6 +375,7 @@ void Director::touch(std::optional<Point> finger, int quarter_turns, double now,
     finger_ = {};
     return;
   }
+  slide_.since = -1;  // fingers take over the lids
   const Touched t = touched(character(), *finger, quarter_turns);
   if (!finger_.down) finger_ = {true, asleep_, t.on_eye, now, {}};
   if (second) {
@@ -387,6 +388,18 @@ void Director::touch(std::optional<Point> finger, int quarter_turns, double now,
   last_active_ = now;
   if (finger_.lids_from) finger_.gaze.reset();
   else if (!finger_.woke) finger_.gaze = t.gaze;
+}
+
+void Director::close_eyes(bool closed, double now) {
+  if (closed) {
+    if (!shut_ && !(slide_.since >= 0 && slide_.closing)) slide_ = {now, true};
+  } else if (shut_ || (slide_.since >= 0 && slide_.closing)) {
+    shut_ = asleep_ = false;
+    last_active_ = now;
+    slide_ = {now, false};
+  } else if (asleep_) {
+    wake(now);  // from idle sleep, as a message does
+  }
 }
 
 void Director::wake(double now) {
@@ -421,7 +434,22 @@ Pose Director::step(double now) {
   expire(now);
   show(now);
   Pose pose = animator_.step(now);
-  lids_ += std::clamp((finger_.lids_from ? finger_.lids : shut_ ? 1 : 0) - lids_, -.15f, .15f);
+  if (slide_.since >= 0) {
+    constexpr double kSlide = .7;  // seconds, about as long as a slow swipe
+    const float p = static_cast<float>(std::clamp((now - slide_.since) / kSlide, 0.0, 1.0)), eased = p * p * (3 - 2 * p);
+    lids_ = slide_.closing ? std::max(lids_, eased) : std::min(lids_, 1 - eased);
+    if (p >= 1) {
+      slide_.since = -1;
+      if (slide_.closing) {  // as when the fingers lift
+        stop_demo();
+        wake(now);  // what showed is old once they open
+        shut_ = true;
+        show(now);
+      }
+    }
+  } else {
+    lids_ += std::clamp((finger_.lids_from ? finger_.lids : shut_ ? 1 : 0) - lids_, -.15f, .15f);
+  }
   pose.blink = std::max(pose.blink, lids_);
   return pose;
 }

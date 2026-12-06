@@ -68,7 +68,7 @@ function who() {
   const s = S.state, c = S.chars[s.character], name = c?.name ?? s.character, base = {character: s.character, face: name};
   const source = s.source ?? (s.demo ? 'show' : s.weather?.reacting ? 'weather' : s.state === 'neutral' && !s.caption ? 'idle' : 'message');
   if (S.lost) return {...base, kind: 'lost', title: "Can't reach " + S.settings.name, detail: 'Is it plugged in, and are you on the same Wi-Fi?'};
-  if (s.eyes_closed) return {...base, kind: 'asleep', title: `${name} has its eyes closed`, detail: 'Someone closed them with a two-finger swipe. Tap the screen to open them.'};
+  if (s.eyes_closed) return {...base, kind: 'asleep', title: `${name} has its eyes closed`, detail: 'Put to sleep from here or with a two-finger swipe down. Tap the screen, or Wake up, to open them.'};
   if (s.asleep) return {...base, kind: 'asleep', title: `${name} is asleep`, detail: 'Pick a feeling to wake it.'};
   if (source === 'show') return {...base, kind: 'show', title: 'A show is playing', detail: 'The demo reel is on the display.', act: ['stopshow', 'Stop the show']};
   if (source === 'weather') return {...base, kind: 'weather', title: `${name} is watching ${WEATHER_WORD[s.weather.conditions[0]] ?? 'the weather'}`, detail: `Nobody is using the display, so it reacts to the weather${s.weather.conditions[1] ? ` and ${WEATHER_WORD[s.weather.conditions[1]]}` : ''}.`};
@@ -87,7 +87,7 @@ function paintStatus() {
   const box = $('#status');
   if (box) {
     const html = `<span class="pill ${w.kind === 'program' ? 'warn' : ''}">${{program: 'In use by a program', you: 'Your choice', weather: 'Weather', show: 'Show', asleep: 'Asleep', rest: 'Free', lost: 'Not connected'}[w.kind]}</span>
-      <h1>${esc(w.title)}</h1><p class="mute">${esc(w.detail)}</p>${w.act ? `<div class="row"><button data-do="${w.act[0]}">${w.act[1]}</button></div>` : ''}`;
+      <h1>${esc(w.title)}</h1><p class="mute">${esc(w.detail)}</p>${w.kind === 'lost' ? '' : `<div class="row">${w.act ? `<button data-do="${w.act[0]}">${w.act[1]}</button>` : ''}${w.kind === 'asleep' ? '<button data-do="wake">Wake up</button>' : '<button data-do="sleepnow">Put to sleep</button>'}</div>`}`;
     if (box.dataset.was !== html) { box.innerHTML = html; box.dataset.was = html; }  // keeps focus, and screen readers quiet
     $('#bz')?.classList.toggle('dim', w.kind === 'asleep');
     const hint = $('#busy');
@@ -500,6 +500,8 @@ const DO = {
   all: () => { ui.all = !ui.all; render(); },
   wear: v => express({character: v}, `${charName(v)} is on the display.`).then(render),
   welcome: () => { store.set('welcome', 'hidden'); render(); },
+  sleepnow: () => act(async () => { await api('sleep', undefined, 'POST'); }, 'Asleep. Tap the screen or Wake up to open its eyes.').then(render),
+  wake: () => act(async () => { await api('sleep', undefined, 'DELETE'); }, 'Awake.').then(render),
   stopshow: () => act(() => api('demo', undefined, 'DELETE'), 'Stopped.').then(render),
   try: v => { ui.try = v; $$('[data-do=try]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); followNow(); },
   startup: v => patch({default_character: v}, `${charName(v)} will show at startup.`),
