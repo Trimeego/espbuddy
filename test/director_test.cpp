@@ -569,7 +569,17 @@ void buddy_day() {
   late.wait(.1);
   CHECK(late.get("buddy") == "night");
 
+  // Something that stayed awake through the night is still there in the morning.
+  Device sick;
+  sick.director.set_buddy(Director::Rhythm{7 * 60, 22 * 60});
+  sick.director.set_clock(23 * 60);
+  sick.wait(.1).send(R"({"state":"error"})").wait(120);
+  sick.director.set_clock(7 * 60);
+  sick.wait(.1);
+  CHECK(sick.get("requested_state") == "error" && sick.get("asleep") == "false");
+
   // Knowing the time for the first time, even in the morning, does not play a wake-up.
+
   Device first;
   first.director.set_buddy(Director::Rhythm{});
   first.director.set_clock(7 * 60 + 5);
@@ -589,6 +599,16 @@ void buddy_old_faces() {
   CHECK(d.get("requested_state") == "focused");  // sent again, so not old
   d.wait(6 * 60);
   CHECK(d.get("requested_state") == "neutral" && d.get("caller") == "Agent" && d.get("asleep") == "false");
+  // A face with duration_ms keeps its whole time, then its `then`.
+  d.send(R"({"state":"focused","duration_ms":1500000,"then":"excited"})").wait(20 * 60);
+  CHECK(d.get("requested_state") == "focused");
+  d.wait(6 * 60);
+  CHECK(d.get("requested_state") == "excited");
+  // At night, an old face does not light the screen.
+  d.director.set_clock(23 * 60);
+  d.send(R"({"state":"focused","caller":"Agent"})");
+  for (int i = 0; i < 17 * 60; i++) d.wait(1);
+  CHECK(d.get("asleep") == "true");
 }
 
 void buddy_touch() {

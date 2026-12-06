@@ -426,7 +426,7 @@ pages.life = () => { const s = S.settings; return sub('Buddy mode', `<section cl
   <section class="card"><h2>Its day</h2><ul class="mute small">
    <li>Wakes with a yawn, fresh and happy for half an hour.</li><li>Stays awake all day, and yawns now and then in the afternoon.</li>
    <li>Gets sleepy half an hour before bed, and sleeps through the night. A touch or a message wakes it for a minute.</li>
-   <li>An agent's face with nothing new for ${s.idle_minutes ? s.idle_minutes + ' minutes' : 'a while'} gives way to Buddy's own day. A program's message always shows first.</li></ul></section>
+   <li>${s.idle_minutes ? `An agent's face with nothing new for ${s.idle_minutes} minutes gives way to Buddy's own day.` : `An agent's face stays until the program changes it, because <a href="#/settings/screen">sleep</a> is set to Never.`} A program's message always shows first.</li></ul></section>
   <section class="card"><h2>Touch</h2><ul class="mute small">
    <li><b>Stroke</b> the screen for hearts. Keep stroking and it melts into sleepiness.</li>
    <li><b>Tap quickly</b> to tickle it. Too many and it gets dizzy.</li><li><b>Flick</b> across the screen to spin it.</li></ul></section>`,

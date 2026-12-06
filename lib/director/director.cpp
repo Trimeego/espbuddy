@@ -335,12 +335,16 @@ void Director::show(double now) {
     constexpr double kNightNap = 60;  // at night, a touch or a message wakes it this long
     // An agent's face without duration_ms stays until its next message. Once nothing new has come for idle_minutes,
     // it is old, and Buddy goes back to its own day.
-    if (!resting() && !shut_ && !held(now) && !shown_.stay_awake && idle_ > 0 && now - last_active_ >= idle_) {
+    // Faces with duration_ms end by themselves, and while asleep nothing shows. Resting does not count as activity, so
+    // it never lights the screen.
+    if (!resting() && !asleep_ && !shown_.ends && !held(now) && !shown_.stay_awake && idle_ > 0 && now - std::max(last_active_, shown_.started) >= idle_) {
       std::string caller = std::move(shown_.caller);
-      wake(now);
+      shown_ = start(find_state("neutral"), now);
       shown_.caller = std::move(caller);
+      wear(look_);
     }
-    if (was_ == Phase::night && phase != Phase::night && !shut_) {  // morning: wake up with a yawn
+    // Morning: if it slept, it wakes with a yawn. Whatever stayed awake through the night, such as help, stays.
+    if (was_ == Phase::night && phase != Phase::night && asleep_ && !shut_) {
       wake(now);
       animator_.play(Gesture::sigh, now);
     }
