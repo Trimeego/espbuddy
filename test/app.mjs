@@ -171,6 +171,39 @@ async function characters(page) {
   check(lab.status === 200 && lab.body.includes('Character Lab'), 'the Character Lab is at /lab');
 }
 
+// Follow on the display: off at first, then what the designer looks at, tries and changes shows on the display,
+// until a program takes over. The setting is kept in the browser and shared with the Lab.
+async function follow(page) {
+  await express({character: 'alley_cat', state: 'neutral', caller: 'App Test Agent'}); await sleep(300);
+  await go(page, '#/characters/cyclops'); await sleep(800);
+  check(!(await page.isChecked('[data-do=follow]')), 'follow is off at first');
+  check((await get('state')).character === 'alley_cat', 'looking at a character leaves the display alone');
+  await page.check('[data-do=follow]'); await sleep(900);
+  let s = await get('state');
+  check(s.character === 'cyclops' && s.caller === 'ESP Buddy app', 'follow shows the character on the display: ' + s.character);
+  await page.click('[data-do=try][data-v=happy]'); await sleep(900);
+  check((await get('state')).requested_state === 'happy', 'follow shows the feeling tried');
+  await go(page, '#/characters/kawaii_pet'); await sleep(900);
+  check((await get('state')).character === 'kawaii_pet', 'follow moves with the page');
+  await page.reload(); await page.waitForFunction(() => window.appReady); await sleep(600);
+  check(await page.isChecked('[data-do=follow]'), 'follow is remembered');
+  await go(page, '#/characters/kawaii_pet/edit'); await sleep(400);
+  await page.click('[data-do=try][data-v=surprised]'); await sleep(900);
+  s = await get('state');
+  check(s.character === 'kawaii_pet' && s.requested_state === 'surprised', 'follow shows the feeling tried while editing');
+  await page.click('[data-do=tab][data-v=sky]'); await page.check('[data-do=sky]'); await sleep(300);
+  await page.click('[data-do=trysky][data-v=rain]'); await sleep(900);
+  const w = await get('weather');
+  check(w.manual_ms > 0 && w.conditions.includes('rain'), 'follow tries the sky on the display: ' + w.conditions);
+  await curl(HOST + 'api/weather', null, 'DELETE');
+  await express({state: 'curious', caller: 'App Test Agent'}); await sleep(4500);
+  check(!(await page.isChecked('[data-do=follow]')), 'a program taking over turns follow off');
+  check((await page.evaluate(() => localStorage['espbuddy-follow'])) === '0', 'and the Lab sees it off');
+  await go(page, '#/characters/cyclops'); await sleep(900);
+  check((await get('state')).caller === 'App Test Agent', 'with follow off, the program keeps the display');
+  check(await page.isVisible('a[href="/lab#cyclops"]'), 'every character opens in the Character Lab');
+}
+
 async function play(page) {
   await go(page, '#/play/demo');
   await page.click('[data-do=reel][data-v="Rapid fire"]'); await sleep(1000);
@@ -192,6 +225,7 @@ try {
   await home(page);
   await settings(page);
   await characters(page);
+  await follow(page);
   await play(page);
   await places(page, 390);
   await places(await open({width: 1280, height: 860}), 1280);

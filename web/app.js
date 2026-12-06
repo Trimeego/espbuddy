@@ -48,7 +48,10 @@ async function refresh(weatherToo) {
     Object.assign(S, {state, weather, lost: false});
     if (!S.chars[state.character]) try { S.chars[state.character] = await api('characters/' + state.character); } catch (e) { /* deleted while showing */ }
     const after = who();
-    if (before?.kind === 'you' && after.kind === 'program') toast(`${after.name} took the display.`);
+    // A program's message newer than the last thing follow sent turns follow off, so nothing fights over the display.
+    const since = Date.now() - followSent;
+    if (following && followSent && designing() && after.kind === 'program' && since > 1500 && state.last_message_ms < since - 500) setFollow(false, `Follow is off: ${after.name} took the display.`);
+    else if (before?.kind === 'you' && after.kind === 'program') toast(`${after.name} took the display.`);
     if (before && (before.character !== after.character || before.kind !== after.kind) && !document.activeElement?.matches('input,textarea,select')) render();
   } catch (e) { S.lost = true; }
   paintStatus();
@@ -252,10 +255,11 @@ pages.character = id => {
      <div class="row">${on ? '<span class="pill">On the display</span>' : ''}${starts ? '<span class="pill">Shown at startup</span>' : ''}${c.built_in ? '<span class="pill">Built in</span>' : ''}${hasSky(c) ? '<span class="pill">Shows the sky</span>' : ''}</div></div>
     <div class="row"><button class="primary" data-do="wear" data-v="${esc(id)}" ${on ? 'disabled' : ''}>${on ? 'On the display' : 'Put on the display'}</button>
      <a class="btn" href="#/characters/${esc(id)}/edit">${c.built_in ? 'Make my own from this' : 'Edit'}</a></div>
-    <section class="card"><h2>Try a feeling</h2><p class="mute small">Only here, not on the display.</p>
-     <div class="row">${['neutral', ...FEELINGS].map(k => `<button class="chip ${ui.try === k ? 'on' : ''}" data-do="try" data-v="${k}">${cap(k)}</button>`).join('')}</div></section>
+    <section class="card"><h2>Try a feeling</h2>
+     <div class="row">${['neutral', ...FEELINGS].map(k => `<button class="chip ${ui.try === k ? 'on' : ''}" data-do="try" data-v="${k}">${cap(k)}</button>`).join('')}</div>
+     ${followSwitch('What you look at and try here shows on the display too. A program can still take over.')}</section>
     <section class="card"><label class="switch"><span>Show at startup<small>The face ${esc(S.settings.name)} wakes up with.</small></span><input type="checkbox" data-do="startup" data-v="${esc(id)}" ${starts ? 'checked disabled' : ''}></label>
-     ${c.built_in ? '' : `<div class="row"><a class="btn" href="/lab#${esc(id)}">Open in the Character Lab</a><button class="danger" data-do="askdelete" data-v="${esc(id)}">Delete</button></div>`}</section>
+     <div class="row"><a class="btn" href="/lab#${esc(id)}">Open in the Character Lab</a>${c.built_in ? '' : `<button class="danger" data-do="askdelete" data-v="${esc(id)}">Delete</button>`}</div></section>
    </div></div></div>`;
 };
 
@@ -271,7 +275,7 @@ const idFor = name => (name.toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g
 function startDraft(id) {
   if (draft?.from === id) return;
   const from = S.chars[id] ?? S.chars[S.state.character], mine = S.chars[id] && !from.built_in;
-  draft = {from: id, id: mine ? id : null, etag: mine ? from.etag : null, recipe: {...clone(from), name: mine ? from.name : id === 'new' ? 'My character' : 'My ' + from.name, blurb: mine ? from.blurb : ''}, follow: false};
+  draft = {from: id, id: mine ? id : null, etag: mine ? from.etag : null, recipe: {...clone(from), name: mine ? from.name : id === 'new' ? 'My character' : 'My ' + from.name, blurb: mine ? from.blurb : ''}};
 }
 pages.edit = id => {
   startDraft(id);
@@ -294,17 +298,41 @@ pages.edit = id => {
     <div class="seg" role="tablist">${[['face', 'Face'], ['colors', 'Colors'], ['feel', 'Personality'], ['sky', 'Sky']].map(([k, l]) => `<button role="tab" aria-selected="${ui.tab === k}" class="${ui.tab === k ? 'on' : ''}" data-do="tab" data-v="${k}">${l}</button>`).join('')}</div>
     <section class="card">${tab[ui.tab]()}</section>
     <section class="card"><h3>Try a feeling</h3><div class="row">${['neutral', 'happy', 'surprised', 'sad', 'angry', 'sleepy'].map(k => `<button class="chip ${ui.try === k ? 'on' : ''}" data-do="try" data-v="${k}">${cap(k)}</button>`).join('')}</div>
-     <label class="switch"><span>Show changes on the display as I go<small>Nothing is saved until you press Save.</small></span><input type="checkbox" data-do="follow" ${draft.follow ? 'checked' : ''}></label></section>
+     ${followSwitch('Your changes, the feeling and the sky you try show as you go. Nothing is saved until you press Save.')}</section>
     <p class="mute small">Want every dial? The <a href="/lab">Character Lab</a> has placement, sky styles, weather reactions, import and export, and the request for each change.</p>
    </div></div></div>`;
 };
-let followTimer;
 function draftChanged(repaint) {
   if (repaint) paint();
-  if (!draft.follow) return;
+  followNow();
+}
+
+/* follow on the display: while designing, what the page shows, the display shows. One setting, kept in the browser and
+   shared with the Character Lab, off until someone turns it on, so browsing never takes the display from a program. */
+const FOLLOW = 'espbuddy-follow';
+let following = store.get(FOLLOW) === '1', followTimer, followText = '', followSent = 0;
+const followSwitch = note => `<label class="switch"><span>Follow on the display<small>${note}</small></span><input type="checkbox" data-do="follow" ${following ? 'checked' : ''}></label>`;
+const designing = () => !!draft || (/^#\/characters\/[^/]+$/.test(location.hash) && !!S.chars[route.id()]);
+function setFollow(on, said) {
+  following = on; followText = ''; followSent = 0;
+  store.set(FOLLOW, on ? '1' : '0');
+  for (const box of $$('[data-do=follow]')) box.checked = on;
+  if (said) toast(said);
+  followNow();
+}
+// Sends what the page in view shows, a quarter of a second after the last change, and only when it changed.
+function followNow() {
+  if (!following || !designing()) return;
+  let message = {character: route.id(), state: ui.try, intensity: .8};
+  if (draft) {
+    const {parts, layout, palette, personality} = draft.recipe;
+    message = {character: S.chars[draft.from] ? draft.from : S.state.character, state: ui.try, intensity: .8, overrides: {parts, layout, palette, personality}};
+  }
+  const text = JSON.stringify(message);
+  if (text === followText) return;
+  followText = text;
   clearTimeout(followTimer);
-  const {parts, layout, palette, personality} = draft.recipe, base = S.chars[draft.from] ? draft.from : S.state.character;
-  followTimer = setTimeout(() => api('express', {character: base, overrides: {parts, layout, palette, personality}}).catch(e => toast(e.message)), 250);
+  followTimer = setTimeout(() => { followSent = Date.now(); api('express', {...message, caller: APP}).catch(e => toast(e.message)); }, 250);
 }
 
 /* ---------------- Play ---------------- */
@@ -452,9 +480,10 @@ function render() {
   if ($('#try')) tryStage = animate($('#try'), () => ({R: S.chars[route.id()], state: ui.try, intensity: .8, sky: preview()}));
   if ($('#draftface')) tryStage = animate($('#draftface'), () => ({R: draft?.recipe, state: ui.try, intensity: .8, sky: skyOf(ui.sky, ui.sky === 'snow' ? (S.settings.weather_units === 'c' ? -2 : 28) : (S.settings.weather_units === 'c' ? 22 : 72))}));
   paint(); paintStatus();
+  followNow();
 }
 route.id = () => decodeURIComponent(location.hash.split('/')[2] ?? '');
-addEventListener('hashchange', () => { ui.try = 'neutral'; places = []; render(); scrollTo(0, 0); $('#view').focus({preventScroll: true}); });
+addEventListener('hashchange', () => { ui.try = 'neutral'; places = []; followText = ''; followSent = 0; render(); scrollTo(0, 0); $('#view').focus({preventScroll: true}); });
 
 /* ---------------- what the buttons do ---------------- */
 const patch = (body, done) => act(async () => { S.settings = await api('settings', body, 'PATCH'); render(); }, done);
@@ -466,7 +495,7 @@ const DO = {
   wear: v => express({character: v}, `${charName(v)} is on the display.`).then(render),
   welcome: () => { store.set('welcome', 'hidden'); render(); },
   stopshow: () => act(() => api('demo', undefined, 'DELETE'), 'Stopped.').then(render),
-  try: v => { ui.try = v; $$('[data-do=try]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); },
+  try: v => { ui.try = v; $$('[data-do=try]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); followNow(); },
   startup: v => patch({default_character: v}, `${charName(v)} will show at startup.`),
   askdelete: v => sheet(`<h2>Delete ${esc(charName(v))}?</h2><p class="mute">It is removed for everyone, and for every program that uses it. This cannot be undone.</p><div class="row"><button class="danger" data-do="delete" data-v="${esc(v)}">Delete</button><button data-do="close">Keep it</button></div>`),
   delete: v => act(async () => { await api('characters/' + v, undefined, 'DELETE'); delete S.chars[v]; $('#sheet').close(); location.hash = '#/characters'; }, 'Deleted.'),
@@ -475,8 +504,8 @@ const DO = {
   part: (v, el) => { draft.recipe.parts[el.dataset.p] = v; draftChanged(); render(); },
   theme: v => { const [bg, eye, feature] = THEMES[v]; Object.assign(draft.recipe.palette, {bg, eye, feature, pupil: bg === '#0b0d10' ? '#0b0d10' : feature, plate: bg}); draftChanged(); render(); },
   sky: (v, el) => { for (const [p, style] of Object.entries(SKY_PARTS)) draft.recipe.parts[p] = el.checked ? style : 'none'; draftChanged(); render(); },
-  trysky: v => { ui.sky = v; render(); },
-  follow: (v, el) => { draft.follow = el.checked; if (draft.follow) { draftChanged(); toast('The display follows your changes.'); } },
+  trysky: v => { ui.sky = v; render(); if (following) api('weather', {condition: v, duration_ms: 60000}).catch(e => toast(e.message)); },
+  follow: (v, el) => setFollow(el.checked, el.checked ? 'The display follows what you look at and try.' : 'Follow is off.'),
   surprise: () => {
     const R = draft.recipe, parts = S.catalog.parts;
     for (const p of Object.keys(LOOKS)) R.parts[p] = pick(parts[p].values.filter(v => p !== 'eye' || v !== 'wide_visor'));
@@ -498,7 +527,7 @@ const DO = {
       throw new Error('Someone else changed this character while you were editing. Your changes were not saved; here is their version.');
     }
     loadVocabulary(S.catalog, S.chars);
-    if (draft.follow) await api('express', {character: id});
+    if (following) await api('express', {character: id, caller: APP});
     draft = null; location.hash = '#/characters/' + id;
     return 'Saved.';
   }),

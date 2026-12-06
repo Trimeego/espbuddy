@@ -229,7 +229,9 @@ mcv.onpointerup=mcv.onpointercancel=()=>{ui.gaze=null;dot.style.left='50%';dot.s
 
 /* ---------- the device ---------- */
 const me='Character Lab '+Math.random().toString(36).slice(2,6);  // tells two open pages apart
-let online=true,live=false,busy=false,sent='',note={text:''},noteTimer,showing='';
+// Live follow is one setting with the app's "Follow on the display", kept in the browser.
+const FOLLOW='espbuddy-follow',keepFollow=on=>{try{localStorage[FOLLOW]=on?'1':'0'}catch(_){}};
+let online=true,live=(()=>{try{return localStorage[FOLLOW]==='1'}catch(_){return false}})(),busy=false,sent='',note={text:''},noteTimer,showing='';
 
 function status(){
  const n=online?note:{text:"Can't reach the device. Your edits are kept in this browser.",warn:true};
@@ -267,12 +269,12 @@ async function poll(){
   const mine=live&&!busy&&sent;
   try{const s=await api('state');online=true;seen(s);
    // Only judge a reply that cannot be older than our own last message.
-   if(mine&&live&&!busy&&sent===mine&&(s.caller!==me||s.character!==recId)){live=false;say(`Live follow is off: ${s.caller&&s.caller!==me?s.caller:'something else'} changed the display.`,true,0)}}
+   if(mine&&live&&!busy&&sent===mine&&(s.caller!==me||s.character!==recId)){live=false;keepFollow(false);say(`Live follow is off: ${s.caller&&s.caller!==me?s.caller:'something else'} changed the display.`,true,0)}}
   catch(e){online=false}
   status();follow()}
  setTimeout(poll,2000)}
 
-$('#live').onclick=()=>{live=!live;sent='';say('');follow()};
+$('#live').onclick=()=>{live=!live;keepFollow(live);sent='';say('');follow()};
 $('#show').onclick=async e=>{const b=e.target;say('');try{await send(expressMsg());sent=JSON.stringify(liveMessage());b.textContent='Shown'}catch(_){b.textContent='Not shown'}
  setTimeout(()=>b.textContent='Show on device',1500)};
 
