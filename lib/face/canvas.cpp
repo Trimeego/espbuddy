@@ -43,7 +43,7 @@ void Canvas::begin(Color background, int quarter_turns) {
   state_ = State();
   constexpr Matrix kTurns[] = {{1, 0, 0, 1, 0, 0}, {0, 1, -1, 0, kSize, 0}, {-1, 0, 0, -1, kSize, kSize}, {0, -1, 1, 0, 0, kSize}};
   state_.matrix = kTurns[quarter_turns & 3];
-  save_count_ = edge_count_ = shape_count_ = clip_count_ = 0;
+  save_count_ = edge_count_ = shape_count_ = clip_count_ = grid_count_ = 0;
   cached_clip_ = cached_row_ = -1;
   complete_ = true;
   begin_path();
@@ -168,6 +168,27 @@ void Canvas::round_rect(float x, float y, float w, float h, float r) {
   close_path();
 }
 
+void Canvas::fill_grid(float x, float y, float cell, int count, const uint8_t *dark, Color color) {
+  if (grid_count_ == kMaxGrids) {
+    complete_ = false;
+    return;
+  }
+  const int first = shape_count_;
+  fill_rect(x, y, cell * count, cell * count, color);
+  if (shape_count_ == first) return;
+  // The inverse of the transform, then into cells.
+  const Matrix &m = state_.matrix;
+  const float det = m.a * m.d - m.b * m.c;
+  Matrix inv = {m.d / det, -m.b / det, -m.c / det, m.a / det, 0, 0};
+  inv.e = -(inv.a * m.e + inv.c * m.f);
+  inv.f = -(inv.b * m.e + inv.d * m.f);
+  const float k = 1 / cell;
+  grids_[grid_count_] = {{inv.a * k, inv.b * k, inv.c * k, inv.d * k, (inv.e - x) * k, (inv.f - y) * k}, count, dark};
+  Shape &shape = shapes_[first];
+  shape.grid = static_cast<int8_t>(grid_count_++);
+  for (int i = 0; i < count * count; i++) shape.hash = (shape.hash ^ dark[i] ^ (i << 1)) * 0x9E3779B1u;
+}
+
 // ---- recording shapes ----
 
 void Canvas::add_polygon(const Point *points, int count) {
@@ -268,7 +289,7 @@ void Canvas::add_shape(int first_edge, Color color) {
   }
   const uint16_t pixel = to_rgb565(color);
   const uint32_t seed = (state_.clip < 0 ? 0 : clips_[state_.clip].hash) ^ (pixel << 8 | alpha);
-  shapes_[shape_count_++] = {outline, hash_edges(first_edge, seed), state_.clip, pixel, static_cast<uint8_t>(alpha)};
+  shapes_[shape_count_++] = {outline, hash_edges(first_edge, seed), state_.clip, pixel, static_cast<uint8_t>(alpha), -1};
   note_usage();
 }
 
@@ -492,6 +513,16 @@ void Canvas::render(uint16_t *pixels, int y, int rows, int from, int to) {
         runs = clipped_runs_;
       } else {
         count = outline_runs(shape.outline, y, shape_runs_);
+      }
+      if (shape.grid >= 0) {
+        const Grid &g = grids_[shape.grid];
+        for (int i = 0; i < count; i++)
+          for (int x = std::max<int>(runs[i].from, from), right = std::min<int>(runs[i].to, to); x < right; x++) {
+            const Point at = g.to_user.apply({x + .5f, y + .5f});
+            const int cx = static_cast<int>(std::floor(at.x)), cy = static_cast<int>(std::floor(at.y));
+            if (cx >= 0 && cy >= 0 && cx < g.count && cy < g.count && g.dark[cy * g.count + cx]) pixels[x] = shape.color;
+          }
+        continue;
       }
       const uint32_t spread = (shape.color | (static_cast<uint32_t>(shape.color) << 16)) & 0x07E0F81F;
       for (int i = 0; i < count; i++) {

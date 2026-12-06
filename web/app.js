@@ -475,8 +475,22 @@ pages.programs = () => { const s = S.state, a = `http://${esc(S.settings.name)}.
    <p class="mute small">Every button in this app has a “Show the request” line under it. Paste it into a script. Programs can also find the device as the mDNS service <code>_espbuddy._tcp</code>.</p>
    <div class="row"><a class="btn" href="/api">API reference</a><a class="btn" href="/lab">Character Lab</a></div></section>
   <section class="card"><h2>The last thing this app sent</h2><pre>${S.last ? esc(curl(S.last)) : 'Nothing yet.'}</pre></section>`, 'Anything on your Wi-Fi can change the face with one request. No account, no key.'); };
-pages.about = () => { const i = S.info; return sub('About', `<section class="card"><p><b>ESP Buddy ${esc(i.firmware)}</b> · build ${esc(i.build)}</p>
+pages.about = () => { const i = S.info; return sub('About', `<section class="card"><p data-do="maker"><b>ESP Buddy ${esc(i.firmware)}</b> · build ${esc(i.build)}</p>
   <p class="mute small">Address http://${esc(i.name)}.local · ${i.saved_characters} of ${i.limits.saved_characters} saved characters · touch ${i.features.touch ? 'works' : 'not found'} · ${Math.round(i.free_memory / 1024)} KB free memory · up ${i.uptime_s < 7200 ? Math.round(i.uptime_s / 60) + ' minutes' : Math.round(i.uptime_s / 3600) + ' hours'}</p></section>`); };
+
+// For whoever prepares devices for new owners: tap the version on About 7 times, or open #/settings/maker.
+pages.maker = () => sub('For makers', `
+  <section class="card"><label>Device password<input type="password" id="pw" autocomplete="current-password" placeholder="Needed for everything on this page"></label>
+   <p class="mute small">Each of these restarts ${esc(S.settings.name)} or turns its Wi-Fi off, so this app loses it. ${S.info.first_run ? '<b>The first run is in progress now.</b>' : ''}</p></section>
+  <section class="card"><h2>Replay first run</h2><p class="mute small">Forgets the Wi-Fi, the password, the place and every setting, but keeps saved characters. It restarts, and the duck walks you through setup again.</p>
+   <div class="row"><button data-do="firstrun" data-v="replay">Replay first run</button></div></section>
+  <section class="card"><h2>Pack for shipping</h2><p class="mute small">The same, then it dozes with the screen and Wi-Fi off. The first touch, or plugging in USB after the battery runs out, starts the first run.</p>
+   <div class="row"><button data-do="firstrun" data-v="ship">Pack for shipping</button></div></section>
+  <section class="card"><h2>Doze</h2><p class="mute small">Screen and Wi-Fi off until a touch, as when two fingers close the eyes. To test without touching it, it can wake by itself.</p>
+   <div class="row"><button data-do="doze" data-v="0">Doze until a touch</button><button data-do="doze" data-v="30">Doze for 30 seconds</button></div></section>
+  <section class="card" style="border-color:var(--warn)"><h2>Full factory reset</h2><p class="mute small">Deletes every saved character too, as on a new device.</p>
+   <div class="row"><button class="danger" data-do="wipe">Erase everything</button></div></section>`,
+  'Tools for preparing a Buddy for someone else. They ask for the device password.');
 
 /* ---------------- routing ---------------- */
 const TABS = [['home', 'Home', 'home'], ['characters', 'Characters', 'faces'], ['play', 'Play', 'play'], ['settings', 'Settings', 'settings']];
@@ -484,7 +498,7 @@ function route() {
   const [a = 'home', b, c] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (a === 'characters') return ['characters', b ? (c === 'edit' || b === 'new' ? () => pages.edit(b) : () => pages.character(b)) : pages.characters];
   if (a === 'play') return ['play', {demo: pages.demo, focus: pages.focus}[b] ?? pages.play];
-  if (a === 'settings') return ['settings', {buddy: pages.buddy, screen: pages.screen, weather: pages.weather, safety: pages.safety, life: pages.life, programs: pages.programs, about: pages.about}[b] ?? pages.settings];
+  if (a === 'settings') return ['settings', {buddy: pages.buddy, screen: pages.screen, weather: pages.weather, safety: pages.safety, life: pages.life, programs: pages.programs, about: pages.about, maker: pages.maker}[b] ?? pages.settings];
   return ['home', pages.home];
 }
 let tryStage;
@@ -510,14 +524,23 @@ addEventListener('hashchange', () => { const held = following && followSent; ui.
 
 /* ---------------- what the buttons do ---------------- */
 const patch = (body, done) => act(async () => { S.settings = await api('settings', body, 'PATCH'); render(); }, done);
+let makerTaps = [];
 const DO = {
+  maker: () => {
+    makerTaps = [...makerTaps.filter(t => Date.now() - t < 3000), Date.now()];
+    if (makerTaps.length >= 7) { makerTaps = []; location.hash = '#/settings/maker'; }
+  },
+  firstrun: v => act(async () => { await guarded('first-run', {ship: v === 'ship'}, 'POST'); return v === 'ship' ? 'Packed. It restarts and dozes until a touch.' : 'Restarting into the first run…'; }),
+  doze: v => act(async () => { await guarded('doze', {wake_after_s: +v}, 'POST'); return +v ? `Dozing. It wakes in ${v} seconds.` : 'Dozing until a touch.'; }),
+  wipe: () => act(async () => { await guarded('factory-reset', {}, 'POST'); return 'Erased. It restarts as a new device.'; }),
   feel: v => express({state: v, intensity: +ui.intensity, ...(+ui.hold && {duration_ms: +ui.hold})}).then(render),
   trick: v => express({gesture: v}),
   rest: () => express({state: 'neutral'}, 'Resting.').then(render),
   all: () => { ui.all = !ui.all; render(); },
   wear: v => express({character: v}, `${charName(v)} is on the display.`).then(render),
   welcome: () => { store.set('welcome', 'hidden'); render(); },
-  sleepnow: () => act(async () => { await api('sleep', undefined, 'POST'); }, 'Asleep. Tap the screen or Wake up to open its eyes.').then(render),
+  // The lids take 0.7 seconds to slide shut, and the eyes count as closed after that.
+  sleepnow: () => act(async () => { await api('sleep', undefined, 'POST'); await sleep(800); }, 'Asleep. Tap the screen or Wake up to open its eyes.').then(render),
   wake: () => act(async () => { await api('sleep', undefined, 'DELETE'); }, 'Awake.').then(render),
   stopshow: () => act(() => api('demo', undefined, 'DELETE'), 'Stopped.').then(render),
   try: v => { ui.try = v; $$('[data-do=try]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); followNow(); },

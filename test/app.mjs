@@ -55,7 +55,7 @@ const text = (page, selector) => page.textContent(selector);
 
 async function places(page, width) {
   for (const hash of ['#/home', '#/characters', '#/characters/buddy_duck', '#/characters/buddy_duck/edit', '#/play', '#/play/demo', '#/play/focus',
-    '#/settings', '#/settings/buddy', '#/settings/screen', '#/settings/weather', '#/settings/safety', '#/settings/programs', '#/settings/about']) {
+    '#/settings', '#/settings/buddy', '#/settings/screen', '#/settings/weather', '#/settings/safety', '#/settings/programs', '#/settings/about', '#/settings/maker']) {
     await go(page, hash);
     const bad = await page.evaluate(() => ({wide: document.documentElement.scrollWidth > innerWidth + 1,
       small: [...document.querySelectorAll('button,a,input,select,summary')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 44 && !e.closest('p,small,.pill,.ends,label.switch') && e.type !== 'range' && !e.matches('.skip'); }).map(e => e.outerHTML.slice(0, 50))}));
@@ -149,6 +149,16 @@ async function settings(page) {
   check((await text(page, '#toast')).includes('Type'), 'asks for the name before erasing');
   const wrong = await page.evaluate(async () => (await fetch('/api/password', {method: 'PUT', headers: {Authorization: 'Bearer ' + btoa('not it')}, body: '{}'})).status);
   check(wrong === 401 || wrong === 403 || wrong === 422, 'protected requests need the password: ' + wrong);
+  // The maker page is hidden behind 7 taps on the version. Its buttons are not pressed: each would cut the device off.
+  await go(page, '#/settings/about');
+  for (let i = 0; i < 7; i++) await page.click('[data-do=maker]');
+  await sleep(400);
+  check(await page.evaluate(() => location.hash) === '#/settings/maker', 'seven taps on the version open the maker page');
+  check(await page.isVisible('[data-do=firstrun][data-v=ship]') && await page.isVisible('[data-do=wipe]'), 'offers the first run, shipping and a full reset');
+  for (const path of ['first-run', 'doze']) {
+    const status = await page.evaluate(async p => (await fetch('/api/' + p, {method: 'POST', headers: {Authorization: 'Bearer ' + btoa('not it')}})).status, path);
+    check(status === 401 || status === 403, `${path} needs the password: ${status}`);
+  }
 }
 
 const MINE = 'app_test';

@@ -404,7 +404,7 @@ void Director::touch(std::optional<Point> finger, int quarter_turns, double now,
     if (finger_.lids_from && !shut_ && finger_.lids > .5f) {
       stop_demo();
       if (!finger_.woke) wake(now);  // what showed is old once they open, unless they only opened a little
-      shut_ = true;
+      shut_ = by_touch_ = true;
     } else if (shut_ && finger_.down && !finger_.lids_from && now - finger_.since < kTap) {
       shut_ = asleep_ = false;  // a tap opens them
       last_active_ = now;
@@ -541,6 +541,7 @@ Pose Director::step(double now) {
         stop_demo();
         wake(now);  // what showed is old once they open
         shut_ = true;
+        by_touch_ = false;
         show(now);
       }
     }

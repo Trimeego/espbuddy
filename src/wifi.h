@@ -13,6 +13,11 @@ void set_name(const std::string &name);
 // Tries another network, and remembers it once it works.
 void join(const Network &network);
 void open_hotspot();
+// Turns Wi-Fi off for a doze, and on again. Waking tries the saved network at once.
+void pause();
+void resume();
+// Someone on the hotspot opened the setup page, for the first run.
+void opened_setup_page();
 
 struct Status {
   std::string network;  // where the device is connected, or empty

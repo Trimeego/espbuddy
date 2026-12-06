@@ -87,6 +87,16 @@ void joining() {
   w.c.join({"home", "right"}, w.now);
   w.run(20);
   CHECK(!w.c.hotspot() && w.on == "home");
+
+  // A doze turns Wi-Fi off for hours. Waking tries the network at once, and does not open the hotspot.
+  w.on.clear();
+  w.now += 6 * 3600;
+  w.c.resume(w.now);
+  w.attempts = 0;
+  w.run(.5);
+  CHECK(!w.c.hotspot() && w.attempts == 1);
+  w.run(10);
+  CHECK(w.on == "home" && !w.c.hotspot() && !w.c.just_joined());
 }
 
 void names() {
@@ -117,7 +127,7 @@ void settings() {
     return problem ? problem->field : "";
   };
   CHECK(change(R"({"name":"desk-2","orientation":90,"brightness":40,"idle_minutes":0})") == "");
-  CHECK(s.name == "desk-2" && s.orientation == 90 && s.brightness == 40 && s.idle_minutes == 0 && s.default_character == "classic_bot");
+  CHECK(s.name == "desk-2" && s.orientation == 90 && s.brightness == 40 && s.idle_minutes == 0 && s.default_character == "buddy_duck");
   for (const char *bad : {R"({"name":"Desk"})", R"({"name":"-a"})", R"({"name":""})", R"({"name":7})"}) CHECK(change(bad) == "name");
   for (const char *bad : {R"({"orientation":45})", R"({"orientation":360})", R"({"orientation":"90"})"}) CHECK(change(bad) == "orientation");
   CHECK(change(R"({"brightness":0})") == "brightness" && change(R"({"idle_minutes":1.5})") == "idle_minutes" && change(R"({"x":1})") == "x");

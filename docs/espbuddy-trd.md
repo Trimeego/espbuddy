@@ -120,7 +120,7 @@ A character is a JSON recipe that combines built-in parts with layout, colors an
 - **Built-ins** (the Lab's 10 presets) are read-only, and their ids are reserved.
 - **Limits:** 100 saved characters, 8 KB per request.
 - **Saving the character now on screen** updates the panel immediately.
-- **Deleting the character now on screen** leaves it showing until a caller picks another. Deleting the default makes `classic_bot` the default.
+- **Deleting the character now on screen** leaves it showing until a caller picks another. Deleting the default makes `buddy_duck` the default.
 
 ### 3.4. HTTP API
 
@@ -143,6 +143,8 @@ All bodies are JSON. The device answers at its IP address and at `http://<device
 | `PUT /api/password` | Change the password | Yes |
 | `POST /api/update` | Install firmware | Yes |
 | `POST /api/factory-reset` | Erase characters and settings | Yes |
+| `POST /api/first-run` | Erase settings but keep characters, and replay the first run; `ship` then dozes | Yes |
+| `POST /api/doze` | Turn the screen and Wi-Fi off until a touch, or for `wake_after_s` | Yes |
 
 Errors return `{"error": {"code", "message", "field"}}`. `GET` and `PUT` on a character return an `ETag`. A `PUT` may send `If-None-Match: *` (create only) or `If-Match` (replace only if unchanged), and gets 412 if the condition fails. The Lab always sends one of these, so two open tabs cannot silently overwrite each other.
 
@@ -384,6 +386,7 @@ Decisions 1–21 were made by Jason in the 2026-12-03 interview. Decisions 22–
 | 40 | Live follow keeps the display | `hold_ms` on `/api/express` holds the display for its caller; other messages wait and the newest shows when it ends. The app and the Lab hold while following | Follow turns off when a program sends a message | Resolved (2026-12-05) |
 | 41 | Sleep from the app | `POST`/`DELETE /api/sleep` close and open the eyes, sliding the lids as a two-finger swipe does | Touch only | Resolved (2026-12-05) |
 | 42 | Buddy mode | A switchable life of its own, off by default: a day rhythm on the owner's wake and bed times in place of idle sleep, touch toys, and old undated faces giving way after `idle_minutes`; see `docs/decisions/0002-life-mode.md` | Keep the platform pure; run life from a computer; always on | Resolved (2026-12-05) |
+| 43 | First run and doze | A device with no setup walks its owner through it as the duck, with QR codes for the hotspot, the setup page and the app. It ships dozing (screen and Wi-Fi off, light sleep, polling touch), and dozes after 10 idle minutes of the first run or when two fingers close the eyes; see `docs/decisions/0005-first-run.md` | A setup text card; deep sleep with timed wake-ups | Resolved (2026-12-06) |
 
 ## 8. Open Questions
 

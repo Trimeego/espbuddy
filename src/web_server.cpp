@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include "auth.h"
+#include "doze.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
@@ -16,6 +17,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "mbedtls/base64.h"
+#include "nvs_flash.h"
 #include "frame.h"
 #include "live_weather.h"
 #include "names.h"
@@ -138,6 +140,12 @@ esp_err_t get_info(httpd_req_t *request) {
   body["storage_ok"] = esp_littlefs_mounted("characters");
   body["free_memory"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   body["least_free_memory"] = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+  body["first_run"] = stage::first_run();
+  if (const doze::Report d = doze::last(); d.seconds > 0) {
+    body["last_doze"]["seconds"] = static_cast<int>(d.seconds);
+    body["last_doze"]["asleep_percent"] = static_cast<int>(100 * d.asleep_seconds / d.seconds);
+    body["last_doze"]["light_sleeps"] = d.sleeps;
+  }
   return send(request, "200 OK", body);
 }
 
@@ -466,6 +474,36 @@ esp_err_t post_update(httpd_req_t *request) {
   esp_restart();
 }
 
+// Forgets everything that setup and use add, but keeps the characters, so the first run plays again. With "ship",
+// the device then dozes until a touch, as when it is packed for shipping.
+esp_err_t replay_first_run(httpd_req_t *request) {
+  JsonDocument options;
+  if (request->content_len > 0 && !read_body(request, options)) return ESP_OK;
+  const bool ship = options["ship"] | false;
+  httpd_resp_set_status(request, "204 No Content");
+  httpd_resp_send(request, nullptr, 0);
+  vTaskDelay(pdMS_TO_TICKS(500));  // for the reply to leave
+  saved::erase_all();
+  nvs_flash_init();
+  saved::set("storage", "used");  // or the characters would be erased as on a new device
+  if (ship) saved::set("ship", "yes");
+  esp_restart();
+}
+
+// Dozes now, for testing: Wi-Fi goes off until a touch, or until wake_after_s seconds pass.
+esp_err_t post_doze(httpd_req_t *request) {
+  JsonDocument options;
+  if (request->content_len > 0 && !read_body(request, options)) return ESP_OK;
+  int seconds = options["wake_after_s"] | 0;
+  if (seconds < 0 || seconds > 24 * 3600) return fail(request, "400 Bad Request", "invalid", "Must be from 0 to 86400 seconds", "wake_after_s");
+  doze::set_alarm(seconds);
+  httpd_resp_set_status(request, "202 Accepted");
+  httpd_resp_send(request, nullptr, 0);
+  vTaskDelay(pdMS_TO_TICKS(300));  // for the reply to leave
+  doze::request();
+  return ESP_OK;
+}
+
 esp_err_t factory_reset(httpd_req_t *request) {
   httpd_resp_set_status(request, "204 No Content");
   httpd_resp_send(request, nullptr, 0);
@@ -492,6 +530,7 @@ esp_err_t handle(httpd_req_t *request) {
     // The server reads the rest so that the caller gets the reply, unless that would take long.
     return request->content_len > 8 * kMaxBody ? ESP_FAIL : ESP_OK;
   }
+  if (path == "/setup" && from_hotspot(request)) wifi::opened_setup_page();
   for (const Page &page : kPages)
     if (path == page.path) return request->method == HTTP_GET ? send_page(request, page) : wrong_method(request);
   // Pages that moved into the app (docs/decisions/0004-companion-app.md).
@@ -528,6 +567,8 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_PUT, "/api/password", put_password, true},
       {HTTP_POST, "/api/update", post_update, true},
       {HTTP_POST, "/api/factory-reset", factory_reset, true},
+      {HTTP_POST, "/api/first-run", replay_first_run, true},
+      {HTTP_POST, "/api/doze", post_doze, true},
   };
   bool exists = false;
   for (const auto &r : routes) {

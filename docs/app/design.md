@@ -198,6 +198,7 @@ The current pages' light teal, `#0e8f7c`, is 3.4:1 on their background and 4.0:1
 | Demo reel | `POST`, `DELETE /api/demo` |
 | Focus timer, page-driven shows | `POST /api/express` with `duration_ms` and `then` |
 | Wi-Fi, password, update, start over | `PUT /api/wifi`, `POST /api/wifi/networks`, `PUT /api/password`, `POST /api/update`, `POST /api/factory-reset`, with the password |
+| For makers (hidden: tap the version on About 7 times, or open `#/settings/maker`) | `POST /api/first-run`, with `ship` for Pack for shipping, `POST /api/doze`, `POST /api/factory-reset`, with the password |
 
 ### What today's API cannot tell the app
 

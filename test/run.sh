@@ -5,10 +5,11 @@ cd "$(dirname "$0")/.."
 mkdir -p build
 python3 tools/gen_vocabulary.py
 python3 tools/gen_time_zones.py
-FLAGS="-std=c++20 -O2 -Wall -Wextra -Wdouble-promotion -Wno-missing-field-initializers -Ilib/face -Ilib/recipe -Ilib/characters -Ilib/director -Ilib/network -Ilib/settings -Ilib/weather -isystem .pio/libdeps/device/ArduinoJson/src"
+FLAGS="-std=c++20 -O2 -Wall -Wextra -Wdouble-promotion -Wno-missing-field-initializers -Ilib/face -Ilib/recipe -Ilib/characters -Ilib/director -Ilib/network -Ilib/settings -Ilib/weather -Ilib/qr -isystem .pio/libdeps/device/ArduinoJson/src"
 c++ $FLAGS lib/face/*.cpp test/face_tool.cpp -o build/face_tool
-for name in characters director network weather; do
-  c++ $FLAGS lib/face/*.cpp lib/recipe/*.cpp lib/characters/*.cpp lib/director/*.cpp lib/network/*.cpp lib/settings/*.cpp lib/weather/*.cpp test/${name}_test.cpp -o build/${name}_test
+cc -O2 -c lib/qr/qrcodegen.c -o build/qrcodegen.o
+for name in characters director first_run network weather; do
+  c++ $FLAGS lib/face/*.cpp lib/recipe/*.cpp lib/characters/*.cpp lib/director/*.cpp lib/network/*.cpp lib/settings/*.cpp lib/weather/*.cpp lib/qr/qr.cpp build/qrcodegen.o test/${name}_test.cpp -o build/${name}_test
   build/${name}_test
 done
 exec node test/faces.mjs "$@"

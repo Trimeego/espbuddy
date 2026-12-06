@@ -110,6 +110,7 @@ IRAM_ATTR bool on_frame_read(esp_lcd_panel_handle_t, const esp_lcd_rgb_panel_eve
 }  // namespace
 
 void init(uint32_t pclk_hz) {
+  gpio_hold_dis(kBacklight);  // after a doze
   ledc_timer_config_t timer = {};
   timer.speed_mode = LEDC_LOW_SPEED_MODE;
   timer.duty_resolution = LEDC_TIMER_10_BIT;
@@ -154,6 +155,22 @@ void init(uint32_t pclk_hz) {
   ESP_ERROR_CHECK(esp_lcd_panel_reset(handle));
   ESP_ERROR_CHECK(esp_lcd_panel_init(handle));
   ESP_ERROR_CHECK(esp_lcd_rgb_panel_get_frame_buffer(handle, kBuffers, &buffers[0], &buffers[1]));
+}
+
+void stop() {
+  set_brightness(0);
+  command({0x28});  // display off
+  command({0x10});  // sleep
+  vTaskDelay(pdMS_TO_TICKS(120));
+  ESP_ERROR_CHECK(esp_lcd_panel_del(handle));
+  handle = nullptr;
+  buffers[0] = buffers[1] = nullptr;
+  // The backlight stays off while the chip sleeps lightly, when the dimmer's clock stops.
+  ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 0);
+  gpio_reset_pin(kBacklight);
+  gpio_set_direction(kBacklight, GPIO_MODE_OUTPUT);
+  gpio_set_level(kBacklight, 0);
+  gpio_hold_en(kBacklight);
 }
 
 void set_brightness(int percent) {

@@ -327,6 +327,7 @@ void closing_eyes() {
     d.wait(1);
     swipe(150, 350);
     CHECK(d.director.shut() && d.get("asleep") == "true" && d.get("eyes_closed") == "true" && lids() > .99f);
+    CHECK(d.director.shut_by_touch());  // so the device dozes
 
     // A tap opens them, and so do two fingers moving up. A finger that stays, or more of the same swipe, does not.
     const auto hold = [&](double seconds) {
@@ -487,6 +488,7 @@ void sleeping_from_app() {
   CHECK(d.get("eyes_closed") == "false" && d.get("requested_state") == "happy");  // the lids are still sliding over the face
   d.wait(.5);
   CHECK(d.get("eyes_closed") == "true" && d.get("asleep") == "true" && d.get("requested_state") == "neutral");
+  CHECK(!d.director.shut_by_touch());  // the app can still open them, so the device stays on Wi-Fi
   d.send(R"({"state":"excited"})").wait(.1);
   CHECK(d.get("asleep") == "true");
   d.director.close_eyes(false, d.now);
