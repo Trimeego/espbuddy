@@ -9,3 +9,6 @@ backups/
 secrets.*
 node_modules/
 *.gen.h
+__pycache__/
+# Things only built on the maker's own computer, such as branded hats
+enclosure/private/

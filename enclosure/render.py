@@ -1,0 +1,108 @@
+"""Shaded orthographic pictures of the model, for checking shapes by eye. No dependencies beyond the model's.
+
+    .venv/bin/python render.py            # writes build/*.png
+"""
+import pathlib
+import numpy as np
+import imageio.v3 as iio
+
+COLORS = {"mint": (152, 222, 196), "black": (40, 40, 44), "yellow": (250, 204, 60), "white": (238, 238, 232),
+          "navy": (40, 52, 110), "orange": (245, 130, 40), "red": (210, 50, 50), "brown": (120, 80, 50),
+          "pink": (245, 150, 190), "green": (90, 170, 80), "blue": (50, 110, 210), "gold": (230, 180, 40), "grey": (150, 150, 150)}
+
+
+def view(m, yaw=0.0, pitch=0.0):
+    """Rotate a world-frame (Z up, viewer at -Y) manifold so the camera looks along +Y."""
+    return m.rotate([0, 0, yaw]).rotate([pitch, 0, 0])
+
+
+def picture(parts, px=4.0, pad=6.0, light=(-0.4, -1.0, 0.7)):
+    """parts: [(color, Manifold)] already posed; the camera looks along +Y, Z up. px = pixels per mm."""
+    meshes = []
+    for color, m in parts:
+        k = m.to_mesh()
+        meshes.append((np.array(COLORS.get(color, color), float), k.vert_properties[:, :3].astype(float), k.tri_verts))
+    allv = np.vstack([v for _, v, _ in meshes])
+    lo, hi = allv.min(0) - pad, allv.max(0) + pad
+    W, H = int((hi[0] - lo[0]) * px), int((hi[2] - lo[2]) * px)
+    depth = np.full((H, W), np.inf)
+    img = np.full((H, W, 3), 255.0)
+    L = np.array(light) / np.linalg.norm(light)
+    for rgb, v, t in meshes:
+        a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]
+        n = np.cross(b - a, c - a)
+        n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
+        keep = n[:, 1] < 0                                     # facing the camera
+        shade = 0.35 + 0.65 * np.clip(n @ L, 0, 1)            # L points toward the light
+        for i in np.nonzero(keep)[0]:
+            P = np.array([a[i], b[i], c[i]])
+            x = (P[:, 0] - lo[0]) * px
+            y = (hi[2] - P[:, 2]) * px
+            d = P[:, 1]
+            x0, x1 = max(int(x.min()), 0), min(int(x.max()) + 1, W - 1)
+            y0, y1 = max(int(y.min()), 0), min(int(y.max()) + 1, H - 1)
+            if x1 < x0 or y1 < y0:
+                continue
+            gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+            den = (y[1] - y[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (y[0] - y[2])
+            if abs(den) < 1e-9:
+                continue
+            w0 = ((y[1] - y[2]) * (gx - x[2]) + (x[2] - x[1]) * (gy - y[2])) / den
+            w1 = ((y[2] - y[0]) * (gx - x[2]) + (x[0] - x[2]) * (gy - y[2])) / den
+            w2 = 1 - w0 - w1
+            inside = (w0 >= -1e-6) & (w1 >= -1e-6) & (w2 >= -1e-6)
+            z = w0 * d[0] + w1 * d[1] + w2 * d[2]
+            sub = depth[y0:y1 + 1, x0:x1 + 1]
+            win = inside & (z < sub)
+            sub[win] = z[win]
+            img[y0:y1 + 1, x0:x1 + 1][win] = rgb * shade[i]
+    return np.clip(img, 0, 255).astype(np.uint8)
+
+
+def row(images, gap=20):
+    h = max(i.shape[0] for i in images)
+    out = []
+    for i in images:
+        top = (h - i.shape[0]) // 2
+        out.append(np.pad(i, ((top, h - i.shape[0] - top), (0, gap), (0, 0)), constant_values=255))
+    return np.hstack(out)
+
+
+def save(name, img):
+    out = pathlib.Path(__file__).parent / "build"
+    out.mkdir(exist_ok=True)
+    iio.imwrite(out / name, img)
+    print(out / name)
+
+
+def buddy(hat=None, shoes="duck", turn=0.0, logo=None):
+    """[(color, Manifold)] for a standing Buddy in world pose, with its feet and a hat. The baseball cap can be
+    turned (degrees) and carry a logo."""
+    from model import (body, to_world, shoe_to_world, duck_foot, sneaker, ankle_axis, pin, crest_axis,
+                       prism, rrect, MODULE_W, MODULE_FRONT, PIN_IN_BODY, DUCK_TOP, SHOE_TOP)
+    import hats as H
+    b = body()
+    glass = prism(rrect(MODULE_W, MODULE_W, 3), MODULE_FRONT - 0.5, MODULE_FRONT)
+    out = [("mint", b["front"]), ("mint", b["ring"]), ("mint", b["rear"]), ((60, 70, 90), glass)]
+    out = [(c, to_world(m)) for c, m in out]
+    make, top = (duck_foot, DUCK_TOP) if shoes == "duck" else (sneaker, SHOE_TOP)
+    for s in (-1, 1):
+        out.append(("mint", to_world(ankle_axis(pin(), s, -PIN_IN_BODY + 0.3))))
+        out += [(c, shoe_to_world(m, s, top)) for c, m in make(s).items()]
+    if hat:
+        parts = list((H.baseball_cap_worn(turn, logo) if hat == "baseball_cap" else H.HATS[hat]()).items())
+        if hat == "propeller_cap":
+            r, h, hy = H.CAP
+            parts.append(("blue", H.propeller()["blue"].rotate([0, 0, 60]).translate([0, hy, h + 1.8])))
+            parts.append(("blue", H.retainer()["blue"].rotate([180, 0, 0]).translate([0, hy, h + 1.6 + H.HUB_T + 0.4 + H.CAP_T])))
+        out += [(c, to_world(crest_axis(m))) for c, m in parts]
+    return out
+
+
+if __name__ == "__main__":
+    # the picture at the top of the README
+    looks = [("tuft", "duck"), ("party_hat", "sneaker"), ("top_hat", "duck"), ("propeller_cap", "sneaker"), ("crown", "duck"),
+             ("baseball_cap", "sneaker")]
+    img = row([picture([(c, view(m, 20, 8)) for c, m in buddy(h, s)], px=3, pad=3) for h, s in looks], 10)
+    iio.imwrite(pathlib.Path(__file__).parent / "preview.png", img)
+    print("preview.png")

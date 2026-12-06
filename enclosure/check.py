@@ -1,8 +1,21 @@
 """Fit, stability and solidity checks. Run before every export."""
 import numpy as np
 from model import *
+import hats as HT
 
 def vol(a, b): return (a ^ b).volume()
+
+def overhang(m, limit=45, skip=None):
+    """mm2 of surface facing down steeper than `limit` from vertical, above the first layer.
+    skip(centres) -> mask of faces not to count."""
+    k = m.to_mesh(); v = k.vert_properties[:, :3].astype(float); t = k.tri_verts
+    a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]
+    n = np.cross(b - a, c - a); area = np.linalg.norm(n, axis=1) / 2; n /= 2 * area[:, None] + 1e-12
+    low = np.minimum(np.minimum(a[:, 2], b[:, 2]), c[:, 2])
+    bad = (n[:, 2] < -np.cos(np.radians(limit)) - 1e-3) & (low > v[:, 2].min() + 0.25)
+    if skip is not None:
+        bad &= ~skip((a + b + c) / 3)
+    return area[bad].sum()
 
 def report():
     b = body(); bad = []
@@ -40,14 +53,83 @@ def report():
             need(f"{name} {s} clears body", vol(u, world) == 0, f"gap {u.min_gap(world, 20):.1f} mm")
         need(f"{name} pair apart", vol(*pair) == 0, f"gap {pair[0].min_gap(pair[1], 40):.1f} mm")
         feet[name] = (pair, top)
+    # hats: solid, printable, sitting on the head, held by their pin
+    head = pebble()
+    cpin = crest_axis(HT.crest_pin().translate([0, 0, HT.SOCKET_TOP - HT.CREST_PIN]))
+    need("crest pin in head socket", vol(cpin, b['rear']) < 8, f"{vol(cpin, b['rear']):.2f} mm3 (ribs only)")
+    wall = d_profile(PIN_GAP_BODY + 1.4).extrude(HT.SOCKET_TOP - HT.SIT).translate([0, 0, HT.SIT]) \
+        + d_profile(PIN_GAP_BODY).extrude(HT.SOCKET_TOP + 1.4 - HT.SIT).translate([0, 0, HT.SIT])
+    worn = {}
+    for name, make in HT.HATS.items():
+        parts = make()
+        whole = Manifold.batch_boolean([p for m in parts.values() for p in m.decompose()], OpType.Add)
+        whole = Manifold.batch_boolean([p for p in whole.decompose() if p.volume() > 1], OpType.Add)
+        n = len(whole.decompose())
+        if name in HT.TWO_PIECE:   # a cap and its core, each one solid
+            n = max(len(tidy(Manifold.batch_boolean(list(ps.values()), OpType.Add)).decompose()) for _, ps in HT.print_objects(name, parts))
+        need(f"{name} is one solid", n == 1, f"{n} pieces, {whole.volume()/1000:.1f} cm3, " + ", ".join(f"{k} {m.volume()/1000:.1f}" for k, m in parts.items()))
+        for k, m in parts.items():
+            small = min(x.volume() for x in m.decompose()); need(f"{name} {k} has no crumbs", small > 2, f"smallest {small:.0f} mm3")
+        short = (wall - whole - HT.socket_void(name)).volume()
+        void = HT.socket_void(name) ^ box(-99, 99, -99, 99, HT.SIT + 0.6, 99)
+        leak = max((void.translate(d) - whole - HT.socket_void(name)).volume() for d in ([1.2, 0, 0], [-1.2, 0, 0], [0, 0, 1.2]))
+        need(f"{name} socket roof walled in", leak < 0.1, f"{leak:.2f} mm3 closer than 1.2 mm to the outside")
+        need(f"{name} socket walled in", short < 1, f"{short:.1f} mm3 of the 1.4 mm wall missing")
+        p = HT.crest_pin().translate([0, 0, HT.SOCKET_TOP - HT.CREST_PIN])
+        need(f"{name} takes its pin", vol(p, whole) < 0.01, f"{vol(p, whole):.3f} mm3")
+        w = crest_axis(whole)
+        need(f"{name} clears the head", vol(w, head) == 0, f"gap {w.min_gap(head, 10):.2f} mm")
+        # the socket's roof is a short bridge and its chamfer is under the first layers: those don't count
+        flip = name in HT.UPSIDE_DOWN
+        in_socket = lambda c: (np.hypot(c[:, 0], c[:, 1]) < 6.6) & ((-c[:, 2] if flip else c[:, 2]) < HT.SOCKET_TOP + 0.3)
+        if name in HT.SPLIT:
+            # halves lying on the cut; feather tips leaning away from it sit a little off the bed
+            for suffix, ps in HT.print_objects(name, {"all": whole}):
+                area = overhang(ps["all"])
+                need(f"{name}{suffix} needs at most small supports", area < 150, f"{area:.0f} mm2 facing down steeper than 45 deg, all under 4 mm high")
+                need(f"{name}{suffix} lies on its cut", ps["all"].bounding_box()[2] > -0.01 and (ps["all"] ^ box(-99, 99, -99, 99, -1, 0.2)).volume() > 60)   # 300 mm2 or more on the bed
+        elif name in HT.TWO_PIECE:
+            # the cap's bore ends in a flat bridge over the core, like the socket's roof
+            in_bore = lambda c: in_socket(c) | ((np.hypot(c[:, 0], c[:, 1]) < HT.RIB_R + HT.FIT + 0.3) & (c[:, 2] < HT.CORE_TOP + 0.5))
+            for suffix, ps in HT.print_objects(name, parts):
+                piece = Manifold.batch_boolean(list(ps.values()), OpType.Add)
+                area = overhang(piece, skip=in_bore)
+                need(f"{name}{suffix} prints without supports", area < 40, f"{area:.0f} mm2 facing down steeper than 45 deg")
+        else:
+            area = overhang(HT.print_pose(name, whole), skip=in_socket)
+            need(f"{name} prints without supports", area < 40, f"{area:.0f} mm2 facing down steeper than 45 deg")
+        worn[name] = w
+    # the baseball cap turns on its core in steps
+    core = HT.cap_core()
+    step = 360 / HT.TEETH
+    for k in range(HT.TEETH):
+        cap = Manifold.batch_boolean(list(HT.baseball_cap(k * step).values()), OpType.Add)
+        need(f"baseball cap fits its core turned {k * step:.0f} deg", vol(cap, core) == 0, f"{vol(cap, core):.3f} mm3")
+        cw = crest_axis(cap)
+        need(f"baseball cap turned {k * step:.0f} deg clears the head", vol(cw, head) == 0, f"gap {cw.min_gap(head, 10):.2f} mm")
+    half = Manifold.batch_boolean(list(HT.baseball_cap(step / 2).values()), OpType.Add)
+    need("baseball cap cannot sit between steps", vol(half, core) > 10, f"{vol(half, core):.0f} mm3 of rib in the way")
+    prop = HT.propeller()["blue"]
+    need("propeller prints flat", overhang(prop) < 1, f"{overhang(prop):.0f} mm2")
+    need("retainer prints flat", overhang(HT.retainer()["blue"]) < 1)
+    need("propeller spins on its post", HT.HOLE_R - HT.AXLE_R >= 0.3, f"{HT.HOLE_R - HT.AXLE_R:.2f} mm clearance")
+    need("retainer holds the propeller on", HT.CAP_R - HT.HOLE_R >= 1.0, f"{HT.CAP_R - HT.HOLE_R:.2f} mm overlap")
+    r, h, hy = HT.CAP
+    spun = HT.propeller()["blue"].translate([0, hy, h + 1.6 + 0.2])
+    kept = HT.retainer()["blue"].rotate([180, 0, 0]).translate([0, hy, h + 1.6 + HT.HUB_T + 0.4 + HT.CAP_T])
+    cap = Manifold.batch_boolean(list(HT.propeller_cap().values()), OpType.Add)
+    need("propeller turns freely", vol(spun, cap) == 0 and vol(spun, kept) == 0, f"{vol(spun, cap):.2f} {vol(spun, kept):.2f} mm3")
+    need("retainer seats on the post", vol(kept, cap) < 0.01, f"{vol(kept, cap):.3f} mm3")
+    heavy = max(worn, key=lambda k: worn[k].volume())
     # tipping: module 110 g, battery 55 g, prints at 45 % average fill of PLA
     def com(m):
         me = m.to_mesh(); v = me.vert_properties[:, :3].astype(float); t = me.tri_verts
         a, c, d = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]; k = np.einsum('ij,ij->i', a, np.cross(c, d)) / 6
         return ((a + c + d) / 4 * k[:, None]).sum(0) / k.sum()
     for name, (pair, top) in feet.items():
-        for battery, bbs in ((0, 0), (55, 0), (0, 1), (55, 1)):
+        for battery, bbs, hat in ((0, 0, None), (55, 0, None), (0, 1, None), (55, 1, None), (0, 0, heavy)):
             items = [(world.volume()/1000*1.24*.45, com(world)), (110, com(to_world(mod)))]
+            if hat: items.append((worn[hat].volume()/1000*1.24*.5, com(to_world(worn[hat]))))
             if battery: items.append((battery, com(to_world(bat))))
             items += [(p.volume()/1000*1.24*.5, com(p)) for p in pair]
             count = sum(k for _, _, k in BBS[name])
@@ -64,7 +146,7 @@ def report():
             n = np.array([0, np.cos(np.radians(TILT)), -np.sin(np.radians(TILT))])
             lever = n[1]*(pt[2]-ground) + n[2]*(heel-pt[1])
             f = M/1000*9.81*(heel-cg[1])/lever
-            need(f"{name} stability, battery {battery} g", f > (1.18 if bbs or not count else 0.9), f"{count if bbs else 0} BBs per foot, {M:.0f} g, CG {heel-cg[1]:.0f} mm ahead of heel, {cg[1]-toe:.0f} behind toes, tips at {f:.2f} N ({f/9.81*1000:.0f} g) on top of picture")
+            need(f"{name} stability, battery {battery} g" + (f", {hat}" if hat else ""), f > (1.18 if bbs or not count else 0.9), f"{count if bbs else 0} BBs per foot, {M:.0f} g, CG {heel-cg[1]:.0f} mm ahead of heel, {cg[1]-toe:.0f} behind toes, tips at {f:.2f} N ({f/9.81*1000:.0f} g) on top of picture")
     return bad
 
 if __name__ == "__main__":
