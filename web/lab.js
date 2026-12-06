@@ -229,8 +229,10 @@ mcv.onpointerup=mcv.onpointercancel=()=>{ui.gaze=null;dot.style.left='50%';dot.s
 
 /* ---------- the device ---------- */
 const me='Character Lab '+Math.random().toString(36).slice(2,6);  // tells two open pages apart
-// Live follow is one setting with the app's "Follow on the display", kept in the browser.
-const FOLLOW='espbuddy-follow',keepFollow=on=>{try{localStorage[FOLLOW]=on?'1':'0'}catch(_){}};
+// Live follow is one setting with the app's "Follow on the display", kept in the browser. While it is on, the page holds
+// the display (hold_ms, renewed every few seconds): other programs' messages wait, and the newest shows when it lets go.
+const FOLLOW='espbuddy-follow',HOLD=15000,keepFollow=on=>{try{localStorage[FOLLOW]=on?'1':'0'}catch(_){}};
+let heldAt=0;
 let online=true,live=(()=>{try{return localStorage[FOLLOW]==='1'}catch(_){return false}})(),busy=false,sent='',note={text:''},noteTimer,showing='';
 
 function status(){
@@ -245,13 +247,13 @@ function status(){
 function say(text,warn=false,lasts=8000){note={text,warn};clearTimeout(noteTimer);if(lasts)noteTimer=setTimeout(say,lasts,'',false,0);status()}
 
 async function send(message){
- try{const reply=await api('express',{...message,caller:me});online=true;
+ try{const reply=await api('express',{...message,caller:me,...(live?{hold_ms:HOLD}:{})});online=true;if(live)heldAt=Date.now();
   if(reply.warnings.length)say(reply.warnings.map(w=>`${w.field} ${w.message}`).join('. '),true);seen(reply);return reply}
  catch(e){if(e.reply)say(problem(e),true);else online=false;throw e}
  finally{status()}}
 
 const problem=e=>e.status===412?'This character was changed somewhere else. Reload the page to see it.':e.reply?`${e.reply.error.field??''} ${e.reply.error.message}`.trim():"Can't reach the device";
-function seen(s){showing=`On the display: ${PRESETS[s.character]?.name??s.character}, ${s.requested_state}`}
+function seen(s){showing=`On the display: ${PRESETS[s.character]?.name??s.character}, ${s.requested_state}${s.waiting!=null?`. ${s.waiting||'A program'} is waiting until live follow is off`:''}`}
 
 // What live follow sends. The page plays gestures and timed faces itself, so they must not start again at every edit.
 function liveMessage(){const {gesture,duration_ms,then,...m}=expressMsg();return m}
@@ -266,15 +268,15 @@ async function follow(){
 
 async function poll(){
  if(!document.hidden){
-  const mine=live&&!busy&&sent;
   try{const s=await api('state');online=true;seen(s);
-   // Only judge a reply that cannot be older than our own last message.
-   if(mine&&live&&!busy&&sent===mine&&(s.caller!==me||s.character!==recId)){live=false;keepFollow(false);say(`Live follow is off: ${s.caller&&s.caller!==me?s.caller:'something else'} changed the display.`,true,0)}}
+   // Keep the hold. If it lapsed, while the page was hidden, show the face again.
+   if(live&&!busy){if(s.held_by==null)sent='';else if(Date.now()-heldAt>5000)send({}).catch(()=>{})}}
   catch(e){online=false}
   status();follow()}
  setTimeout(poll,2000)}
 
-$('#live').onclick=()=>{live=!live;keepFollow(live);sent='';say('');follow()};
+$('#live').onclick=()=>{live=!live;keepFollow(live);sent='';say(live?'Other programs wait while live follow is on.':'');
+ if(live)follow();else api('express',{caller:me,hold_ms:0}).catch(()=>{})};
 $('#show').onclick=async e=>{const b=e.target;say('');try{await send(expressMsg());sent=JSON.stringify(liveMessage());b.textContent='Shown'}catch(_){b.textContent='Not shown'}
  setTimeout(()=>b.textContent='Show on device',1500)};
 

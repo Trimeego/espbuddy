@@ -452,7 +452,34 @@ void sources() {
   CHECK(d.get("asleep") == "true" && d.get("eyes_closed") == "false");  // idle sleep is not closed eyes
 }
 
+// Live follow holds the display: other messages wait, and the newest shows when the hold ends.
+void holding() {
+  Device d;
+  d.send(R"({"state":"happy","caller":"Lab","hold_ms":10000})");
+  CHECK(d.get("held_by") == "Lab" && d.get("requested_state") == "happy");
+  d.wait(1).send(R"({"state":"focused","caller":"Agent"})");
+  CHECK(!d.error && d.warned("hold_ms") && d.get("requested_state") == "happy" && d.get("waiting") == "Agent");
+  d.send(R"({"state":"curious","caller":"Agent"})");
+  d.send(R"({"state":"sad","caller":"Lab","hold_ms":10000})");
+  CHECK(d.get("requested_state") == "sad" && d.get("caller") == "Lab");
+  d.wait(5).send(R"({"caller":"Lab","hold_ms":10000})");  // renewed, and the face stays
+  d.wait(9);
+  CHECK(d.get("requested_state") == "sad" && d.get("held_by") == "Lab");
+  d.send(R"({"state":"nope","caller":"Agent"})");
+  CHECK(d.error);  // a bad message is still refused at once
+  d.wait(2);
+  CHECK(d.get("requested_state") == "curious" && d.get("caller") == "Agent" && d.get("held_by") == "null" && d.get("waiting") == "null");
+  // Letting go shows what waited straight away.
+  d.send(R"({"state":"happy","caller":"Lab","hold_ms":10000})").send(R"({"state":"focused","caller":"Agent"})");
+  d.send(R"({"caller":"Lab","hold_ms":0})").wait(.1);
+  CHECK(d.get("requested_state") == "focused");
+  // Without a hold, nothing waits.
+  d.send(R"({"state":"sad","caller":"Agent"})");
+  CHECK(!d.warned("hold_ms") && d.get("requested_state") == "sad");
+}
+
 int main() {
+  holding();
   sources();
   reacting();
   touching();

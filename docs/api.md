@@ -48,10 +48,13 @@ curl --json '{"gesture":"wink"}' http://espbuddy.local/api/express
 | `caller` | none | Your program's name, up to 32 characters, reported back by `/api/state` |
 | `stay_awake` | `true` for `help` and `error` | Keep this face from idle sleep |
 | `overrides` | none | Temporary changes to the character, in the same form as a recipe |
+| `hold_ms` | none | Hold the display for your `caller` this long, up to 60000; `0` lets go. Live follow in the app and the Lab uses it |
 
 **A message with `state` replaces the whole expression.** Anything you leave out goes back to its default, except the character. **A message without `state`** changes only the fields it names.
 
 The latest message wins. Send the same message again as often as you like: it restarts `duration_ms` but not the steps in `escalate`.
+
+**While someone holds the display**, a message without `hold_ms` waits: the reply is 200 with a `hold_ms` warning, and the newest waiting message shows as soon as the hold ends or is let go. A message with `hold_ms` always shows and takes the hold. Someone designing a character holds the display this way, renewing the hold every few seconds, so their work is not interrupted by agents.
 
 Mistakes are forgiven where possible. The reply lists them under `warnings`, and the rest of the message still applies. Only an unknown `state` (422) or unreadable JSON (400) changes nothing.
 
@@ -66,11 +69,14 @@ curl http://espbuddy.local/api/state
   "character": "alley_cat", "state": "curious", "requested_state": "curious",
   "intensity": 0.7, "caption": "Hello there", "caller": "CI", "source": "message",
   "state_ms": 1250, "last_message_ms": 1250, "asleep": false, "eyes_closed": false, "demo": false,
+  "held_by": null, "waiting": null,
   "weather": {"conditions": ["rain", "cold"], "reacting": false}
 }
 ```
 
 `source` says what is driving the face: `message` while a caller's face or words show, `show` during the demo reel, `weather` while a weather reaction is the resting face, and `idle` otherwise. `caller` stays after a timed face ends, so `source` is the way to tell whether a caller is still using the display.
+
+`held_by` names the caller holding the display, and `waiting` the caller of the message waiting for it (`""` if it gave none); both are `null` otherwise.
 
 `asleep` is true while the face sleeps, either after `idle_minutes` or because someone closed its eyes with a two-finger swipe down; `eyes_closed` is true only for the second, and a tap on the screen opens them.
 

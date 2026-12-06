@@ -17,7 +17,8 @@ class Director {
   Director(uint32_t seed, const Characters &characters, std::string_view id);
 
   // Applies a message to POST /api/express. Returns what stopped it, in which case nothing changed.
-  // Smaller problems are added to `warnings`.
+  // Smaller problems are added to `warnings`. A message with hold_ms holds the display for its caller that long: until
+  // then, messages without hold_ms wait, and the newest of them shows when the hold ends. Live follow uses it.
   std::optional<Problem> express(JsonObjectConst message, double now, std::vector<Problem> &warnings);
 
   // Call after saving a character, in case it is the one showing.
@@ -90,6 +91,7 @@ class Director {
   void expire(double now);  // moves on from a face whose time is up
   void show(double now);
   bool urgent() const;  // help or an error is showing
+  bool held(double now) const { return now < held_until_; }
   void wear(const face::Character &look);
   bool show_reel(double now);  // false once it is over
 
@@ -125,6 +127,9 @@ class Director {
     float lids = 0;                  // how far they closed them, from 0 to 1
   } finger_;
   bool shut_ = false;
+  std::string holder_;      // the caller holding the display,
+  double held_until_ = 0;   // until then
+  JsonDocument waiting_;    // the newest message that came during the hold, or null
   std::optional<weather::Conditions> weather_;
   bool reacting_ = false;
   float lids_ = 0;  // catches up with the fingers

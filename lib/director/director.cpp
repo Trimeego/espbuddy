@@ -89,6 +89,17 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
     word = find_state(text(message["state"]));
     if (!word) return Problem{"state", "is not a state or alias; GET /api/catalog lists them"};
   }
+  double n;
+  if (!message["hold_ms"].isNull()) {
+    if (read_number(message["hold_ms"], "hold_ms", 0, 60000, n, warnings)) {
+      held_until_ = n > 0 ? now + n / 1000 : 0;
+      holder_ = text(message["caller"]);
+    }
+  } else if (held(now)) {
+    waiting_.set(message);
+    warnings.push_back({"hold_ms", (holder_.empty() ? std::string("Someone") : holder_) + " is holding the display, so this shows when they let go"});
+    return {};
+  }
   // From here on, the message always applies.
   stop_demo();
   expire(now);
@@ -109,7 +120,6 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
   for (const JsonPairConst pair : message) {
     const std::string_view key = pair.key().c_str();
     const JsonVariantConst value = pair.value();
-    double n;
     if (key == "intensity") {
       if (!value.isNull() && read_number(value, "intensity", 0, 1, n, warnings)) next.intensity = static_cast<float>(n);
     } else if (key == "duration_ms") {
@@ -150,7 +160,7 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
     } else if (key == "stay_awake") {
       if (value.is<bool>()) next.stay_awake = value.as<bool>();
       else if (!value.isNull()) warnings.push_back({"stay_awake", "must be true or false"});
-    } else if (key != "character" && key != "state" && key != "escalate" && key != "overrides") {
+    } else if (key != "character" && key != "state" && key != "escalate" && key != "overrides" && key != "hold_ms") {
       warnings.push_back({std::string(key), "is not a known field", true});
     }
   }
@@ -402,6 +412,12 @@ void Director::character_saved(const CharacterEntry &entry) {
 }
 
 Pose Director::step(double now) {
+  if (!waiting_.isNull() && !held(now)) {
+    const JsonDocument message = std::move(waiting_);
+    waiting_.clear();
+    std::vector<Problem> ignored;
+    express(message.as<JsonObjectConst>(), now, ignored);
+  }
   expire(now);
   show(now);
   Pose pose = animator_.step(now);
@@ -421,6 +437,11 @@ void Director::write_state(JsonObject out, double now) const {
   out["caller"] = shown_.caller;
   out["state_ms"] = ms(shown_.started);
   out["last_message_ms"] = ms(last_message_);
+  // Who holds the display for live follow, and who waits for it.
+  if (held(now)) out["held_by"] = holder_;
+  else out["held_by"] = nullptr;
+  if (!waiting_.isNull()) out["waiting"] = waiting_["caller"].is<const char *>() ? waiting_["caller"].as<const char *>() : "";
+  else out["waiting"] = nullptr;
   out["asleep"] = asleep_;
   out["eyes_closed"] = shut_;  // with a two-finger swipe, apart from idle sleep
   out["demo"] = !reel_.scenes.empty();
