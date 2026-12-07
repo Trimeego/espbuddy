@@ -1,6 +1,6 @@
 # ESPBuddy API
 
-ESPBuddy shows a character's face and lets any program on your network change it. Send JSON over HTTP to `http://espbuddy.local`, or to the device's IP address. There is nothing to log in to, except for changing Wi-Fi, the password and firmware.
+ESPBuddy shows a character's face and lets any program on your network change it. Send JSON over HTTP to `http://espbuddy.local`, or to the device's IP address. There is nothing to log in to, except for changing Wi-Fi, the password and firmware. Agents such as Claude can use it as an MCP server instead: see [Connect an agent](#connect-an-agent).
 
 For what the characters and expressions look like, and how to choose between them, see [the guide](guide.md). The device serves both, at `/guide` and `/api`, and as Markdown at `/guide.md` and `/api.md`.
 
@@ -247,13 +247,41 @@ A web page served over plain HTTP can use the address directly:
 <img src="http://espbuddy.local/api/characters/alley_cat/image" width="96">
 ```
 
+## Connect an agent
+
+ESPBuddy is also an MCP server, at `http://espbuddy.local/mcp`, so Claude and other agents can show how they feel about their work. It speaks Streamable HTTP without an event stream, and needs no key. The app shows the same details, with buttons to copy them, under Settings, For developers.
+
+Claude Code:
+
+```sh
+claude mcp add --transport http --scope user buddy http://espbuddy.local/mcp
+```
+
+Claude Desktop starts local programs only, so it reaches the device through `mcp-remote`, which needs Node.js. In `claude_desktop_config.json`:
+
+```json
+{"mcpServers": {"buddy": {"command": "npx", "args": ["-y", "mcp-remote", "http://espbuddy.local/mcp", "--allow-http"]}}}
+```
+
+On a Mac, Claude Desktop then needs the Local Network permission: see [If your program cannot connect](#if-your-program-cannot-connect).
+
+| Tool | What it does |
+|---|---|
+| `express` | Shows a feeling, as `/api/express` does, with `state`, `intensity`, `caption`, `gesture`, `duration_ms` and `character`. The message's `caller` is `MCP` |
+| `get_state` | What shows, as `/api/state` |
+| `list_characters` | Each character's `id`, `name` and `blurb` |
+
+When an agent connects, the server sends it instructions: when to show which feeling, to change the face when its mood changes and not on every step, and to keep quiet about the display. `/api/info` gives them as `mcp.instructions`. Agents follow them more reliably when they are in their own instructions too, such as `CLAUDE.md`.
+
+An unknown state is the tool's error, with the reason, so the agent can try another. Every request stands alone: there are no sessions, and a GET to `/mcp` is refused.
+
 ## About the device
 
 ```sh
 curl http://espbuddy.local/api/info
 ```
 
-`first_run` is true while the duck is walking someone through setup. After a doze, `last_doze` says how long it lasted in `seconds`, and how much of it the chip spent in light sleep, as `asleep_percent` over `light_sleeps` naps.
+`address` is the device's IP address on your Wi-Fi. `mcp` gives the MCP server's `path` and its `instructions` to agents. `first_run` is true while the duck is walking someone through setup. After a doze, `last_doze` says how long it lasted in `seconds`, and how much of it the chip spent in light sleep, as `asleep_percent` over `light_sleeps` naps.
 
 Programs can find devices through the mDNS service `_espbuddy._tcp`.
 

@@ -34,7 +34,7 @@ With a real device, faces, feelings, the demo reel, weather and settings are rea
 |---|---|---|
 | **Kid, 8 to 13** | Make a character, make Buddy do a trick, play a game, see what they have collected | Characters, Home, Play |
 | **Partner** | Change who is on the display, leave a few words, set up the weather, dim it at night | Home, Settings |
-| **Developer at the desk** | See which agent has the display, copy a request, check the address and version | Home, Settings > For programs |
+| **Developer at the desk** | Connect Claude or another agent over MCP, see which agent has the display, copy a request, check the address and version | Home, Settings > For developers |
 | **Developer after hours** | Switch to Buddy mode, build a show, tune a character in the Lab | Play, Characters |
 | **Whoever sets it up** | Wi-Fi, name, password, update | Setup page, Settings > Wi-Fi and safety |
 
@@ -49,7 +49,7 @@ Four tabs along the bottom on a phone, a rail on the left on a laptop. The buddy
 | **Home** | The face now and who is using it. Show a feeling, do a trick, say a few words. Change character. Weather at a glance. A welcome card on first use | Mode switch (Agent or Buddy). Leave a note. Today's countdown. "While you were away" |
 | **Characters** | Yours and built-in. Put one on the display, set the startup one, edit, delete. The simple editor. A link to the Lab | Eggs and genetics. Wardrobe. Characters from another buddy |
 | **Play** | Shows: the demo reel, a focus timer | Your own shows (sequences). Modes. Games. Together: love notes, countdowns, streaks, the sticker book. Ask Buddy, only when an AI key is set |
-| **Settings** | Name and startup. Screen. Weather and place (with its time zone). Wi-Fi and safety (password, update, start over). Guide. For programs. About | Buddy's day (wake-up, bedtime). AI helper key. Other buddies |
+| **Settings** | Name and startup. Screen. Weather and place (with its time zone). Wi-Fi and safety (password, update, start over). Guide. For developers (MCP for agents, the HTTP API). About | Buddy's day (wake-up, bedtime). AI helper key. Other buddies |
 
 Other pieces:
 
