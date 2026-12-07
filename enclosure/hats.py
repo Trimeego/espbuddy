@@ -10,7 +10,7 @@ pulls out by hand, like the shoes.
 import numpy as np
 from manifold3d import CrossSection, JoinType, Manifold, OpType
 from model import (PIN_GAP_BODY, PIN_IN_CREST, PIN_IN_HAT, d_profile, pin, prism, box, grid, mesh, smin,
-                   ellipsoid, capsule, tidy, pebble, from_crest)
+                   ellipsoid, capsule, tidy, pebble, from_crest, outline, TOP)
 
 SIT = 0.4                 # the base hovers this far above the head's highest point
 # Hats sit a little in front of the pin where they can, because the head falls away behind it (3 mm lower
@@ -266,10 +266,131 @@ def baseball_cap_worn(turn=0.0, logo=None):
     return parts
 
 
+# ---------------------------------------------------------------- shared by the themed hats
+def printable(f, h):
+    """A distance field with material added under anything that would overhang more than 45 degrees: each layer
+    covers what the layer above it needs, shrunk by one cell. Z is the grid's last axis and points up."""
+    from scipy.ndimage import binary_erosion, distance_transform_edt, gaussian_filter
+    occ = f < 0
+    grown = occ.copy()
+    cross = np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]], bool)
+    for k in range(occ.shape[2] - 2, -1, -1):
+        grown[:, :, k] |= binary_erosion(grown[:, :, k + 1], cross)
+    added = grown & ~occ
+    if not added.any():
+        return f
+    sd = (distance_transform_edt(~added) - distance_transform_edt(added)) * h
+    return np.minimum(f, gaussian_filter(sd, 0.7))
+
+
+def star(r, points=5, inner=0.45):
+    a = np.pi / 2 + np.arange(2 * points) * np.pi / points
+    k = np.where(np.arange(2 * points) % 2 == 0, r, r * inner)
+    return CrossSection([np.c_[k * np.cos(a), k * np.sin(a)]])
+
+
+def from_front(cs, y_front, depth):
+    """Extrude a shape drawn as seen from the front (x, z) back from y_front by depth."""
+    return cs.extrude(depth).rotate([90, 0, 0]).translate([0, y_front, 0])
+
+
+def head_section():
+    """The head across, through the socket, in the hat frame's (x, z): a straight extrusion matches it within
+    a few tenths of a millimetre from 4 mm behind the pin to 16 mm in front."""
+    p = outline() - [0, TOP]
+    cs = CrossSection([p])
+    return cs if cs.area() > 0 else CrossSection([p[::-1]])
+
+
+# ---------------------------------------------------------------- cat ears
+EAR_FRONT, BAND_DEPTH, EAR_DEPTH = 7.2, 8.0, 4.4
+
+
+def cat_ears():
+    """A headband that follows the head from side to side, with two pointed ears and pink insides. Printed lying on
+    its front, so the band's curve and the ears need no supports and the pink is the smooth first layers."""
+    head = head_section()
+    window = CrossSection.square([74, 40]).translate([-37, -18])
+    band = (head.offset(SIT + 3.2, JoinType.Round) - head.offset(SIT, JoinType.Round)) ^ window
+    ears, insides = [], []
+    for s in (-1, 1):
+        pts = [(s * 13, -16), (s * 41, -16), (s * 34, 25)]
+        tri = CrossSection([pts if s > 0 else pts[::-1]])
+        ear = tri.offset(-2.2, JoinType.Round).offset(2.2, JoinType.Round)
+        ears.append(ear)
+        insides.append(tri.offset(-6.0, JoinType.Round).offset(1.5, JoinType.Round))
+    ear2d = CrossSection.batch_boolean(ears, OpType.Add) - head.offset(SIT, JoinType.Round)
+    pink2d = CrossSection.batch_boolean(insides, OpType.Add) - head.offset(SIT + 3.2 + 0.8, JoinType.Round)
+    # a bow over the pin: its knot is the socket's wall, its loops reach out along the band
+    knot = CrossSection.square([14.8 - 6, 17 - 6]).translate([-4.4, -1]).offset(3, JoinType.Round)
+    loops = []
+    for s in (-1, 1):
+        pts = [(s * 4, 7.5), (s * 17, 14.5), (s * 18.5, 2.5)]
+        loops.append(CrossSection([pts if s < 0 else pts[::-1]]).offset(-1.8, JoinType.Round).offset(1.8, JoinType.Round))
+    bow2d = (knot + CrossSection.batch_boolean(loops, OpType.Add)) - head.offset(SIT, JoinType.Round)
+    black = from_front(band, EAR_FRONT, BAND_DEPTH) + from_front(ear2d, EAR_FRONT, EAR_DEPTH)
+    pink = from_front(pink2d, EAR_FRONT, 0.8) + from_front(knot - head.offset(SIT, JoinType.Round), EAR_FRONT, EAR_FRONT + 8.6) \
+        + from_front(bow2d, EAR_FRONT, 6.0)
+    black -= pink
+    on_head = from_crest(pebble()).translate([0, 0, SIT])
+    black = black - on_head - socket_void("cat_ears")
+    return {"black": tidy(black), "pink": tidy(pink - on_head - socket_void("cat_ears"))}
+
+
+# ---------------------------------------------------------------- wizard hat
+def wizard_hat():
+    """A grey wizard's hat: tall and plain, a wide brim, a dark band, its point sagging back with age. Printed upright:
+    the sag stays within 45 degrees of upright, and anything steeper is filled from below."""
+    HY = 1.5
+    P, lo, h = grid((-30, -30, -1), (30, 30, 56), 0.4)
+    X, Y, Z = P
+    spine = [(0, HY, SIT - 2), (0, HY, 24), (0.5, HY - 6, 38), (2.5, HY - 13.5, 46.5)]
+    radii = [14.5, 8.0, 3.6, 1.0]
+    f = np.full_like(X, 99.0)
+    for a, b, ra, rb in zip(spine, spine[1:], radii, radii[1:]):
+        f = smin(f, capsule(P, a, b, ra, rb), 2.5)
+    f = np.maximum(printable(f, h), SIT - Z)            # the fill would run on below the brim
+    cone = mesh(f, lo, h)
+    z0 = SIT + 1.8
+    band = np.maximum(f - 0.7 * np.clip((Z - z0) / 0.7, 0, 1), np.abs(Z - (z0 + 1.8)) - 1.8)   # 45 degrees underneath
+    band = mesh(band, lo, h)
+    brim = disc(27.0, SIT, z0, HY)
+    grey = (cone + brim) - band - glued_socket()
+    return {"grey": tidy(grey), "black": tidy(band - glued_socket())}
+
+
+# ---------------------------------------------------------------- bike helmet
+def bike_helmet():
+    """A long, low road helmet with a tail, vents and a short visor. Printed upright: the vents are recessed black
+    slots, not holes, and the visor is flat on the bed."""
+    P, lo, h = grid((-27, -40, -1), (27, 34, 20), 0.4)
+    X, Y, Z = P
+    f = smin(ellipsoid(P, (0, 4, SIT), (22.0, 24.0, 14.5)), ellipsoid(P, (0, -10, SIT), (15.0, 27.0, 10.0)), 6)
+    f = smin(f, capsule(P, (0, -22, SIT + 2.5), (0, -36, SIT + 0.5), 6.0, 1.5, 0.6), 4)       # the tail
+    f = np.maximum(f, SIT - Z)
+    shell = mesh(f, lo, h)
+    sunk = mesh(f + 0.9, lo, h)
+    vents = []
+    for x, y0, y1 in ((0, -20, 18), (7.5, -16, 17), (-7.5, -16, 17), (14.5, -8, 13), (-14.5, -8, 13)):
+        vents.append(CrossSection.batch_hull([CrossSection.circle(2.0, 24).translate([x, y0]),
+                                              CrossSection.circle(1.6, 24).translate([x, y1])]))
+    vent = CrossSection.batch_boolean(vents, OpType.Add).extrude(40).translate([0, 0, SIT + 5])
+    visor = (CrossSection.circle(1, 96).scale((15.0, 9.0)).translate([0, 23]) - CrossSection.square([40, 30]).translate([-20, -10])) \
+        .extrude(1.6).translate([0, 0, SIT])
+    # intakes on the front: flush black, as they face the viewer
+    intakes = Manifold.batch_boolean([from_front(CrossSection.batch_hull([CrossSection.circle(1.4, 24).translate([x, SIT + 4.5]),
+                                                                          CrossSection.circle(1.4, 24).translate([x * 1.15, SIT + 9])]), 40, 25)
+                                      for x in (-11, -4, 4, 11)], OpType.Add) ^ (shell - sunk)
+    red = shell - vent - visor - intakes - glued_socket()
+    black = (sunk ^ vent) + visor + intakes - glued_socket()
+    return {"red": tidy(red), "black": tidy(black)}
+
+
 HATS = {"tuft": tuft, "party_hat": party_hat, "top_hat": top_hat, "propeller_cap": propeller_cap, "crown": crown,
-        "baseball_cap": baseball_cap_worn}
+        "baseball_cap": baseball_cap_worn, "cat_ears": cat_ears, "wizard_hat": wizard_hat, "bike_helmet": bike_helmet}
 TWO_PIECE = {"baseball_cap"}     # printed as a separate core and cap
 UPSIDE_DOWN = {"top_hat"}
+LYING = {"cat_ears"}             # printed on its front
 
 
 SPLIT = {"tuft"}
@@ -277,9 +398,14 @@ SPLIT = {"tuft"}
 
 def socket_void(name):
     """The hole in a hat for its pin. A split hat's gets a pointed roof in each half, so it prints lying down."""
-    if name not in SPLIT:
+    if name not in SPLIT and name not in LYING:
         return glued_socket()
     r = 5.5 + PIN_GAP_BODY
+    dot = CrossSection.square([0.01, 0.01], True)
+    if name in LYING:                                    # pointed roof toward the back, which is up as it prints
+        tear = CrossSection.batch_hull([d_profile(PIN_GAP_BODY), dot.translate([0, -r * np.sqrt(2)])])
+        tear ^= CrossSection.square([4 * r, 2 * (r + 1.2)], True)
+        return glued_socket() + tear.extrude(SOCKET_TOP + 1).translate([0, 0, -1])
     dot = CrossSection.square([0.01, 0.01], True)
     tear = CrossSection.batch_hull([d_profile(PIN_GAP_BODY), dot.translate([r * np.sqrt(2), 0]), dot.translate([-r * np.sqrt(2), 0])])
     tear ^= CrossSection.square([2 * (r + 1.2), 4 * r], True)            # blunt tip: a short bridge, inside the wall
@@ -288,7 +414,16 @@ def socket_void(name):
 
 def print_pose(name, m):
     """From the hat frame to how it lies on the bed."""
+    if name in LYING:
+        return m.rotate([-90, 0, 0])
     return m.rotate([180, 0, 0]) if name in UPSIDE_DOWN else m
+
+
+def unpose(name, c):
+    """Points as printed (n x 3) back to the hat frame."""
+    if name in LYING:
+        return np.c_[c[:, 0], -c[:, 2], c[:, 1]]
+    return np.c_[c[:, 0], -c[:, 1], -c[:, 2]] if name in UPSIDE_DOWN else c
 
 
 def print_objects(name, parts):
