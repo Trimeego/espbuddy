@@ -17,6 +17,13 @@ void Connection::join(Network network, double now) {
   next_ = now + 1;  // the caller gets its reply first
 }
 
+void Connection::resume(double now) {
+  connecting_ = false;
+  next_ = now;
+  if (saved_) last_up_ = now;
+  joined_ = -1e9;
+}
+
 Connection::Action Connection::step(double now, bool up, const char *failure) {
   Action action;
   const bool waiting_to_switch = trying_ && !connecting_;

@@ -964,4 +964,35 @@ void draw_notice(Canvas &c, Character ch, Pose pose, double t, const std::vector
   }
 }
 
+void draw_card(Canvas &c, Character ch, Pose pose, double t, std::string_view title, const std::vector<std::string> &lines,
+               int modules, const uint8_t *dark, int quarter_turns) {
+  constexpr float kTop = 196, kRoom = 204, kLeft = 28, kRight = 456;
+  ch.layout.face_scale *= .5f;
+  ch.layout.face_y -= 135;
+  pose.glyph = Glyph::none;
+  if (pose.fx == Fx::feathers) pose.fx = Fx::none;
+  draw(c, ch, pose, t, quarter_turns);
+  c.round_rect(12, kTop, 456, 468 - kTop, 20);
+  c.fill({16, 19, 23});
+  const auto fitted = [](std::string_view text, float size, float widest) {
+    return size * std::min(1.0f, widest / std::max(text_width(text, size), 1.0f));
+  };
+  const float title_size = fitted(title, 26, 420);
+  draw_text(c, title, 240 - text_width(title, title_size) / 2, kTop + 36, title_size, {255, 255, 255});
+  // A white square with the code inside its quiet zone of 4 modules, in whole pixels so every module is the same size.
+  const float cell = std::max(1.0f, std::floor(kRoom / static_cast<float>(modules + 8))), side = cell * static_cast<float>(modules + 8);
+  const float top = kTop + 52;
+  c.round_rect(kLeft, top, side, side, 6);
+  c.fill({255, 255, 255});
+  if (modules > 0) c.fill_grid(kLeft + 4 * cell, top + 4 * cell, cell, modules, dark, {0, 0, 0});
+  // The lines beside it, in the middle of its height.
+  constexpr float kSize = 24, kLine = 32;
+  const float x = kLeft + side + 16, widest = kRight - x;
+  float y = top + side / 2 - kLine * static_cast<float>(lines.size()) / 2 + 22;
+  for (const std::string &line : lines) {
+    draw_text(c, line, x, y, fitted(line, kSize, widest), {255, 255, 255});
+    y += kLine;
+  }
+}
+
 }  // namespace face

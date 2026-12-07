@@ -39,6 +39,10 @@ class Canvas {
   void rect(float x, float y, float w, float h);
   void fill_rect(float x, float y, float w, float h, Color color);
   void round_rect(float x, float y, float w, float h, float r);
+  // Fills the cells of a square grid of `count` x `count` cells, each `cell` wide, that `dark` marks (one byte a cell,
+  // row by row), with crisp edges. For QR codes, which would take far more shapes than fit. `dark` must last until
+  // render(). Turns and moves apply; other transforms do not.
+  void fill_grid(float x, float y, float cell, int count, const uint8_t *dark, Color color);
 
   void clip(Rule rule = Rule::kNonZero);
   void fill(Color color);
@@ -104,7 +108,16 @@ class Canvas {
     int16_t clip;
     uint16_t color;
     uint8_t alpha;
+    int8_t grid = -1;
   };
+  struct Grid {
+    Matrix to_user;  // from the panel to the grid's own coordinates, in cells
+    int count;
+    const uint8_t *dark;
+  };
+  static constexpr int kMaxGrids = 2;
+  Grid grids_[kMaxGrids];
+  int grid_count_ = 0;
   struct Run {
     int16_t from, to;
     uint8_t coverage;

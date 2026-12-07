@@ -46,5 +46,9 @@ void draw_caption(Canvas &canvas, const Character &character, std::string_view t
 
 // Draws a smaller face above lines of text from the device itself. Long lines get smaller, so all of it can be read.
 void draw_notice(Canvas &canvas, Character character, Pose pose, double t, const std::vector<std::string> &lines, int quarter_turns = 0);
+// A smaller face above a card with a title, a QR code of `modules` x `modules` (`dark` holds one byte a module, row by
+// row, and must last until the canvas renders) and lines beside it.
+void draw_card(Canvas &canvas, Character character, Pose pose, double t, std::string_view title, const std::vector<std::string> &lines,
+               int modules, const uint8_t *dark, int quarter_turns = 0);
 
 }  // namespace face

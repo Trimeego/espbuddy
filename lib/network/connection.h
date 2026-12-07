@@ -15,6 +15,9 @@ class Connection {
   // Tries another network. If that fails, goes back to the saved one.
   void join(Network network, double now);
   void open_hotspot() { asked_ = true; }
+  // Wi-Fi was off for a while, as while the device dozed. Tries again at once, and the time off does not count as
+  // time offline, which would open the hotspot.
+  void resume(double now);
 
   struct Action {
     std::optional<Network> connect;  // start now, dropping any connection

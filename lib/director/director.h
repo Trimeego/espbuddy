@@ -57,6 +57,8 @@ class Director {
   bool asleep() const { return asleep_; }
   // Whether someone closed the eyes. Only a tap, two fingers opening them, or a restart ends this sleep.
   bool shut() const { return shut_; }
+  // Whether two fingers closed them, rather than POST /api/sleep. The device then dozes until a touch.
+  bool shut_by_touch() const { return shut_ && by_touch_; }
   // Closes the eyes as two fingers swiping down do, from POST /api/sleep: the lids slide shut over the face showing, and
   // then it sleeps. Opening slides them up again, and also wakes from idle sleep.
   void close_eyes(bool closed, double now);
@@ -160,7 +162,7 @@ class Director {
   bool overlaid_ = false;  // a rest face or a touch toy shows in place of the message's face
   void play(face::State state, float intensity, double seconds, double now);
   bool touch_toys(double now);  // when a finger lifts; whether a toy played
-  bool shut_ = false;
+  bool shut_ = false, by_touch_ = false;
   std::string holder_;      // the caller holding the display,
   double held_until_ = 0;   // until then
   JsonDocument waiting_;    // the newest message that came during the hold, or null

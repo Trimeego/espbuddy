@@ -9,7 +9,7 @@
 
 struct Settings {
   std::string name = "espbuddy";                  // its address is <name>.local
-  std::string default_character = "classic_bot";  // shown at startup
+  std::string default_character = "buddy_duck";  // shown at startup
   int orientation = 180;                          // degrees; upright in the printed enclosure
   int brightness = 100;                           // percent
   int idle_minutes = 15;                          // before sleep; 0 for never

@@ -13,6 +13,7 @@ The firmware contains these. The license texts are in [licenses/](licenses).
 | [esp_littlefs](https://github.com/joltwallet/esp_littlefs) | Character storage | [MIT](licenses/esp_littlefs.txt) |
 | [littlefs](https://github.com/littlefs-project/littlefs) | Character storage | [BSD](licenses/littlefs.txt) |
 | [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) | Captions, effects and pages | [Open Font License](licenses/ChakraPetch-OFL.txt) |
+| [QR Code generator](https://github.com/nayuki/QR-Code-generator) 1.8.0, in `lib/qr` | QR codes for setup | MIT, below |
 | ESPHome | Display settings | MIT, below |
 
 - **ESPHome** (`src/panel.cpp`): ST7701S startup register values and panel timing, from the Python files
@@ -30,3 +31,5 @@ The firmware contains these. The license texts are in [licenses/](licenses).
   WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
   COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
   OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+- **QR Code generator** (`lib/qr/qrcodegen.c`, `lib/qr/qrcodegen.h`): unchanged from release 1.8.0. MIT License,
+  Copyright (c) Project Nayuki. The notice is at the top of each file.

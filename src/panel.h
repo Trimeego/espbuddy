@@ -9,6 +9,9 @@ constexpr int kHeight = 480;
 constexpr int kBuffers = 2;
 
 void init(uint32_t pclk_hz);
+// Turns the backlight off, puts the controller to sleep and stops refreshing, for a doze. The frame buffers go too.
+// init() starts it all again, with new buffers. Call both from core 0, where the refresh interrupt belongs.
+void stop();
 uint16_t *buffer(int index);
 // Shows a frame buffer from the next refresh. Returns once the other buffer is free to draw into,
 // and at least `refreshes` refreshes after the previous call returned.

@@ -33,4 +33,9 @@ int show(face::Canvas &canvas) {
   return took;
 }
 
+void reset() {
+  for (face::Frame &f : frames) f = face::Frame();
+  back = 1;
+}
+
 }  // namespace screen
