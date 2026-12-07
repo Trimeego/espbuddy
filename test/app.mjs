@@ -252,6 +252,7 @@ async function play(page) {
   await page.click('[data-do=minutes][data-v="10"]'); await page.click('[data-do=focus]'); await sleep(800);
   const f = last(page, '/api/express').body, s = await get('state');
   check(f.state === 'focused' && f.duration_ms === 600000 && f.then === 'excited' && s.state === 'focused', 'starts a 10-minute focus timer');
+  check((await text(page, '#toast')).startsWith('Focus for 10 minutes'), `says so, not the reply: ${await text(page, '#toast')}`);
   await page.click('[data-do=rest]'); await sleep(500);
 }
 

@@ -180,9 +180,10 @@ let toastTimer;
 function toast(text) { const t = $('#toast'); t.textContent = text; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 3600); }
 function sheet(html) { const d = $('#sheet'); d.innerHTML = `<div class="in">${html}</div>`; if (!d.open) d.showModal(); paint(); }
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') e.target.close(); });
-// Runs a request, says what happened, and refreshes what is on the display.
+// Runs a request, says what happened, and refreshes what is on the display. `run` may return words to say instead of
+// `done`; anything else it returns, such as the device's reply, isn't for people.
 async function act(run, done) {
-  try { const said = await run(); if (said ?? done) toast(said ?? done); await refresh(true); }
+  try { const said = await run(); const words = typeof said === 'string' ? said : done; if (words) toast(words); await refresh(true); }
   catch (e) { toast(e.field ? `${cap(e.field)}: ${e.message}` : e.message); }
 }
 const express = (message, done) => act(() => api('express', {...message, ...(message.state && {caller: APP})}), done);
