@@ -78,14 +78,15 @@ def save(name, img):
 def buddy(hat=None, shoes="duck", turn=0.0, logo=None):
     """[(color, Manifold)] for a standing Buddy in world pose, with its feet and a hat. The baseball cap can be
     turned (degrees) and carry a logo."""
-    from model import (body, to_world, shoe_to_world, duck_foot, sneaker, ankle_axis, pin, crest_axis,
-                       prism, rrect, MODULE_W, MODULE_FRONT, PIN_IN_BODY, DUCK_TOP, SHOE_TOP)
+    from model import (body, to_world, shoe_to_world, ankle_axis, pin, crest_axis, prism, rrect, MODULE_W,
+                       MODULE_FRONT, PIN_IN_BODY)
     import hats as H
+    from shoes import SHOES
     b = body()
     glass = prism(rrect(MODULE_W, MODULE_W, 3), MODULE_FRONT - 0.5, MODULE_FRONT)
     out = [("mint", b["front"]), ("mint", b["ring"]), ("mint", b["rear"]), ((60, 70, 90), glass)]
     out = [(c, to_world(m)) for c, m in out]
-    make, top = (duck_foot, DUCK_TOP) if shoes == "duck" else (sneaker, SHOE_TOP)
+    make, top = SHOES[shoes]
     for s in (-1, 1):
         out.append(("mint", to_world(ankle_axis(pin(), s, -PIN_IN_BODY + 0.3))))
         out += [(c, shoe_to_world(m, s, top)) for c, m in make(s).items()]
@@ -104,5 +105,11 @@ if __name__ == "__main__":
     looks = [("tuft", "duck"), ("party_hat", "sneaker"), ("top_hat", "duck"), ("propeller_cap", "sneaker"), ("crown", "duck"),
              ("baseball_cap", "sneaker")]
     img = row([picture([(c, view(m, 20, 8)) for c, m in buddy(h, s)], px=3, pad=3) for h, s in looks], 10)
+    # and the three outfits, each from the front and the side
+    outfits = [("cat_ears", "cat_paw"), ("wizard_hat", "wizard_boot"), ("bike_helmet", "bike_shoe")]
+    more = row([picture([(c, view(m, yaw, 8)) for c, m in buddy(h, s)], px=3, pad=3) for h, s in outfits for yaw in (20, -60)], 10)
+    w = max(img.shape[1], more.shape[1])
+    pad = lambda i: np.pad(i, ((0, 0), (0, w - i.shape[1]), (0, 0)), constant_values=255)
+    img = np.vstack([pad(img), np.full((30, w, 3), 255, np.uint8), pad(more)])
     iio.imwrite(pathlib.Path(__file__).parent / "preview.png", img)
     print("preview.png")

@@ -2,6 +2,7 @@
 import numpy as np
 from model import *
 import hats as HT
+import shoes as SH
 
 def vol(a, b): return (a ^ b).volume()
 
@@ -16,6 +17,30 @@ def overhang(m, limit=45, skip=None):
     if skip is not None:
         bad &= ~skip((a + b + c) / 3)
     return area[bad].sum()
+
+def resting(parts):
+    """skip(centres) for faces of one colour that rest on another colour's upward face: inside the print, not under it."""
+    ups = []
+    for m in parts:
+        k = m.to_mesh(); v = k.vert_properties[:, :3].astype(float); t = k.tri_verts
+        a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]
+        n = np.cross(b - a, c - a); n /= np.linalg.norm(n, axis=1)[:, None] + 1e-12
+        f = n[:, 2] > 0.99
+        ups.append((a[f], b[f], c[f]))
+    def skip(cen, ups=ups):
+        out = np.zeros(len(cen), bool)
+        for a, b, c in ups:
+            for i in range(0, len(cen), 400):
+                p = cen[i:i + 400, None, :]
+                near = np.abs(p[..., 2] - a[None, :, 2]) < 0.02
+                d = (b[:, 1] - c[:, 1]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 1] - c[:, 1])
+                w0 = ((b[:, 1] - c[:, 1]) * (p[..., 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (p[..., 1] - c[:, 1])) / (d + 1e-12)
+                w1 = ((c[:, 1] - a[:, 1]) * (p[..., 0] - c[:, 0]) + (a[:, 0] - c[:, 0]) * (p[..., 1] - c[:, 1])) / (d + 1e-12)
+                inside = near & (w0 >= -1e-6) & (w1 >= -1e-6) & (1 - w0 - w1 >= -1e-6)
+                out[i:i + 400] |= inside.any(1)
+        return out
+    return skip
+
 
 def report():
     b = body(); bad = []
@@ -38,10 +63,26 @@ def report():
         p = ankle_axis(pin(), s, -PIN_IN_BODY + 0.3)
         need(f"pin {s} clears body", vol(p, b['rear']) < 0.1, f"{vol(p, b['rear']):.2f}")
     feet = {}
-    for name, make, top in (("duck", duck_foot, DUCK_TOP), ("sneaker", sneaker, SHOE_TOP)):
+    for name, (make, top) in SH.SHOES.items():
         pair = []
         for s in (-1, 1):
             parts = make(s); w = [shoe_to_world(m, s, top) for m in parts.values()]
+            if name in SH.THEMED:
+                # printed upright; the socket's roof and the ballast bores' tops are short bridges
+                bores = BBS[name]
+                def bridged(c, top=top, bores=bores):
+                    skip = (np.hypot(c[:, 0], c[:, 1]) < 6.6) & (c[:, 2] > top - PIN_IN_SHOE - 1)
+                    for x, y, _ in bores:
+                        skip |= np.hypot(c[:, 0] - x, c[:, 1] - y) < 3.0
+                    return skip
+                whole = Manifold.batch_boolean(list(parts.values()), OpType.Add)
+                area = 0
+                for k, m in parts.items():
+                    on = resting([x for j, x in parts.items() if j != k])
+                    area += overhang(m, skip=lambda c, on=on: bridged(c) | on(c))
+                need(f"{name} {s} prints without supports", area < 40, f"{area:.0f} mm2 facing down steeper than 45 deg")
+                n = len(tidy(whole).decompose())
+                need(f"{name} {s} is one solid", n == 1, f"{n} pieces")
             u = w[0]
             for x in w[1:]: u += x
             pair.append(u)
@@ -80,8 +121,8 @@ def report():
         w = crest_axis(whole)
         need(f"{name} clears the head", vol(w, head) == 0, f"gap {w.min_gap(head, 10):.2f} mm")
         # the socket's roof is a short bridge and its chamfer is under the first layers: those don't count
-        flip = name in HT.UPSIDE_DOWN
-        in_socket = lambda c: (np.hypot(c[:, 0], c[:, 1]) < 6.6) & ((-c[:, 2] if flip else c[:, 2]) < HT.SOCKET_TOP + 0.3)
+        roof = 8.2 if name in HT.LYING else 6.6           # a lying hat's socket has a pointed roof
+        in_socket = lambda c: (lambda q: (np.hypot(q[:, 0], q[:, 1]) < roof) & (q[:, 2] < HT.SOCKET_TOP + 0.3))(HT.unpose(name, c))
         if name in HT.SPLIT:
             # halves lying on the cut; feather tips leaning away from it sit a little off the bed
             for suffix, ps in HT.print_objects(name, {"all": whole}):
@@ -127,7 +168,10 @@ def report():
         a, c, d = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]; k = np.einsum('ij,ij->i', a, np.cross(c, d)) / 6
         return ((a + c + d) / 4 * k[:, None]).sum(0) / k.sum()
     for name, (pair, top) in feet.items():
-        for battery, bbs, hat in ((0, 0, None), (55, 0, None), (0, 1, None), (55, 1, None), (0, 0, heavy)):
+        tries = [(0, 0, None), (55, 0, None), (0, 1, None), (55, 1, None), (0, 0, heavy)]
+        if name in SH.OUTFITS:                            # with its own hat too, with and without the battery
+            tries += [(0, 0, SH.OUTFITS[name]), (55, 0, SH.OUTFITS[name]), (0, 1, SH.OUTFITS[name])]
+        for battery, bbs, hat in tries:
             items = [(world.volume()/1000*1.24*.45, com(world)), (110, com(to_world(mod)))]
             if hat: items.append((worn[hat].volume()/1000*1.24*.5, com(to_world(worn[hat]))))
             if battery: items.append((battery, com(to_world(bat))))

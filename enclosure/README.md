@@ -1,6 +1,6 @@
 # ESPBuddy body
 
-![Buddy in each hat, on duck feet and sneakers](preview.png)
+![Buddy in each hat, on duck feet and sneakers; below, the three outfits from the front and the side](preview.png)
 
 | File in `print/` | Parts | Filament slots |
 |---|---|---|
@@ -13,6 +13,12 @@
 | `hat_propeller_cap.3mf` | Cap, propeller, retainer, its pin | 1 red, 2 yellow, 3 blue |
 | `hat_crown.3mf` | Crown, its pin | 1 yellow, 2 red |
 | `hat_baseball_cap.3mf` | Cap, ribbed core, its pin | 1 white, 2 blue |
+| `hat_cat_ears.3mf` | Ears on a headband with a bow (lying on its front), its pin | 1 black, 2 pink |
+| `cat_paws.3mf` | Left and right forelegs lying with the paws out front, pink beans underneath | 1 white, 2 pink |
+| `hat_wizard_hat.3mf` | Grey wizard's hat with a sagging point, its pin | 1 grey, 2 black |
+| `wizard_boots.3mf` | Left and right traveller's boots | 1 brown, 2 black |
+| `hat_bike_helmet.3mf` | Helmet with vents and a visor, its pin | 1 red, 2 black |
+| `bike_shoes.3mf` | Left and right, straps and dial | 1 white, 2 black, 3 red |
 
 Open in Snapmaker Orca and print in the pose given. No supports, except for the crest: turn on supports on the build plate only, for a few feather tips. The slicer owns the print settings.
 
@@ -39,7 +45,8 @@ Needs four M3 x 16 screws.
 5. Press the feet on. If the face is not upright, set the orientation to 180 at `http://espbuddy.local/settings`.
 6. Crest: glue its two halves together round its pin, flat side of the pin toward the front feathers.
 7. Hats: glue each hat's pin into its base, flat side toward the front of the hat. Once the glue is set, the hat presses into the socket on top of the head and pulls out by hand, like the shoes. Put the propeller on the cap's post and glue the little round retainer on the post's tip, hole down. Keep glue off the propeller so it spins.
-8. Baseball cap: glue the pin into the ribbed core, not the cap. The core stays in the head, and the cap presses down over its ribs. To wear it askew, sideways or backward, lift the cap, turn it, and press it back on: it has 12 places, 30 degrees apart.
+8. Wizard boots and bike shoes: fill the bores in the soles with BBs like the sneakers. The cat paws need only a few: the forelegs reach back under Buddy, which keeps it up.
+9. Baseball cap: glue the pin into the ribbed core, not the cap. The core stays in the head, and the cap presses down over its ribs. To wear it askew, sideways or backward, lift the cap, turn it, and press it back on: it has 12 places, 30 degrees apart.
 
 ## Battery socket
 
@@ -68,7 +75,8 @@ uv venv && uv pip install numpy scikit-image manifold3d
 .venv/bin/python render.py   # writes preview.png
 ```
 
-The body, feet and pins are in `model.py`; the hats are in `hats.py`, one function each. A new hat goes in `HATS` there, built
+The body, feet and pins are in `model.py`; the hats are in `hats.py` and the shoes in `shoes.py`, one function each.
+A new pair of shoes goes in `SHOES` there; `export.py hat_cat_ears cat_paws` writes only the files named. A new hat goes in `HATS` there, built
 round `glued_socket()` and sitting on the head at `SIT`. The checks then cover it, and the export gives it a file.
 
 `baseball_cap()` takes a logo for its front panel. Anything in `private/` is ignored by git: if `private/logo.py`

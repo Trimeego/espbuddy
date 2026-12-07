@@ -1,18 +1,22 @@
 """Write the three multicolor 3MF plates for Snapmaker Orca. Geometry and filament slots only; the slicer owns print settings."""
-import zipfile, pathlib
+import zipfile, pathlib, sys
 import numpy as np
 from model import *
 import hats as HT
+import shoes as SH
 
 OUT = pathlib.Path(__file__).parent / "print"
 SLOT = {"mint": 1, "black": 2, "yellow": 3, "white": 4, "navy": 1}
 ID = "1 0 0 0 1 0 0 0 1 0 0 0"
 BED = (5, 245)              # 240 mm of the 250 mm bed
+ONLY = set(sys.argv[1:])    # file names to write, such as hat_cat_ears; none: all of them
 
 
 def write(name, objects, slot=SLOT, out=OUT):
     """objects: [(object name, [(part name, color, Manifold)], (x, y))], each already in its printing pose.
     slot: filament slot of each color; a plate uses at most 4."""
+    if ONLY and name not in ONLY:
+        return
     assert len({slot[c] for _, parts, _ in objects for _, c, _ in parts}) <= 4
     res, build, conf, n, boxes = [], [], [], 0, []
     for oname, parts, (px, py) in objects:
@@ -61,9 +65,16 @@ if __name__ == "__main__":
         ("back", [("back", "mint", b["rear"])], (184, 175)),
         ("ankle_pin_1", [("pin", "mint", flat)], (110, 70)),
         ("ankle_pin_2", [("pin", "mint", flat)], (135, 70))])
-    for name, make, colors in (("duck_feet", duck_foot, ["yellow"]), ("sneakers", sneaker, ["white", "navy"])):
-        write(name, [(f"{name}_{'left' if s < 0 else 'right'}_seen_from_front",
-                      [(c, c, p[c]) for p in [make(s)] for c in colors], (135 + s * 35, 120)) for s in (-1, 1)])
+    for shoe, (make, _) in SH.SHOES.items():
+        name = SH.FILE[shoe]
+        if ONLY and name not in ONLY:
+            continue
+        pair = {s: make(s) for s in (-1, 1)}
+        colors = list(pair[1])
+        # the first two keep their slots from before; the others number their colours in order
+        slot = SLOT if shoe in ("duck", "sneaker") else {c: i + 1 for i, c in enumerate(colors)}
+        write(name, [(f"{name}_{'left' if s < 0 else 'right'}_seen_from_front", [(c, c, pair[s][c]) for c in colors],
+                      (125 + s * 45, 120)) for s in (-1, 1)], slot)
     # hats: one file each, with the pin that is glued into it; colors in slot order
     crest_pin = HT.crest_pin().rotate([-90, 0, 0])
     private = pathlib.Path(__file__).parent / "private"
@@ -74,6 +85,8 @@ if __name__ == "__main__":
         import logo
         logo_caps.append(("baseball_cap_logo", lambda: HT.baseball_cap_worn(0, logo.icon(11.5)), private))
     for name, make, out in [(n, m, OUT) for n, m in HT.HATS.items()] + logo_caps:
+        if ONLY and f"hat_{name}" not in ONLY:
+            continue
         parts = make()
         slot = {c: i + 1 for i, c in enumerate(parts)}
         pieces = HT.print_objects("baseball_cap" if name.startswith("baseball_cap") else name, parts)
