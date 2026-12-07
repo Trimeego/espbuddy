@@ -40,6 +40,8 @@ struct Happening {
   std::vector<Point> track;  // during: where to look over time, in time order. Empty: wherever the face looks
   JsonDocument look;         // recipe overrides lent to the character while it shows, such as team colors; null for none
   bool wakes = false;        // may wake Buddy from idle or night sleep to show
+  bool over_programs = false;  // shows over programs' fresh faces and holds too (never help or error): a short, rare one
+  bool catch_up = true;        // if its `after` shows unseen, it waits to show later
 };
 
 // What a happening is doing at a time.

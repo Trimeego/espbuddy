@@ -84,15 +84,16 @@ class Director {
   std::string focus_refusal(double now) const;
 
   // Happenings (happening.h): something in the world at a time, such as a space-station pass or a game. One shows, the
-  // highest priority, while nothing more important does: not in focus time, a demo, help or error, a hold, or while a
-  // program's face is fresh (a message in the last kMessageFresh seconds, or one whose duration_ms hasn't ended), and
-  // not asleep unless it `wakes`. Programs' faces return when it ends. Touch toys still play over it.
+  // highest priority, while nothing more important does: not in focus time, a demo, or help or error; not over a hold or
+  // a program's fresh face (a message in the last kMessageFresh seconds, or one whose duration_ms hasn't ended) unless it
+  // is `over_programs`; and not asleep unless it `wakes`. Programs' faces return when it ends. Touch toys play over it.
   static constexpr double kMessageFresh = 120;
   void happen(happening::Happening h, double now);  // adds it, or replaces the one with its id
   void end_happening(std::string_view id, double now);  // now: its `after` shows for its linger
   void forget_happening(std::string_view id);
-  // A short reaction to something inside a happening, such as a score, over its face for `seconds`. One that can't show
-  // now waits, as catch-up, and only the newest kMoments wait. So does the `after` of a happening that ended unseen.
+  // A short reaction to something inside a happening, such as a score, over its face for `seconds`, and over programs'
+  // faces too. One that can't show now waits, as catch-up, and only the newest kMoments wait. So does the `after` of a
+  // happening that ended unseen, if it has `catch_up`.
   static constexpr size_t kMoments = 3;
   void moment(std::string_view id, happening::Face face, double seconds, double now);
   // The id of the happening showing now, or "".

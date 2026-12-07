@@ -59,6 +59,10 @@ Phases run in order. Phase 3 can start once phase 2's API is settled.
      their own `duration_ms` ends. Agents often send faces with no end, which stay up until their next message; waiting
      for those to end would hide a pass or a game for hours. A happening plays over a stale face, and the face comes
      back when the happening ends. An agent that is actively working keeps sending, so it stays on top.
+   - **A space-station pass is the exception,** decided 2026-12-07: it shows over programs' faces, however fresh, but
+     never over help or error. Talaria sends Buddy a face at least once a minute, so under the two-minute rule a pass
+     would never show. A pass lasts a few minutes, a few times a week. Games stay under fresh faces; only their
+     moments, a few seconds each, break through. A missed pass leaves no catch-up.
    - Focus time refuses happenings like everything else; Buddy never interrupts focus for the sky.
    - `help` and `error` faces are never covered.
 4. **Only passes worth going outside for.** A pass is announced only if, at some point, it is at least 25° above the

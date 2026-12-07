@@ -483,7 +483,7 @@ bool Director::show_happening(double now) {
       ++it;
       continue;
     }
-    if (!it->after_seen && it->h.linger > 0 && !it->h.after.caption.empty()) {
+    if (it->h.catch_up && !it->after_seen && it->h.linger > 0 && !it->h.after.caption.empty()) {
       happening::Face face = it->h.after;
       face.caption = caption_for(face.caption, &it->h, now);
       moments_.push_back({std::move(face), std::min(it->h.linger, 8.0), it->h.wakes, it->h.caller});
@@ -491,7 +491,8 @@ bool Director::show_happening(double now) {
     }
     it = happenings_.erase(it);
   }
-  const bool may = reel_.scenes.empty() && !focus_blocks(now) && !shut_ && !urgent() && !held(now) && !program_fresh(now);
+  const bool may = reel_.scenes.empty() && !focus_blocks(now) && !shut_ && !urgent();
+  const bool programs = held(now) || program_fresh(now);
   showing_.clear();
   happening_gaze_.reset();
   // Moments first: they are short.
@@ -514,7 +515,7 @@ bool Director::show_happening(double now) {
   Followed *best = nullptr;
   for (Followed &f : happenings_) {
     const Phase p = happening::phase_of(f.h, now);
-    if (p == Phase::waiting || (asleep_ && !f.h.wakes)) continue;
+    if (p == Phase::waiting || (asleep_ && !f.h.wakes) || (programs && !f.h.over_programs)) continue;
     if (!best || f.h.priority > best->h.priority || (f.h.priority == best->h.priority && f.h.starts < best->h.starts)) best = &f;
   }
   for (Followed &f : happenings_) {

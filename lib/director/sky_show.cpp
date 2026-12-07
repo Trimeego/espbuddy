@@ -44,6 +44,8 @@ happening::Happening pass(const sky::Pass &pass, const std::vector<std::pair<dou
   h.ends = pass.visible_until;
   h.lead = kLead;
   h.wakes = wakes;
+  h.over_programs = true;  // a few minutes, a few times a week: agents' faces wait (never help or error)
+  h.catch_up = false;      // "Did you see it?" means nothing to someone who missed it
   for (const auto &[at, direction] : track) {
     happening::Point p = gaze_for(direction, facing);
     p.at = at;

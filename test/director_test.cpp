@@ -807,6 +807,27 @@ void happenings() {
     d.send(R"({"state":"help","caption":"Need you"})").wait(Director::kMessageFresh + 1);
     CHECK(d.get("caption") == "Need you");
   }
+  {  // A pass shows over agents' fresh faces (never help or error); a game's moments do too; a missed pass leaves nothing.
+    Device d;
+    d.send(R"({"state":"focused","caller":"Talaria"})");
+    d.director.happen(sky_show::rehearsal(d.now, std::nullopt), d.now);
+    CHECK(d.get("caller") == "Sky");
+    d.pass(15);
+    d.send(R"({"state":"smug","caller":"Talaria"})");
+    CHECK(d.get("caller") == "Sky" && d.get("state") == "curious");
+    d.send(R"({"state":"help","caption":"Need you"})");
+    CHECK(d.get("caption") == "Need you");
+    d.pass(100);
+    CHECK(d.get("caption") == "Need you" && d.get("moments_waiting") == "0");
+    d.send(R"({"state":"focused","caller":"Talaria"})");
+    d.director.happen(game(d.now - 1, d.now + 3600), d.now);
+    d.pass(1);
+    CHECK(d.get("caller") == "Talaria");
+    d.director.moment("game:nyg", {"excited", 1, face::Gesture::bounce, "TOUCHDOWN! 7-0"}, 8, d.now);
+    CHECK(d.get("caption") == "TOUCHDOWN! 7-0" && d.get("caller") == "Game day");
+    d.pass(9);
+    CHECK(d.get("caller") == "Talaria");
+  }
   {  // Moments, during focus time, and the result missed while focusing comes back as catch-up.
     Device d;
     d.director.happen(game(d.now + 60, d.now + 600), d.now);
