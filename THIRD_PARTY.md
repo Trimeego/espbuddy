@@ -15,6 +15,7 @@ The firmware contains these. The license texts are in [licenses/](licenses).
 | [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) | Captions, effects and pages | [Open Font License](licenses/ChakraPetch-OFL.txt) |
 | [QR Code generator](https://github.com/nayuki/QR-Code-generator) 1.8.0, in `lib/qr` | QR codes for setup | MIT, below |
 | ESPHome | Display settings | MIT, below |
+| [SGP4](https://celestrak.org/software/vallado-sw.php), David Vallado's reference code via [python-sgp4](https://github.com/brandon-rhodes/python-sgp4) 2.27, in `lib/sky` | Where the space station is | [MIT](licenses/sgp4.txt) |
 
 - **ESPHome** (`src/panel.cpp`): ST7701S startup register values and panel timing, from the Python files
   `esphome/components/mipi_rgb/models/`. MIT License, Copyright (c) 2019 ESPHome.

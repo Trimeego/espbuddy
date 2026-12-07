@@ -1,0 +1,81 @@
+// Where the sun, the moon and the space station are in the sky over a place, worked out here so the place never has to
+// leave the device (plans/sky-plan.md). Times are Unix seconds, UTC. Angles are degrees: altitude above the horizon,
+// azimuth clockwise from north. No refraction: things near the horizon are about half a degree lower than they look.
+#pragma once
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "SGP4.h"
+
+namespace sky {
+
+struct Place {
+  double lat = 0, lon = 0;  // degrees, north and east positive
+  double height_m = 0;      // above sea level
+};
+
+struct Direction {
+  double altitude = 0, azimuth = 0;
+};
+
+Direction sun(const Place &place, double unix);
+
+struct Moon {
+  Direction at;
+  double age = 0;      // through the cycle: 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter
+  double lit = 0;      // fraction of the disc lit, 0 to 1
+};
+Moon moon(const Place &place, double unix);
+
+// "new", "waxing crescent", "first quarter", "waxing gibbous", "full", "waning gibbous", "last quarter", "waning crescent".
+std::string_view moon_name(double age);
+
+struct Look;
+
+// A satellite's orbit, from a two-line element set (TLE).
+class Orbit {
+ public:
+  // Lines 1 and 2 of a TLE, with or without the name line before them. None if they don't read as a TLE.
+  static std::optional<Orbit> parse(std::string_view tle);
+  double epoch() const { return epoch_; }  // when the elements were measured
+  std::string_view name() const { return name_; }
+
+ private:
+  friend std::optional<Look> look(const Orbit &, const Place &, double);
+  elsetrec rec_{};
+  double epoch_ = 0;
+  std::string name_;
+};
+
+struct Look {
+  Direction at;
+  double range_km = 0;
+  bool sunlit = false;  // the satellite itself is in sunlight, not in the Earth's shadow
+};
+// Where the satellite is from the place, or none if the orbit can't be worked out for that time.
+std::optional<Look> look(const Orbit &orbit, const Place &place, double unix);
+
+struct Pass {
+  double rise = 0, peak = 0, set = 0;  // above the horizon from rise to set, highest at peak
+  Direction rise_at, peak_at, set_at;
+  // The part someone can see: the satellite at least 10° up and sunlit, and the sky dark (the sun 6° or more below the
+  // horizon). Zero-length (visible_from == visible_until == 0) if there's none.
+  double visible_from = 0, visible_until = 0;
+  double visible_height = 0;  // the highest it gets while visible
+  Direction visible_start_at;  // where to look first
+  bool visible() const { return visible_until > visible_from; }
+};
+// Passes rising between `from` and `from + hours` hours (a pass already up at `from` is included from then).
+std::vector<Pass> passes(const Orbit &orbit, const Place &place, double from, double hours);
+
+// The darkest the sky must be, and the lowest the satellite may be, for a pass to be seen.
+constexpr double kDarkSun = -6, kVisibleHeight = 10;
+
+// "N", "NNE", ... for an azimuth, in 16 points; words: "north", "north-northeast", ... ; eight: "N", "NE", ... .
+std::string_view compass(double azimuth);
+std::string_view compass_words(double azimuth);
+std::string_view compass8(double azimuth);
+
+}  // namespace sky
