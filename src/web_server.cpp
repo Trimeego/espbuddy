@@ -28,6 +28,7 @@
 #include "saved.h"
 #include "self_update.h"
 #include "settings.h"
+#include "sky_show.h"
 #include "stage.h"
 #include "touch.h"
 #include "updater.h"
@@ -283,6 +284,26 @@ esp_err_t post_demo(httpd_req_t *request) {
     body["seconds"] = d.demo_seconds();
   });
   add_warnings(body, warnings);
+  return send(request, "200 OK", body);
+}
+
+// A made-up space-station pass, starting in 10 seconds, to see what Buddy does (plans/sky-plan.md). Optionally
+// {"facing": "NW"}: the way the screen faces, for left and right.
+esp_err_t post_sky_rehearse(httpd_req_t *request) {
+  JsonDocument options, body;
+  if (request->content_len > 0 && !read_body(request, options)) return ESP_OK;
+  std::optional<double> facing;
+  if (!options["facing"].isNull()) {
+    static constexpr const char *kPoints[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+    const std::string_view asked = options["facing"].is<const char *>() ? options["facing"].as<const char *>() : "";
+    for (int i = 0; i < 8; i++)
+      if (asked == kPoints[i]) facing = 45.0 * i;
+    if (!facing) return fail(request, "400 Bad Request", "invalid", "must be N, NE, E, SE, S, SW, W or NW", "facing");
+  }
+  if (refused_for_focus(request)) return ESP_OK;
+  stage::with_director([&](Director &d, double now) { d.happen(sky_show::rehearsal(now, facing), now); });
+  body["starts_s"] = 10;
+  body["seconds"] = 60;
   return send(request, "200 OK", body);
 }
 
@@ -686,6 +707,7 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_GET, "/mcp", get_mcp},
       {HTTP_POST, "/api/demo", post_demo},
       {HTTP_DELETE, "/api/demo", stop_demo},
+      {HTTP_POST, "/api/sky/rehearse", post_sky_rehearse},
       {HTTP_POST, "/api/sleep", sleep_or_wake},
       {HTTP_DELETE, "/api/sleep", sleep_or_wake},
       {HTTP_GET, "/api/characters", get_characters},

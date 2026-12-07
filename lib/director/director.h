@@ -8,6 +8,7 @@
 
 #include "animator.h"
 #include "characters.h"
+#include "happening.h"
 #include "recipe.h"
 #include "weather.h"
 
@@ -82,13 +83,30 @@ class Director {
   // Why a program can't change the face now, in words for people, or "" if it can.
   std::string focus_refusal(double now) const;
 
+  // Happenings (happening.h): something in the world at a time, such as a space-station pass or a game. One shows, the
+  // highest priority, while nothing more important does: not in focus time, a demo, help or error, a hold, or while a
+  // program's face is fresh (a message in the last kMessageFresh seconds, or one whose duration_ms hasn't ended), and
+  // not asleep unless it `wakes`. Programs' faces return when it ends. Touch toys still play over it.
+  static constexpr double kMessageFresh = 120;
+  void happen(happening::Happening h, double now);  // adds it, or replaces the one with its id
+  void end_happening(std::string_view id, double now);  // now: its `after` shows for its linger
+  void forget_happening(std::string_view id);
+  // A short reaction to something inside a happening, such as a score, over its face for `seconds`. One that can't show
+  // now waits, as catch-up, and only the newest kMoments wait. So does the `after` of a happening that ended unseen.
+  static constexpr size_t kMoments = 3;
+  void moment(std::string_view id, happening::Face face, double seconds, double now);
+  // The id of the happening showing now, or "".
+  std::string_view happening_shown() const { return showing_; }
+
   // The body of GET /api/state.
   void write_state(JsonObject out, double now) const;
 
   // The pose to draw now. Call once per frame.
   face::Pose step(double now);
   const face::Character &character() const { return animator_.character(); }
-  std::string caption() const { return !reel_.scenes.empty() ? reel_.caption : asleep_ ? "" : shown_.caption; }
+  std::string caption() const {
+    return !reel_.scenes.empty() ? reel_.caption : asleep_ ? "" : !showing_.empty() ? happening_caption_ : shown_.caption;
+  }
 
  private:
   struct Step {
@@ -127,6 +145,13 @@ class Director {
   void expire(double now);  // moves on from a face whose time is up
   void show(double now);
   bool urgent() const;  // help or an error is showing
+  bool resting() const {
+    return shown_.word->state == face::State::neutral && shown_.caption.empty() && shown_.steps.empty();
+  }
+  bool program_fresh(double now) const;  // a program's face that happenings wait for
+  bool show_happening(double now);       // what show() does for happenings; whether one shows
+  void lend(const JsonDocument &look, const std::string &id);  // a happening's colors, over the character's own
+  void unlend();
   bool held(double now) const { return now < held_until_; }
   void wear(const face::Character &look);
   bool show_reel(double now);  // false once it is over
@@ -192,6 +217,25 @@ class Director {
     face::Point at = {};
   } press_;  // a touch while focus is on
   bool picker_allowed_ = true;
+  struct Followed {
+    happening::Happening h;
+    happening::Phase phase = happening::Phase::waiting;  // when it was last looked at
+    bool after_seen = false;
+  };
+  std::vector<Followed> happenings_;
+  struct Moment {
+    happening::Face face;
+    double seconds;
+    bool wakes;
+    std::string caller;
+    double since = -1;  // when it began showing
+  };
+  std::vector<Moment> moments_;  // the first shows next
+  Now happening_now_{face::State::neutral, 0};
+  std::optional<face::Point> happening_gaze_;
+  std::string showing_, happening_caption_;  // the happening (or "moment") showing, and its caption
+  std::string lent_;                          // whose colors the character wears, or ""
+  face::Character unlent_;                    // what it wore before
   std::string holder_;      // the caller holding the display,
   double held_until_ = 0;   // until then
   JsonDocument waiting_;    // the newest message that came during the hold, or null

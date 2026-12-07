@@ -5,6 +5,7 @@
 #include <string>
 
 #include "director.h"
+#include "sky_show.h"
 
 namespace {
 
@@ -33,6 +34,10 @@ struct Device {
     now += seconds;
     director.step(now);
     return *this;
+  }
+  Device &pass(double seconds) {  // stepping every second, as the device does many times a second
+    for (; seconds > 1; seconds -= 1) wait(1);
+    return wait(seconds);
   }
   Device &play(const char *json) {
     JsonDocument doc;
@@ -432,7 +437,7 @@ void reacting() {
   CHECK(std::fabs(e.director.step(e.now + .05).brow_y - calm) < 1);  // never over help
 }
 
-}  // namespace
+
 
 // What is driving the face, as GET /api/state says.
 void sources() {
@@ -733,7 +738,139 @@ void focusing() {
   }
 }
 
+// Happenings: something in the world at a time (happening.h), here a rehearsed space-station pass and a pretend game.
+std::string happening(Device &d, const char *key) {
+  JsonDocument doc;
+  d.director.write_state(doc.to<JsonObject>(), d.now);
+  return doc["happening"].isNull() ? "none" : doc["happening"][key].as<std::string>();
+}
+
+happening::Happening game(double starts, std::optional<double> ends = {}) {
+  happening::Happening h;
+  h.id = "game:nyg";
+  h.caller = "Game day";
+  h.priority = 10;
+  h.starts = starts;
+  h.ends = ends;
+  h.lead = 60;
+  h.linger = 30;
+  h.before = {"eager", .6f, std::nullopt, "Giants in {until}"};
+  h.during = {"focused", .5f, face::Gesture::bounce, "NYG 0-0 PHI"};
+  h.after = {"happy", .9f, face::Gesture::bounce, "Giants won, 24-17!"};
+  return h;
+}
+
+void happenings() {
+  {  // A whole pass, rehearsed: anticipation, looking where it is, then "Did you see it?", then back to what was.
+    Device d;
+    d.director.happen(sky_show::rehearsal(d.now, 0.0), d.now);
+    CHECK(d.get("source") == "happening" && d.get("caller") == "Sky" && d.get("state") == "excited" && d.get("intensity") == "0.6");
+    CHECK(d.get("caption") == "Rehearsal: space station in 10 s" && happening(d, "phase") == "before");
+    d.pass(5);
+    CHECK(d.get("caption") == "Rehearsal: space station in 5 s");
+    d.pass(5.5);
+    CHECK(happening(d, "phase") == "during" && d.get("state") == "curious");
+    CHECK(d.get("caption") == "Space station! west-northwest, low · 1 min");
+    d.pass(30);
+    CHECK(d.get("caption") == "Space station! south-southwest, high · 30 s");
+    d.pass(30);
+    CHECK(happening(d, "phase") == "after" && d.get("state") == "happy" && d.get("caption") == "Did you see it?");
+    d.pass(21);
+    CHECK(happening(d, "id") == "none" && d.get("source") == "idle" && d.get("state") == "neutral" && d.get("caption") == "");
+  }
+  {  // Where the eyes go: up by height; left or right only when Buddy knows which way the screen faces.
+    const auto west = sky_show::gaze_for({0, 270}, 0.0), east = sky_show::gaze_for({0, 90}, 0.0);
+    CHECK(west.x > .99f && east.x < -.99f);  // screen faces north, so someone at it faces south: west is on their right
+    CHECK(sky_show::gaze_for({0, 270}, std::nullopt).x == 0 && std::abs(sky_show::gaze_for({90, 270}, 0.0).y + 1) < 1e-6);
+    CHECK(std::abs(sky_show::gaze_for({90, 270}, 0.0).x) < 1e-6 && sky_show::gaze_for({0, 0}, 0.0).y < 0);
+    CHECK(sky_show::where_words({30, 315}) == "northwest, halfway up" && sky_show::where_words({85, 10}) == "overhead");
+  }
+  {  // A program's face wins while it is fresh; the happening comes back after it.
+    Device d;
+    d.director.happen(game(d.now + 60, d.now + 3600), d.now);
+    d.pass(61);
+    CHECK(d.get("caption") == "NYG 0-0 PHI" && d.get("caller") == "Game day");
+    d.send(R"({"state":"thinking","caption":"Building","caller":"Agent","duration_ms":5000})");
+    CHECK(d.get("caption") == "Building" && d.get("source") == "message" && happening(d, "showing") == "false");
+    d.pass(6);
+    CHECK(d.get("caption") == "NYG 0-0 PHI");
+    d.send(R"({"state":"thinking","caption":"Still building","caller":"Agent"})");  // no duration: fresh for two minutes
+    d.pass(Director::kMessageFresh - 1);
+    CHECK(d.get("caption") == "Still building");
+    d.pass(2);
+    CHECK(d.get("caption") == "NYG 0-0 PHI");
+    d.director.end_happening("game:nyg", d.now);
+    d.pass(31);
+    CHECK(d.get("caption") == "Still building" && d.get("caller") == "Agent");  // the old face returns underneath
+    // help and error are never covered.
+    d.director.happen(game(d.now - 1, d.now + 3600), d.now);
+    d.send(R"({"state":"help","caption":"Need you"})").wait(Director::kMessageFresh + 1);
+    CHECK(d.get("caption") == "Need you");
+  }
+  {  // Moments, during focus time, and the result missed while focusing comes back as catch-up.
+    Device d;
+    d.director.happen(game(d.now + 60, d.now + 600), d.now);
+    d.pass(61);
+    d.director.moment("game:nyg", {"excited", 1, face::Gesture::bounce, "TOUCHDOWN! 7-0"}, 8, d.now);
+    CHECK(d.get("caption") == "TOUCHDOWN! 7-0" && d.get("state") == "excited");
+    d.pass(9);
+    CHECK(d.get("caption") == "NYG 0-0 PHI");
+    d.director.start_focus(1200, "", d.now);
+    for (int i = 0; i < 5; i++) d.director.moment("game:nyg", {"excited", 1, std::nullopt, "Score " + std::to_string(i)}, 8, d.now);
+    d.pass(1000);  // the game ends during focus, unseen
+    CHECK(d.get("caller") == "Focus time" && happening(d, "id") == "none");
+    d.pass(201 + Director::kCelebrate);
+    // Only the newest moments wait: the last two scores, then the result.
+    CHECK(d.get("caption") == "Score 3");
+    d.pass(8);
+    CHECK(d.get("caption") == "Score 4");
+    d.pass(8);
+    CHECK(d.get("caption") == "Giants won, 24-17!" && d.get("state") == "happy");
+    d.pass(9);
+    CHECK(d.get("caption") == "Focus done!");  // the celebration, still up, shows again
+  }
+  {  // Asleep: only a happening that wakes Buddy shows, and it sleeps again after.
+    Device d;
+    d.director.set_idle(60);
+    d.pass(61);
+    CHECK(d.get("asleep") == "true");
+    d.director.happen(game(d.now, d.now + 30), d.now);
+    d.pass(1);
+    CHECK(d.get("asleep") == "true" && happening(d, "showing") == "false");
+    d.director.happen(sky_show::rehearsal(d.now, std::nullopt), d.now);
+    d.pass(1);
+    CHECK(d.get("asleep") == "false" && d.get("caller") == "Sky");
+    d.pass(100);
+    CHECK(d.get("asleep") == "true");
+  }
+  {  // Several at once: the higher priority shows, and the other resumes; a happening lends its colors.
+    Device d;
+    happening::Happening g = game(d.now - 1, d.now + 3600);
+    deserializeJson(g.look, R"({"palette":{"eye":"#ff0000"}})");
+    d.director.happen(std::move(g), d.now);
+    d.pass(1);
+    CHECK(d.director.character().palette.eye.r == 0xff && d.director.character().palette.eye.g == 0);
+    d.director.happen(sky_show::rehearsal(d.now, std::nullopt), d.now);
+    d.pass(1);
+    CHECK(d.get("caller") == "Sky" && d.director.character().palette.eye.r != 0xff);
+    d.pass(100);
+    CHECK(d.get("caller") == "Game day" && d.director.character().palette.eye.r == 0xff);
+    d.director.forget_happening("game:nyg");
+    d.pass(1);
+    CHECK(d.get("source") == "idle" && d.director.character().palette.eye.r != 0xff);
+    // A program's own overrides survive a lent look coming and going.
+    d.director.happen(game(d.now - 1, d.now + 3600), d.now);
+    d.send(R"({"state":"happy","duration_ms":2000,)" OVERRIDE "}");
+    CHECK(d.custom());
+    d.pass(3);
+    CHECK(d.get("caption") == "NYG 0-0 PHI");
+  }
+}
+
+}  // namespace
+
 int main() {
+  happenings();
   focusing();
   buddy_day();
   buddy_old_faces();

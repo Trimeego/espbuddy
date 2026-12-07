@@ -55,8 +55,10 @@ Phases run in order. Phase 3 can start once phase 2's API is settled.
    - Game day needs more of it: updates while it plays, short moments inside it, borrowed colors, catch-up after
      focus time, and several at once. They are listed in
      [the game day plan](game-day-plan.md#what-games-need-from-the-happenings-layer) and built in this plan's phase 1.
-   - Programs' messages still win while they show; a happening plays under them and comes back when they end, if
-     there's time left.
+   - Programs' faces win while they are fresh: for `kMessageFresh`, two minutes, after their last message, or until
+     their own `duration_ms` ends. Agents often send faces with no end, which stay up until their next message; waiting
+     for those to end would hide a pass or a game for hours. A happening plays over a stale face, and the face comes
+     back when the happening ends. An agent that is actively working keeps sending, so it stays on top.
    - Focus time refuses happenings like everything else; Buddy never interrupts focus for the sky.
    - `help` and `error` faces are never covered.
 4. **Only passes worth going outside for.** A pass is announced only if, at some point, it is at least 25° above the
