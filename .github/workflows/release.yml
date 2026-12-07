@@ -56,10 +56,16 @@ jobs:
           npm ci || npm install
           test/run.sh
 
+      # The firmware, and what USB recovery writes with it (web/recovery): the bootloader, the partition table and an
+      # empty otadata, so the device starts from the first slot.
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned-firmware
-          path: .pio/build/device/firmware.bin
+          path: |
+            .pio/build/device/firmware.bin
+            .pio/build/device/bootloader.bin
+            .pio/build/device/partitions.bin
+            .pio/build/device/ota_data_initial.bin
           if-no-files-found: error
 
   publish:
@@ -109,5 +115,6 @@ jobs:
         run: |
           notes="$(git for-each-ref --format='%(contents)' "refs/tags/${GITHUB_REF_NAME}")"
           pre=""; case "${GITHUB_REF_NAME}" in *-*) pre="--prerelease";; esac
-          gh release create "${GITHUB_REF_NAME}" firmware.bin manifest.json $pre \
+          gh release create "${GITHUB_REF_NAME}" firmware.bin manifest.json \
+            unsigned/bootloader.bin unsigned/partitions.bin unsigned/ota_data_initial.bin $pre \
             --title "${GITHUB_REF_NAME}" --notes "${notes:-Firmware ${GITHUB_REF_NAME}.}"
