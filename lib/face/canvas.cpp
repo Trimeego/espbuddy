@@ -201,7 +201,7 @@ void Canvas::add_polygon(const Point *points, int count) {
     }
     const float direction = a.y < b.y ? 1.0f : -1.0f;
     if (a.y > b.y) std::swap(a, b);
-    edges_[edge_count_++] = {a.y, b.y, a.x, (b.x - a.x) / (b.y - a.y), direction};
+    edges_[edge_count_++] = {a.y, b.y * direction, a.x, (b.x - a.x) / (b.y - a.y)};  // b.y > 0, so its sign holds
   }
 }
 
@@ -212,8 +212,8 @@ bool Canvas::finish_outline(int first_edge, Rule rule, Outline &out) {
   float bottom = 0, left = kSize, right = 0;
   for (int i = first_edge; i < edge_count_; i++) {
     const Edge &e = edges_[i];
-    const float end = e.x0 + e.slope * (e.y1 - e.y0);
-    bottom = std::max(bottom, e.y1);
+    const float end = e.x0 + e.slope * (e.y1() - e.y0);
+    bottom = std::max(bottom, e.y1());
     left = std::min({left, e.x0, end});
     right = std::max({right, e.x0, end});
   }
@@ -241,7 +241,7 @@ uint32_t Canvas::hash_edges(int first_edge, uint32_t seed) const {
     const Edge &e = edges_[i];
     add(e.x0);
     add(e.y0);
-    add(e.y1 * e.direction);
+    add(e.signed_y1);
     add(e.slope);
   }
   return hash;
@@ -411,16 +411,16 @@ inline void Canvas::add_cell(int x, float area, float cover) {
 int Canvas::outline_runs(Outline &outline, int y, Run *out) {
   if (y < outline.top || y >= outline.bottom) return 0;
   const float top = static_cast<float>(y), bottom = top + 1;
-  while (outline.next < outline.end && edges_[outline.next].y1 <= top) outline.next++;
+  while (outline.next < outline.end && edges_[outline.next].y1() <= top) outline.next++;
   cell_count_ = 0;
   for (int i = outline.next; i < outline.end; i++) {
     const Edge &e = edges_[i];
     if (e.y0 >= bottom) break;
-    if (e.y1 <= top) continue;
-    const float from = std::max(e.y0, top), to = std::min(e.y1, bottom);
+    if (e.y1() <= top) continue;
+    const float from = std::max(e.y0, top), to = std::min(e.y1(), bottom);
     float left = e.x0 + e.slope * (from - e.y0), right = e.x0 + e.slope * (to - e.y0);
     if (left > right) std::swap(left, right);
-    const float cover = (to - from) * e.direction;
+    const float cover = (to - from) * e.direction();
     left = std::clamp(left, 0.0f, static_cast<float>(kSize));
     right = std::clamp(right, 0.0f, static_cast<float>(kSize));
     const int first = static_cast<int>(left), last = static_cast<int>(right);

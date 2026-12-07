@@ -925,24 +925,48 @@ void draw(Canvas &c, const Character &ch, const Pose &p, double t, int quarter_t
 }
 
 void draw_caption(Canvas &c, const Character &ch, std::string_view text) {
-  constexpr float kSize = 24, kWidest = 420;
+  constexpr float kSize = 24, kWidest = 420, kLine = 30;
   if (text.empty()) return;
-  float width = text_width(text, kSize);
-  const float dots = text_width("\u2026", kSize);
-  const bool cut = width > kWidest;
-  while (!text.empty() && cut && width + dots > kWidest) {
-    while (text.size() > 1 && (text.back() & 0xC0) == 0x80) text.remove_suffix(1);  // the rest of a character
-    text.remove_suffix(1);
-    width = text_width(text, kSize);
+  const auto drop_last = [](std::string_view &t) {
+    while (t.size() > 1 && (t.back() & 0xC0) == 0x80) t.remove_suffix(1);  // the rest of a character
+    t.remove_suffix(1);
+  };
+  // One line if it fits. Otherwise the first line takes whole words while they fit, or as many letters as fit if the
+  // first word alone doesn't, and the second line the rest, cut short with an ellipsis if it is still too long.
+  std::string_view lines[2] = {text, {}};
+  if (text_width(text, kSize) > kWidest) {
+    size_t end = 0;
+    for (size_t space = text.find(' '); space != std::string_view::npos; space = text.find(' ', space + 1)) {
+      if (text_width(text.substr(0, space), kSize) > kWidest) break;
+      end = space;
+    }
+    std::string_view first = text.substr(0, end);
+    while (first.empty() || text_width(first, kSize) > kWidest) {
+      if (first.empty()) first = text;
+      drop_last(first);
+    }
+    std::string_view rest = text.substr(first.size());
+    while (!rest.empty() && rest.front() == ' ') rest.remove_prefix(1);
+    lines[0] = first;
+    lines[1] = rest;
   }
+  const float dots = text_width("\u2026", kSize);
+  const bool cut = text_width(lines[1], kSize) > kWidest;
+  while (cut && !lines[1].empty() && text_width(lines[1], kSize) + dots > kWidest) drop_last(lines[1]);
+  const int count = lines[1].empty() && !cut ? 1 : 2;
+  float widths[2] = {text_width(lines[0], kSize), text_width(lines[1], kSize) + (cut ? dots : 0)};
+  const float all = std::max(widths[0], count == 2 ? widths[1] : 0.0f);
   const Color bg = ch.palette.bg;
   const bool light = bg.r * 299 + bg.g * 587 + bg.b * 114 > 140000;
   const Color ink = light ? Color{0, 0, 0} : Color{255, 255, 255};
-  const float all = width + (cut ? dots : 0), x = 240 - all / 2;
-  c.round_rect(x - 18, 424, all + 36, 40, 20);
+  const float top = 424 - kLine * static_cast<float>(count - 1);
+  c.round_rect(240 - all / 2 - 18, top, all + 36, 40 + kLine * static_cast<float>(count - 1), 20);
   c.fill(bg);
-  draw_text(c, text, x, 452, kSize, ink);
-  if (cut) draw_text(c, "\u2026", x + width, 452, kSize, ink);
+  for (int i = 0; i < count; i++) {
+    const float x = 240 - widths[i] / 2, y = top + 28 + kLine * static_cast<float>(i);
+    draw_text(c, lines[i], x, y, kSize, ink);
+    if (i == 1 && cut) draw_text(c, "\u2026", x + widths[1] - dots, y, kSize, ink);
+  }
 }
 
 void draw_notice(Canvas &c, Character ch, Pose pose, double t, const std::vector<std::string> &lines, int quarter_turns) {

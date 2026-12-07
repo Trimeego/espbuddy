@@ -71,7 +71,9 @@ for (const id in lab.PRESETS) {
 }
 for (const turns of [1, 2, 3]) pictures.push(['alley_cat', 'confused', 1, 1.3, {turns}], ['classic_bot', 'error', 1, 1.3, {turns, glitch: 99}]);
 
-for (const [id, caption] of [['kawaii_pet', 'Hello there'], ['cyclops', 'Zoë’s café — 12°'], ['alley_cat', 'This caption is much too long to fit on one line']])
+for (const [id, caption] of [['kawaii_pet', 'Hello there'], ['cyclops', 'Zoë’s café — 12°'], ['alley_cat', 'This caption is much too long to fit on one line'],
+    ['buddy_duck', 'Space station! south-southwest, halfway up · 30 s'], ['classic_bot', 'Supercalifragilisticexpialidociousandmoreandmore, then words'],
+    ['cyclops', 'Two lines are not enough for a caption this long, so the second one is cut short']])
   pictures.push([id, 'happy', .7, 1.3, {caption}]);
 
 // Weather: three sets of weather parts on characters with and without a plate, under every kind of sky.
