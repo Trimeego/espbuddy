@@ -133,6 +133,22 @@ void settings() {
   CHECK(change(R"({"brightness":0})") == "brightness" && change(R"({"idle_minutes":1.5})") == "idle_minutes" && change(R"({"x":1})") == "x");
   CHECK(change(R"({"brightness":50,"name":"B!"})") == "name" && s.brightness == 40);
 
+  // Self-update: on by default, and another manifest only over https.
+  CHECK(s.auto_update && s.update_manifest.empty());
+  CHECK(change(R"({"auto_update":false})") == "" && !s.auto_update);
+  CHECK(change(R"({"auto_update":"no"})") == "auto_update" && !s.auto_update);
+  CHECK(change(R"({"update_manifest":"https://github.com/Trimeego/espbuddy/releases/download/v1.1.0-beta.1/manifest.json"})") == "");
+  CHECK(change(R"({"update_manifest":"http://192.168.1.5/manifest.json"})") == "");   // a test server; images are still signed
+  CHECK(change(R"({"update_manifest":"ftp://example.com/m.json"})") == "update_manifest" && s.update_manifest.starts_with("http://"));
+  CHECK(change(R"({"update_manifest":""})") == "" && s.update_manifest.empty());
+  {
+    JsonDocument saved;
+    write_settings(s, saved.to<JsonObject>());
+    Settings restarted;
+    CHECK(!read_settings(saved.as<JsonObjectConst>(), restarted) && !restarted.auto_update);
+  }
+  CHECK(change(R"({"auto_update":true})") == "");
+
   // Weather.
   CHECK(!s.weather && s.weather_units == 'f' && s.weather_hot == 85 && s.weather_cold == 40 && s.weather_windy == 20);
   CHECK(change(R"({"weather":true,"weather_place":"Paris, Île-de-France, FR","weather_lat":48.8534,"weather_lon":2.3488})") == "");

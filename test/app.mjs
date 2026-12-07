@@ -149,12 +149,22 @@ async function settings(page) {
   check((await text(page, '#toast')).includes('Type'), 'asks for the name before erasing');
   const wrong = await page.evaluate(async () => (await fetch('/api/password', {method: 'PUT', headers: {Authorization: 'Bearer ' + btoa('not it')}, body: '{}'})).status);
   check(wrong === 401 || wrong === 403 || wrong === 422, 'protected requests need the password: ' + wrong);
+  // Updates: the switch saves; Check now asks the device (Install isn't pressed: it would restart it).
+  await go(page, '#/settings/developers');
+  check(await page.isVisible('#updates .pill'), 'shows the running version');
+  await page.uncheck('[data-set=auto_update]'); await sleep(800);
+  check((await get('settings')).auto_update === false && (await get('update')).automatic === false, 'turns automatic updates off');
+  await page.check('[data-set=auto_update]'); await sleep(800);
+  check((await get('settings')).auto_update === true, 'and on again');
+  await page.click('[data-do=updcheck]'); await sleep(9000);
+  check(/Up to date|is ready|no release|Checked/i.test(await page.textContent('#updates')), 'checks for updates: ' + (await page.textContent('#updates p:nth-of-type(1)')));
   // The maker page is hidden behind 7 taps on the version. Its buttons are not pressed: each would cut the device off.
   await go(page, '#/settings/about');
   for (let i = 0; i < 7; i++) await page.click('[data-do=maker]');
   await sleep(400);
   check(await page.evaluate(() => location.hash) === '#/settings/maker', 'seven taps on the version open the maker page');
   check(await page.isVisible('[data-do=firstrun][data-v=ship]') && await page.isVisible('[data-do=wipe]'), 'offers the first run, shipping and a full reset');
+  check(await page.isVisible('#manifest'), 'offers a test release address');
   for (const path of ['first-run', 'doze']) {
     const status = await page.evaluate(async p => (await fetch('/api/' + p, {method: 'POST', headers: {Authorization: 'Bearer ' + btoa('not it')}})).status, path);
     check(status === 401 || status === 403, `${path} needs the password: ${status}`);

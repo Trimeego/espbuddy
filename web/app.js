@@ -38,6 +38,7 @@ async function loadCharacters() {
 async function connect() {
   const [info, settings, wifi, catalog] = await Promise.all([api('info'), api('settings'), api('wifi'), api('catalog')]);
   Object.assign(S, {info, settings, wifi, catalog});
+  S.update = await api('update').catch(() => null);
   await loadCharacters();
   await refresh(true);
 }
@@ -192,6 +193,30 @@ const spellings = name => {
   return [name, ...swaps.filter(([re]) => re.test(name)).map(([re, to]) => name.replace(re, to))];
 };
 
+/* ---------------- updates (src/self_update.cpp) ---------------- */
+const sentence = t => t && !/[.!?]$/.test(t) ? t + '.' : t;
+const minutesAgo = s => s < 0 ? 'not yet' : s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} minutes ago` : s < 172800 ? `${Math.round(s / 3600)} hours ago` : `${Math.round(s / 86400)} days ago`;
+function updateLine(u) {
+  if (u.state === 'downloading' || u.state === 'installing') return `<b>Installing version ${esc(u.latest?.version ?? '')}… ${u.progress}%</b>`;
+  if (u.available) return `<b>Version ${esc(u.latest.version)} is ready.</b> ${esc(sentence(u.latest.notes))} ${u.automatic ? 'It installs tonight, while nobody is using the display.' : ''}`;
+  if (u.state === 'error' && u.error) return `Checked ${minutesAgo(u.checked_s)}: ${esc(u.error)}.`;
+  return u.checked_s < 0 ? 'Checks for updates about once a day.' : `Up to date. Checked ${minutesAgo(u.checked_s)}.`;
+}
+// Follows an install: progress, the restart, and back. Then reloads, as after a manual update.
+async function followInstall() {
+  const before = S.update?.running;
+  for (let gone = false, tries = 0; tries < 120; tries++) {
+    await new Promise(done => setTimeout(done, 2000));
+    try {
+      const u = await api('update');
+      if (gone || u.running !== before) return location.reload();  // it can restart between two looks
+      S.update = u;
+      if (u.state === 'error') { toast(u.error); return render(); }
+      toast(`Installing… ${u.progress}%`);
+    } catch (e) { if (!gone) toast('Restarting into the new version…'); gone = true; }
+  }
+}
+
 /* ---------------- Home ---------------- */
 const FEELINGS = ['happy', 'excited', 'love', 'curious', 'thinking', 'surprised', 'smug', 'sleepy', 'sad', 'angry'];
 const TRICKS = ['wink', 'nod', 'shake', 'bounce', 'eyeroll', 'sigh'];
@@ -199,6 +224,18 @@ const ui = {intensity: .7, hold: 60000, all: false, tab: 'face', try: 'neutral',
 const charName = id => S.chars[id]?.name ?? id;
 const sorted = builtIn => Object.values(S.chars).filter(c => !!c.built_in === builtIn);
 const pages = {};
+// After an update, a line about it once; with automatic updates off, an offer to install, until dismissed.
+function homeUpdate() {
+  const u = S.update;
+  if (!u) return '';
+  const done = u.last_update?.version;
+  if (done && done === u.running && store.get('updated_seen') !== done)
+    return `<section class="card" style="border-color:var(--acc)"><div class="head"><h2>Updated to ${esc(done)}</h2><button class="quiet" data-do="updseen" data-v="${esc(done)}">Hide</button></div>${u.last_update.notes ? `<p>${esc(u.last_update.notes)}</p>` : ''}</section>`;
+  if (u.available && !u.automatic && store.get('update_dismissed') !== u.latest.version)
+    return `<section class="card"><div class="head"><h2>Version ${esc(u.latest.version)} is ready</h2><button class="quiet" data-do="upddismiss" data-v="${esc(u.latest.version)}">Not now</button></div>${u.latest.notes ? `<p>${esc(u.latest.notes)}</p>` : ''}
+    <div class="row"><button class="primary" data-do="updinstall">Install</button></div><p class="mute small">${esc(S.settings.name)} restarts, in about a minute. Automatic updates are off, under Settings, For developers.</p></section>`;
+  return '';
+}
 pages.home = () => {
   const s = S.state, w = S.weather, R = S.chars[s.character], set = S.settings;
   const steps = [['Meet the cast', '#/characters', !!store.get('met')], ['Tell it where you live, for the weather', '#/settings/weather', !!set.weather_place], ['Make a character of your own', '#/characters/new', sorted(false).length > 0]];
@@ -213,6 +250,7 @@ pages.home = () => {
    ${welcome ? `<section class="card" style="border-color:var(--acc)"><div class="head"><h2>Hello! This is ${esc(set.name)}.</h2><button class="quiet" data-do="welcome">Hide</button></div>
     <p>It shows a face, and anything on your Wi-Fi can change how it feels. Three things to try:</p>
     <ul class="checks">${steps.map(([label, to, done]) => `<li class="${done ? 'done' : ''}"><i>${done ? '✓' : ''}</i><a href="${to}">${label}</a></li>`).join('')}</ul></section>` : ''}
+   ${homeUpdate()}
    <section class="card"><h2>Show a feeling</h2>
     <p class="note warn" id="busy" hidden></p>
     <div class="row">${(ui.all ? Object.keys(S.catalog.states) : FEELINGS).map(k => `<button class="chip ${s.caller === APP && s.state === k ? 'on' : ''}" data-do="feel" data-v="${k}">${cap(k)}</button>`).join('')}
@@ -475,7 +513,7 @@ pages.developers = () => { const s = S.state, i = S.info, a = `http://${esc(S.se
   return sub('For developers', `
   ${m ? `<section class="card"><div class="head"><h2>MCP server</h2><span class="pill">No key</span></div>
    <pre id="mcpurl">${url}</pre>
-   <p class="mute small">Streamable HTTP. Agents get three tools: <code>express</code> to show a feeling, <code>get_state</code> to see the face, and <code>list_characters</code>.${i.address ? ` If <code>.local</code> names don't work on a computer, use <code>http://${esc(i.address)}${m.path}</code>, though that address can change.` : ''}</p>
+   <p class="mute small">Streamable HTTP. Agents get tools to show a feeling (<code>express</code>), see the face (<code>get_state</code>), list the characters (<code>list_characters</code>), and check for and install updates.${i.address ? ` If <code>.local</code> names don't work on a computer, use <code>http://${esc(i.address)}${m.path}</code>, though that address can change.` : ''}</p>
    <div class="row">${copy('mcpurl')}</div></section>
   <section class="card"><h2>Connect Claude Code</h2><pre id="mcpcode">claude mcp add --transport http --scope user buddy ${url}</pre>
    <p class="mute small">Run it once in a terminal. <code>--scope user</code> connects ${esc(S.settings.name)} in every project; leave it out for this project only. Check with <code>/mcp</code> in Claude Code.</p>
@@ -488,6 +526,12 @@ pages.developers = () => { const s = S.state, i = S.info, a = `http://${esc(S.se
    <p class="mute small">${esc(S.settings.name)} sends this to every agent as it connects. Agents follow it more reliably when it is in their own instructions too: for Claude Code, paste it into <code>CLAUDE.md</code>, or <code>~/.claude/CLAUDE.md</code> for every project.</p>
    <div class="row">${copy('mcpprompt')}</div></section>`
   : `<section class="card"><h2>MCP server</h2><p class="mute small">This firmware has no MCP server yet. Update it under Wi-Fi and safety.</p></section>`}
+  ${S.update ? `<section class="card" id="updates"><div class="head"><h2>Updates</h2><span class="pill">Version ${esc(S.update.running)}</span></div>
+   <label class="switch"><span>Automatic updates<small>Installs new versions from GitHub at night, while nobody is using ${esc(S.settings.name)}. Only versions signed by its maker install.</small></span><input type="checkbox" data-set="auto_update" ${S.settings.auto_update ? 'checked' : ''}></label>
+   <p>${updateLine(S.update)}</p>
+   ${S.update.manifest_url ? `<p class="note warn">Checking a test address, not the latest release: <code>${esc(S.update.manifest_url)}</code>. Change it on the maker page.</p>` : ''}
+   <div class="row"><button data-do="updcheck">Check now</button>${S.update.available ? `<button class="primary" data-do="updinstall">Install ${esc(S.update.latest.version)}</button>` : ''}</div>
+   <p class="mute small">Each check asks GitHub for the latest release, sending only the version. Agents can check too, with the <code>check_for_updates</code> and <code>install_update</code> tools.</p></section>` : ''}
   <section class="card"><h2>On the display now</h2><p>${s.caller ? `<b>${esc(s.caller)}</b> sent <code>${esc(s.requested_state)}</code> ${ago(s.last_message_ms)}.` : `No program has given its name. Last message ${ago(s.last_message_ms)}.`}</p>
    <p class="mute small">The latest message wins. This app is a caller too, named “${APP}”, and agents on MCP are “MCP”.</p><pre>curl ${a}/api/state</pre></section>
   <section class="card"><h2>Send a face over HTTP</h2><pre>curl --json '{"state":"happy","caption":"Build passed","caller":"CI","duration_ms":8000}' ${a}/api/express</pre>
@@ -507,6 +551,9 @@ pages.maker = () => sub('For makers', `
    <div class="row"><button data-do="firstrun" data-v="ship">Pack for shipping</button></div></section>
   <section class="card"><h2>Doze</h2><p class="mute small">Screen and Wi-Fi off until a touch, as when two fingers close the eyes. To test without touching it, it can wake by itself.</p>
    <div class="row"><button data-do="doze" data-v="0">Doze until a touch</button><button data-do="doze" data-v="30">Doze for 30 seconds</button></div></section>
+  <section class="card"><h2>Test releases</h2><p class="mute small">Check another release manifest instead of the latest, to try a pre-release on this Buddy first. Whatever it points to must still be signed with the maker's key. Leave it empty for the latest release.</p>
+   <label>Manifest address<input type="url" id="manifest" value="${esc(S.settings.update_manifest ?? '')}" placeholder="https://github.com/Trimeego/espbuddy/releases/download/v1.1.0-beta.1/manifest.json" autocomplete="off"></label>
+   <div class="row"><button data-do="manifest">Save</button></div></section>
   <section class="card" style="border-color:var(--warn)"><h2>Full factory reset</h2><p class="mute small">Deletes every saved character too, as on a new device.</p>
    <div class="row"><button class="danger" data-do="wipe">Erase everything</button></div></section>`,
   'Tools for preparing a Buddy for someone else. They ask for the device password.');
@@ -542,7 +589,7 @@ route.id = () => decodeURIComponent(location.hash.split('/')[2] ?? '');
 addEventListener('hashchange', () => { const held = following && followSent; ui.try = 'neutral'; places = []; followText = ''; followSent = 0; render(); if (held && !designing()) letGo(); scrollTo(0, 0); $('#view').focus({preventScroll: true}); });
 
 /* ---------------- what the buttons do ---------------- */
-const patch = (body, done) => act(async () => { S.settings = await api('settings', body, 'PATCH'); render(); }, done);
+const patch = (body, done) => act(async () => { S.settings = await api('settings', body, 'PATCH'); if (S.update) S.update = await api('update').catch(() => S.update); render(); }, done);
 let makerTaps = [];
 const DO = {
   maker: () => {
@@ -557,6 +604,11 @@ const DO = {
     const done = document.execCommand('copy'); t.remove();
     toast(done ? 'Copied.' : 'Select the text and copy it.');
   },
+  updcheck: () => act(async () => { S.update = await api('update/check', {}, 'POST'); render(); return S.update.state === 'error' ? S.update.error : S.update.available ? `Version ${S.update.latest.version} is ready.` : 'Up to date.'; }),
+  updinstall: () => act(async () => { S.update = await api('update/install', {}, 'POST'); render(); followInstall(); return 'Installing…'; }),
+  updseen: v => { store.set('updated_seen', v); render(); },
+  upddismiss: v => { store.set('update_dismissed', v); render(); },
+  manifest: () => patch({update_manifest: $('#manifest').value.trim()}, 'Saved. It checks there now.'),
   wipe: () => act(async () => { await guarded('factory-reset', {}, 'POST'); return 'Erased. It restarts as a new device.'; }),
   feel: v => express({state: v, intensity: +ui.intensity, ...(+ui.hold && {duration_ms: +ui.hold})}).then(render),
   trick: v => express({gesture: v}),

@@ -1,0 +1,81 @@
+# Publishes a release that Buddies install by themselves (plans/self-update-plan.md).
+#
+#   1. Set version.txt to the new version, and commit it.
+#   2. git tag -a v1.1.0 -m "One line about it, shown in the app" && git push origin v1.1.0
+#
+# A tag with a hyphen, such as v1.1.0-beta.1, makes a pre-release: Buddies skip it unless pointed at its manifest from
+# the maker page. The firmware is signed with the key in the ESPBUDDY_SIGNING_KEY secret; Buddies refuse anything else.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The tag must match version.txt
+        run: |
+          version="$(tr -d '[:space:]' < version.txt)"
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::The tag is ${GITHUB_REF_NAME} but version.txt says ${version}. Tag v${version}, or change version.txt first."
+            exit 1
+          fi
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.platformio
+            .pio/libdeps
+          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'dependencies.lock') }}
+
+      - name: Install PlatformIO
+        run: pip install platformio "esptool>=5"
+
+      - name: Build
+        run: pio run -e device
+
+      - name: Test
+        run: |
+          npm ci || npm install
+          test/run.sh
+
+      - name: Sign
+        env:
+          ESPBUDDY_SIGNING_KEY: ${{ secrets.ESPBUDDY_SIGNING_KEY }}
+        run: |
+          if [ -z "$ESPBUDDY_SIGNING_KEY" ]; then echo "::error::The ESPBUDDY_SIGNING_KEY secret is missing."; exit 1; fi
+          umask 077
+          printf '%s\n' "$ESPBUDDY_SIGNING_KEY" > "$RUNNER_TEMP/release.pem"
+          ESPBUDDY_KEY_FILES="$RUNNER_TEMP/release.pem" python tools/sign.py .pio/build/device/firmware.bin firmware.bin
+          rm "$RUNNER_TEMP/release.pem"
+
+      - name: Write the manifest
+        run: |
+          notes="$(git for-each-ref --format='%(contents:subject)' "refs/tags/${GITHUB_REF_NAME}")"
+          python tools/manifest.py firmware.bin \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/firmware.bin" "$notes" > manifest.json
+          cat manifest.json
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes="$(git for-each-ref --format='%(contents)' "refs/tags/${GITHUB_REF_NAME}")"
+          pre=""; case "${GITHUB_REF_NAME}" in *-*) pre="--prerelease";; esac
+          gh release create "${GITHUB_REF_NAME}" firmware.bin manifest.json $pre \
+            --title "${GITHUB_REF_NAME}" --notes "${notes:-Firmware ${GITHUB_REF_NAME}.}"

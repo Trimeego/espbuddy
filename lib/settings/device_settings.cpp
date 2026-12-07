@@ -78,9 +78,17 @@ std::optional<Problem> read_settings(JsonObjectConst in, Settings &settings) {
   for (const JsonPairConst pair : in) {
     const std::string key = pair.key().c_str(), text = pair.value() | "";
     if (key == "weather_units") continue;
-    if (key == "weather" || key == "weather_reactions" || key == "buddy_mode") {
+    if (key == "weather" || key == "weather_reactions" || key == "buddy_mode" || key == "auto_update") {
       if (!pair.value().is<bool>()) return Problem{key, "must be true or false"};
-      (key == "weather" ? next.weather : key == "buddy_mode" ? next.buddy_mode : next.weather_reactions) = pair.value().as<bool>();
+      (key == "weather" ? next.weather : key == "buddy_mode" ? next.buddy_mode : key == "auto_update" ? next.auto_update : next.weather_reactions) =
+          pair.value().as<bool>();
+      continue;
+    }
+    if (key == "update_manifest") {
+      // Plain http is allowed, for a test server: what it serves must still be signed with the maker's key.
+      if (!pair.value().is<const char *>() || text.size() > 300 || !(text.empty() || text.starts_with("https://") || text.starts_with("http://")))
+        return Problem{key, "must be an http or https address of at most 300 bytes, or \"\" for the latest release"};
+      next.update_manifest = text;
       continue;
     }
     if (key == "time_zone") {
@@ -139,6 +147,8 @@ void write_settings(const Settings &settings, JsonObject out) {
   for (const auto &n : kWeatherNumbers) out[n.key] = settings.*n.field;
   out["time_zone"] = settings.time_zone;
   out["buddy_mode"] = settings.buddy_mode;
+  out["auto_update"] = settings.auto_update;
+  out["update_manifest"] = settings.update_manifest;
 }
 
 const char *time_zone_rule(std::string_view name) {

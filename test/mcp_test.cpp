@@ -17,6 +17,10 @@ int failures = 0;
 struct Fake {
   JsonDocument sent;
   bool asleep = false;
+  // What GET /api/update would say, and why an install would be refused.
+  const char *update = R"({"running":"1.0.0","latest":null,"available":false,"automatic":true,"error":"","failed_version":""})";
+  bool check_in_time = true;
+  std::string refuse;
   mcp::Tools tools() {
     mcp::Tools t;
     t.version = "1.2.3";
@@ -32,6 +36,18 @@ struct Fake {
       return {};
     };
     t.state = [](JsonObject state) { state["character"] = "buddy_duck", state["state"] = "happy"; };
+    t.check_updates = [this](JsonObject u) {
+      JsonDocument d;
+      deserializeJson(d, update);
+      for (const JsonPairConst p : d.as<JsonObjectConst>()) u[p.key()] = p.value();
+      return check_in_time;
+    };
+    t.install_update = [this](JsonObject u) {
+      JsonDocument d;
+      deserializeJson(d, update);
+      for (const JsonPairConst p : d.as<JsonObjectConst>()) u[p.key()] = p.value();
+      return refuse;
+    };
     t.characters = [](JsonArray list) {
       JsonObject c = list.add<JsonObject>();
       c["id"] = "buddy_duck", c["name"] = "Buddy Duck";
@@ -74,8 +90,11 @@ void listing() {
   Fake f;
   const JsonDocument d = parse(mcp::handle(R"({"jsonrpc":"2.0","id":3,"method":"tools/list"})", f.tools()));
   const JsonArrayConst tools = d["result"]["tools"];
-  CHECK(tools.size() == 3);
+  CHECK(tools.size() == 5);
   CHECK(tools[0]["name"] == "express" && tools[1]["name"] == "get_state" && tools[2]["name"] == "list_characters");
+  CHECK(tools[3]["name"] == "check_for_updates" && tools[3]["annotations"]["readOnlyHint"] == true);
+  CHECK(tools[4]["name"] == "install_update" && tools[4]["annotations"]["readOnlyHint"] == false);
+  CHECK(std::string(tools[4]["description"] | "").find("Only when the user asks") != std::string::npos);
   for (const JsonObjectConst t : tools) CHECK(t["inputSchema"]["type"] == "object" && !t["description"].isNull());
   // the names come from the face's vocabulary
   const std::string states = tools[0]["inputSchema"]["properties"]["state"]["description"] | "";
@@ -115,6 +134,39 @@ void calling() {
   CHECK(d["result"]["structuredContent"]["characters"][0]["id"] == "buddy_duck");
 }
 
+std::string say(Fake &f, const char *tool) {
+  const std::string request = std::string(R"({"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":")") + tool + "\"}}";
+  const JsonDocument d = parse(mcp::handle(request, f.tools()));
+  return (d["result"]["isError"] == true ? "ERROR " : "") + std::string(d["result"]["content"][0]["text"] | "");
+}
+
+void updating() {
+  Fake f;
+  CHECK(say(f, "check_for_updates") == "Buddy runs version 1.0.0.");
+  f.update = R"({"running":"1.1.0","latest":{"version":"1.1.0","notes":"Hats"},"available":false,"automatic":true,"error":"","failed_version":""})";
+  CHECK(say(f, "check_for_updates") == "Buddy is up to date, on version 1.1.0.");
+  f.update = R"({"running":"1.0.0","latest":{"version":"1.1.0","notes":"Hats"},"available":true,"automatic":true,"error":"","failed_version":""})";
+  std::string words = say(f, "check_for_updates");
+  CHECK(words.starts_with("Version 1.1.0 is out; Buddy runs 1.0.0. Notes: Hats. It installs") && words.find("by itself tonight") != std::string::npos);
+  f.update = R"({"running":"1.0.0","latest":{"version":"1.1.0","notes":""},"available":true,"automatic":false,"error":"","failed_version":""})";
+  CHECK(say(f, "check_for_updates").find("Automatic updates are off; install_update") != std::string::npos);
+  f.update = R"({"running":"1.0.0","latest":{"version":"1.1.0"},"available":false,"automatic":true,"error":"","failed_version":"1.1.0"})";
+  CHECK(say(f, "check_for_updates").find("1.1.0 failed on this Buddy before") != std::string::npos);
+  f.update = R"({"running":"1.0.0","latest":null,"available":false,"automatic":true,"error":"There is no release yet","failed_version":""})";
+  CHECK(say(f, "check_for_updates") == "Buddy runs version 1.0.0. The last check failed: There is no release yet.");
+  f.check_in_time = false;
+  CHECK(say(f, "check_for_updates").starts_with("The check is taking a while"));
+
+  f.update = R"({"running":"1.0.0","latest":{"version":"1.1.0"},"available":true,"automatic":true,"error":"","failed_version":""})";
+  words = say(f, "install_update");
+  CHECK(words.starts_with("Installing version 1.1.0.") && words.find("check_for_updates afterwards") != std::string::npos);
+  for (const char *why : {"Buddy is up to date", "Buddy is being set up. Try again once setup is finished",
+                          "Someone is holding the display (Lab). Try again once they let go"}) {
+    f.refuse = why;
+    CHECK(say(f, "install_update") == "ERROR " + std::string(why) + ". Nothing changed.");
+  }
+}
+
 void mistakes() {
   Fake f;
   mcp::Reply r = mcp::handle("not json", f.tools());
@@ -149,6 +201,7 @@ int main() {
   listing();
   calling();
   mistakes();
+  updating();
   vocabulary();
   std::printf("mcp: %d failures\n", failures);
   return failures ? 1 : 0;

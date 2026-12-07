@@ -20,6 +20,10 @@ struct Tools {
   std::function<std::optional<Problem>(JsonObjectConst message, JsonObject state, std::vector<Problem> &warnings)> express;
   std::function<void(JsonObject state)> state;            // what shows, as GET /api/state
   std::function<void(JsonArray characters)> characters;   // each with its id and name
+  // Checks for a new release now and writes what GET /api/update gives. Returns whether the check finished in time.
+  std::function<bool(JsonObject update)> check_updates;
+  // Starts installing the latest release. Returns why it can't, or "" once it has started; writes GET /api/update.
+  std::function<std::string(JsonObject update)> install_update;
   std::string version;                                    // the firmware's
 };
 

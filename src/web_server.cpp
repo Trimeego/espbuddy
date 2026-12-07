@@ -25,6 +25,7 @@
 #include "pages.gen.h"
 #include "png.h"
 #include "saved.h"
+#include "self_update.h"
 #include "settings.h"
 #include "stage.h"
 #include "touch.h"
@@ -211,6 +212,16 @@ esp_err_t post_mcp(httpd_req_t *request) {
       item["name"] = e.name;
       item["blurb"] = e.blurb;
     }
+  };
+  tools.check_updates = [](JsonObject update) {
+    const bool done = self_update::check(8000);
+    self_update::write(update);
+    return done;
+  };
+  tools.install_update = [](JsonObject update) {
+    const std::string why = self_update::install();
+    self_update::write(update);
+    return why;
   };
   const mcp::Reply reply = mcp::handle(text, tools);
   if (reply.status == 202) {
@@ -520,6 +531,27 @@ esp_err_t post_update(httpd_req_t *request) {
   esp_restart();
 }
 
+// Self-update (src/self_update.cpp): what it knows, check now, install the latest release now. Installing the
+// official release needs no password: only a newer release signed by the maker installs.
+esp_err_t get_update(httpd_req_t *request) {
+  JsonDocument body;
+  self_update::write(body.to<JsonObject>());
+  return send(request, "200 OK", body);
+}
+
+esp_err_t check_update(httpd_req_t *request) {
+  self_update::check(8000);
+  return get_update(request);
+}
+
+esp_err_t install_update(httpd_req_t *request) {
+  if (const std::string why = self_update::install(); !why.empty()) return fail(request, "409 Conflict", "cannot_install", why);
+  httpd_resp_set_status(request, "202 Accepted");
+  JsonDocument body;
+  self_update::write(body.to<JsonObject>());
+  return send(request, "202 Accepted", body);
+}
+
 // Forgets everything that setup and use add, but keeps the characters, so the first run plays again. With "ship",
 // the device then dozes until a touch, as when it is packed for shipping.
 esp_err_t replay_first_run(httpd_req_t *request) {
@@ -615,6 +647,9 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_PUT, "/api/wifi", put_wifi, true},
       {HTTP_PUT, "/api/password", put_password, true},
       {HTTP_POST, "/api/update", post_update, true},
+      {HTTP_GET, "/api/update", get_update},
+      {HTTP_POST, "/api/update/check", check_update},
+      {HTTP_POST, "/api/update/install", install_update},
       {HTTP_POST, "/api/factory-reset", factory_reset, true},
       {HTTP_POST, "/api/first-run", replay_first_run, true},
       {HTTP_POST, "/api/doze", post_doze, true},

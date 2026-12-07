@@ -59,7 +59,16 @@ bool on_trial() { return trial; }
 
 std::string build() { return build_of(*esp_app_get_description()); }
 
-Result install(size_t size, const std::function<int(char *, size_t)> &read) {
+std::string version() { return esp_app_get_description()->version; }
+
+std::string failed_version() {
+  const esp_partition_t *failed = esp_ota_get_last_invalid_partition();
+  esp_app_desc_t app;
+  if (!failed || esp_ota_get_partition_description(failed, &app) != ESP_OK) return "";
+  return std::string(app.version, strnlen(app.version, sizeof app.version));
+}
+
+Result install(size_t size, const std::function<int(char *, size_t)> &read, const Checks &checks) {
   if (trial) return {Problem::busy, "The last update is still being checked. Try again in half a minute"};
   const Result wrong = {Problem::invalid, "This is not ESPBuddy firmware for this device"};
   const Result unwritable = {Problem::storage, "The firmware could not be stored"};
@@ -87,6 +96,9 @@ Result install(size_t size, const std::function<int(char *, size_t)> &read) {
       if (image.magic != ESP_IMAGE_HEADER_MAGIC || image.chip_id != CONFIG_IDF_FIRMWARE_CHIP_ID || app.magic_word != ESP_APP_DESC_MAGIC_WORD ||
           std::strncmp(app.project_name, esp_app_get_description()->project_name, sizeof app.project_name) != 0)
         return wrong;
+      if (checks.version)
+        if (const std::string why = checks.version(std::string(app.version, strnlen(app.version, sizeof app.version))); !why.empty())
+          return {Problem::invalid, why};
       // Erases as it goes. Erasing everything first would take seconds.
       if (!target || esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &handle) != ESP_OK) return unwritable;
     }
@@ -97,6 +109,11 @@ Result install(size_t size, const std::function<int(char *, size_t)> &read) {
     at += part;
   }
   if (!handle) return wrong;
+  if (checks.finished)
+    if (const std::string why = checks.finished(); !why.empty()) {
+      esp_ota_abort(handle);
+      return {Problem::invalid, why};
+    }
   // Checks the image, and its signature against the maker's key in this firmware (CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT).
   if (esp_ota_end(handle) != ESP_OK) return {Problem::invalid, "The file is damaged, or not signed with the maker's key"};
   if (!esp_littlefs_mounted("characters")) saved::set("storage", "damaged");

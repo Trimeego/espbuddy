@@ -84,6 +84,52 @@ void list_tools(JsonObject result) {
   t["description"] = "The characters the display can show, by id, name and a line about each.";
   t["inputSchema"]["type"] = "object";
   t["annotations"]["readOnlyHint"] = true;
+
+  t = tools.add<JsonObject>();
+  t["name"] = "check_for_updates";
+  t["title"] = "Check Buddy for updates";
+  t["description"] = "Asks GitHub whether a newer firmware release is out for the user's Buddy, and says which version it "
+                     "runs, the latest one with its notes, and whether it installs updates by itself at night. Use it when "
+                     "the user asks whether Buddy is up to date.";
+  t["inputSchema"]["type"] = "object";
+  t["annotations"]["readOnlyHint"] = true;
+  t["annotations"]["openWorldHint"] = true;
+
+  t = tools.add<JsonObject>();
+  t["name"] = "install_update";
+  t["title"] = "Install Buddy's update";
+  t["description"] = "Installs the latest firmware release on the user's Buddy now. Only when the user asks for it: Buddy "
+                     "restarts, about a minute later, and can't be reached meanwhile. Only a newer release signed by its maker "
+                     "installs. Call check_for_updates afterwards to confirm the new version.";
+  t["inputSchema"]["type"] = "object";
+  t["annotations"]["readOnlyHint"] = false;
+  t["annotations"]["destructiveHint"] = false;
+  t["annotations"]["idempotentHint"] = true;
+  t["annotations"]["openWorldHint"] = true;
+}
+
+// Says in words what GET /api/update gives.
+std::string describe_update(JsonObjectConst u) {
+  const std::string running = u["running"] | "?";
+  std::string words;
+  if (u["available"] == true) {
+    words = "Version " + std::string(u["latest"]["version"] | "?") + " is out; Buddy runs " + running + ".";
+    if (std::string notes = u["latest"]["notes"] | ""; !notes.empty()) {
+      if (std::string(".!?").find(notes.back()) == std::string::npos) notes += '.';
+      words += " Notes: " + notes;
+    }
+    words += u["automatic"] == true ? " It installs by itself tonight, while nobody is using the display."
+                                    : " Automatic updates are off; install_update or the app's For developers page installs it.";
+  } else if (!u["latest"].isNull()) {
+    words = "Buddy is up to date, on version " + running + ".";
+    if (const std::string failed = u["failed_version"] | ""; !failed.empty() && failed == std::string(u["latest"]["version"] | ""))
+      words += " Version " + failed + " failed on this Buddy before, so it waits for the next release.";
+  } else {
+    words = "Buddy runs version " + running + ".";
+  }
+  if (const std::string error = u["error"] | ""; !error.empty()) words += " The last check failed: " + error + ".";
+  if (!u["manifest_url"].isNull()) words += " It checks a test address set on its maker page, not the latest release.";
+  return words;
 }
 
 void text(JsonObject result, const std::string &words) {
@@ -125,6 +171,29 @@ bool call(JsonObjectConst params, JsonObject result, const Tools &tools) {
     serializeJson(state, words);
     text(result, words);
     result["structuredContent"] = state;
+    return true;
+  }
+  if (name == "check_for_updates" && tools.check_updates) {
+    JsonDocument u;
+    const bool done = tools.check_updates(u.to<JsonObject>());
+    std::string words = describe_update(u.as<JsonObjectConst>());
+    if (!done) words = "The check is taking a while; this is what Buddy knew before it. " + words;
+    text(result, words);
+    result["structuredContent"] = u;
+    return true;
+  }
+  if (name == "install_update" && tools.install_update) {
+    JsonDocument u;
+    const std::string why = tools.install_update(u.to<JsonObject>());
+    if (!why.empty()) {
+      text(result, why + ". Nothing changed.");
+      result["isError"] = true;
+    } else {
+      text(result, "Installing version " + std::string(u["latest"]["version"] | "?") +
+                       ". Buddy shows its progress, restarts in about a minute and can't be reached meanwhile. Call "
+                       "check_for_updates afterwards to confirm it.");
+    }
+    result["structuredContent"] = u;
     return true;
   }
   if (name == "list_characters") {

@@ -4,6 +4,7 @@
 #include <ctime>
 
 #include "live_weather.h"
+#include "self_update.h"
 #include "saved.h"
 #include "stage.h"
 #include "wifi.h"
@@ -39,6 +40,7 @@ void apply_settings(const Settings &settings) {
   stage::set_orientation(settings.orientation);
   wifi::set_name(settings.name);
   live_weather::configure(settings);
+  self_update::configure(settings);
   // Local time, for whatever needs it; the clock itself is set from the internet whenever the device is online.
   setenv("TZ", time_zone_rule(settings.time_zone) ?: "UTC0", 1);
   tzset();
