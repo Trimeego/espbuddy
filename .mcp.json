@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "buddy": {
+      "type": "http",
+      "url": "http://espbuddy.local/mcp"
+    }
+  }
+}
