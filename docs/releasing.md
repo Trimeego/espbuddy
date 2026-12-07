@@ -101,8 +101,8 @@ The manifest takes the version and build from the signed image itself, so it can
   hour, chosen at random on each start, so devices spread out. A failed check retries in an hour. It sends only its version, in the
   User-Agent.
 - **Installs automatically** only at night (buddy mode's night, or 02:00–05:00 local time), after 30 minutes without
-  use, never during setup, a doze, or while something holds the display. It needs a time zone, which comes with the
-  weather place. Owners can turn this off in For developers; it then still checks and offers *Install*.
+  use, never during setup, a doze, or while something holds the display. Local time comes from the time zone, chosen
+  with the weather place; without one it is UTC, so a Buddy that was never given a place still updates. Owners can turn this off in For developers; it then still checks and offers *Install*.
 - **Refuses**, with nothing changed: a release that isn't newer, an image whose version isn't the manifest's, a
   download of the wrong size, a download cut off part way, and anything not signed with the maker's key.
 - **Tries the new firmware for 20 seconds** after restarting. If it doesn't start properly, the Buddy goes back to the
