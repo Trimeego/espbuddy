@@ -44,7 +44,7 @@ jobs:
           key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'dependencies.lock') }}
 
       - name: Install PlatformIO
-        run: pip install platformio "esptool>=5"
+        run: pip install "platformio==6.1.19" "esptool>=5"  # 6.2 brings an SCons the pioarduino platform can't build with
 
       - name: Build
         run: pio run -e device
