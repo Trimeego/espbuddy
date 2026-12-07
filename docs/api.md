@@ -228,6 +228,8 @@ curl -H "Authorization: Bearer $PASSWORD" -H 'Content-Type: application/octet-st
 
 The device goes back to its old Wi-Fi if the new one does not work. `GET /api/wifi` says how it went, and `POST /api/wifi/networks` lists the networks nearby. Five wrong passwords block everyone for 30 seconds.
 
+`update` takes firmware signed with the maker's key, which `tools/sign.py` adds; an unsigned or changed file is refused with 422 and nothing changes. If the new firmware doesn't start properly within 20 seconds, the device goes back to the one before.
+
 `first-run` forgets the Wi-Fi, the password, the place and every setting, but keeps saved characters, and restarts into the first run, where the duck walks a new owner through setup. With `"ship": true` it then dozes until a touch, as a device packed for its owner. `doze` turns the screen and Wi-Fi off until a touch, or until `wake_after_s` seconds pass (0, the default, for never). Both answer before they act, and then the device cannot be reached for a while.
 
 Firmware is checked before it is used, and the device answers nothing else while it arrives. Then it restarts. `GET /api/info` gives the running `build`, and `on_trial` while new firmware proves itself. If it fails, the device returns to the firmware before.

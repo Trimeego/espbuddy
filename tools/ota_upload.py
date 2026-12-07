@@ -1,5 +1,7 @@
 """Installs firmware over Wi-Fi: pio run -t ota, or ota_upload.py <firmware.bin>.
 
+The firmware is signed first (tools/sign.py), because a Buddy refuses an update without the maker's signature.
+
 The device password comes from ESPBUDDY_PASSWORD or the Mac keychain (an item called "espbuddy").
 ESPBUDDY_HOST is the device's address, if it is not espbuddy.local.
 """
@@ -26,7 +28,10 @@ except NameError:
     if not password:
         sys.exit('No device password. To store it: security add-generic-password -a espbuddy -s espbuddy -w')
     token = base64.b64encode(password.encode()).decode()
-    reply = curl("update", "-H", "Content-Type: application/octet-stream", "-H", "Expect:", "--data-binary", "@" + sys.argv[1],
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from sign import sign
+    signed = sign(sys.argv[1])
+    reply = curl("update", "-H", "Content-Type: application/octet-stream", "-H", "Expect:", "--data-binary", "@" + str(signed),
                  secret=f'header = "Authorization: Bearer {token}"\n')
     if "error" in reply:
         sys.exit(reply["error"]["message"])

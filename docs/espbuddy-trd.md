@@ -358,7 +358,7 @@ Decisions 1–21 were made by Jason in the 2026-12-03 interview. Decisions 22–
 | 12 | Caption | Optional, written by the caller | No text | Resolved |
 | 13 | Touch | Small local reactions | Caller events; ignore | Resolved |
 | 14 | Idle | Sleep, then dim; `help` and `error` stay awake; a touch wakes to neutral | Hold; return to neutral | Resolved |
-| 15 | Updates | Over Wi-Fi, with a password | USB only; no password | Resolved |
+| 15 | Updates | Over Wi-Fi, with a password, and only firmware signed with the maker's key (decision 45) | USB only; no password | Resolved |
 | 16 | Backup | Export and import in the Lab | API only | Resolved |
 | 17 | Purpose | Character platform; caller-specific logic is out of scope | Built-in support for particular callers | Resolved |
 | 18 | New characters | Built-in parts only | Uploaded vector parts | Resolved |
@@ -388,6 +388,7 @@ Decisions 1–21 were made by Jason in the 2026-12-03 interview. Decisions 22–
 | 42 | Buddy mode | A switchable life of its own, off by default: a day rhythm on the owner's wake and bed times in place of idle sleep, touch toys, and old undated faces giving way after `idle_minutes`; see `docs/decisions/0002-life-mode.md` | Keep the platform pure; run life from a computer; always on | Resolved (2026-12-05) |
 | 43 | First run and doze | A device with no setup walks its owner through it as the duck, with QR codes for the hotspot, the setup page and the app. It ships dozing (screen and Wi-Fi off, light sleep, polling touch), and dozes after 10 idle minutes of the first run or when two fingers close the eyes; see `docs/decisions/0005-first-run.md` | A setup text card; deep sleep with timed wake-ups | Resolved (2026-12-06) |
 | 44 | MCP | The device is an MCP server at `/mcp`: Streamable HTTP without an event stream or sessions, three tools (`express`, `get_state`, `list_characters`) over the same director as `/api/express`, and instructions telling agents when to show which feeling; see `docs/decisions/0006-mcp.md` | A bridge program on the computer; HTTP only | Resolved (2026-12-07) |
+| 45 | Signed firmware | Every update must be signed with the maker's RSA-3072 key, checked against the running firmware's own signature block, without Secure Boot or eFuses; signing happens after the build; see `docs/decisions/0007-signed-updates.md` | Unsigned updates; Secure Boot | Resolved (2026-12-07) |
 
 ## 8. Open Questions
 

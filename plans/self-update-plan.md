@@ -1,6 +1,8 @@
 # Self-update: Buddy finds, checks and installs signed releases
 
-**Status:** proposed, 2026-12-07. Not started. The maker's questions are settled (see the end).
+**Status:** phase 1 built, 2026-12-07 (`docs/decisions/0007-signed-updates.md`). Changes from the plan: one key, not
+a backup as well, because only the first signature counts; the key is a file in `~/.config/espbuddy/keys`, not the
+keychain. Phases 2 to 6 not started. The maker's questions are settled (see the end).
 
 ## Context
 Today a Buddy updates only when someone uploads a `.bin` in the app (Settings > Wi-Fi and safety > Update) and types
@@ -52,15 +54,14 @@ first signed build can be installed through today's unsigned path, but only on d
 - **Generate the key:** `espsecure.py generate_signing_key --version 2 --scheme rsa3072 espbuddy-release.pem`.
 - **Where it lives:**
   - a GitHub Actions secret, for releases;
-  - the maker's Mac keychain, for local builds;
+  - `~/.config/espbuddy/keys/espbuddy-release.pem` on the maker's computer, for local builds;
   - an offline backup, such as a password manager.
   - Never in the repo. Add `*.pem` to `.gitignore`.
-- **A backup key, from day one.** Each image can carry up to three signatures. Signing every release with the main key
-  and a backup key means a lost main key is recoverable. Phase 1 checks whether the no-Secure-Boot mode accepts any of
-  the running image's keys; if it only uses the first, the backup becomes a re-flash plan instead.
+- **No backup key (phase 1 showed why).** Without Secure Boot, only the first key in the running image's signature
+  block counts: an image signed with a second key was refused. So the offline copy of the one key is the only backup.
 - **Build settings:** in `sdkconfig.defaults`, turn on signed apps and turn off `CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES`.
   Signing then happens outside the build, with `espsecure.py sign_data --version 2`, so the build never needs the key.
-- **Local builds:** `tools/ota_upload.py` signs `firmware.bin` with the key from the keychain before sending it, so
+- **Local builds:** `tools/ota_upload.py` signs `firmware.bin` with `tools/sign.py` before sending it, so
   `pio run -t ota` keeps working. Without a key it stops and says why.
 
 ### 2. Releases: `.github/workflows/release.yml`
@@ -215,8 +216,7 @@ won't start, or a full reinstall.
 ## Risks
 - **Losing the key** means no more updates for devices in the field without USB. Hence the offline backup and the
   backup-key question in phase 1.
-- **A leaked key** lets someone else sign firmware. Rotation needs the backup key to work as hoped; otherwise devices
-  are re-flashed over USB.
+- **A leaked key** lets someone else sign firmware. Replacing it means re-flashing every device over USB.
 - **A bad release reaches everyone.** The rollback covers a build that won't start, but not one that starts and
   misbehaves. Mitigations: a pre-release on the maker's Buddy first, and installing at night so a bad build is noticed and
   replaced before most owners use it. Owners who want control turn automatic updates off.

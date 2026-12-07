@@ -97,7 +97,8 @@ Result install(size_t size, const std::function<int(char *, size_t)> &read) {
     at += part;
   }
   if (!handle) return wrong;
-  if (esp_ota_end(handle) != ESP_OK) return {Problem::invalid, "The file is damaged"};
+  // Checks the image, and its signature against the maker's key in this firmware (CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT).
+  if (esp_ota_end(handle) != ESP_OK) return {Problem::invalid, "The file is damaged, or not signed with the maker's key"};
   if (!esp_littlefs_mounted("characters")) saved::set("storage", "damaged");
   if (esp_ota_set_boot_partition(target) != ESP_OK) return unwritable;
   return {Problem::none, "", build_of(app)};

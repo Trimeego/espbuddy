@@ -15,7 +15,7 @@ curl --json '{"character":"alley_cat","state":"curious","caption":"Hello there"}
 - **Alive by itself.** It blinks, looks around, talks, reacts to touch and falls asleep.
 - **An app on the device.** Change the face, make characters, play the demo reel and change settings from a phone. The Character Lab has every detail.
 - **Plain HTTP and JSON.** No SDK, account or cloud. It works without the internet; only live weather uses it.
-- **Updates over Wi-Fi.** If new firmware fails to start, the device goes back to the one before.
+- **Updates over Wi-Fi, signed.** A Buddy installs only firmware signed with the maker's key, and goes back to the one before if new firmware fails to start.
 
 **Contents:** [Quick start](#quick-start) · [Use the API](#use-the-api) · [How it works](#how-it-works) · [Develop](#develop) · [Troubleshooting](#troubleshooting) · [Security](#security)
 
@@ -132,6 +132,10 @@ Installing over Wi-Fi needs the device password, from `ESPBUDDY_PASSWORD` or fro
 ```sh
 security add-generic-password -a espbuddy -s espbuddy -w
 ```
+
+`pio run -t ota` signs the firmware first, with the maker's key at `~/.config/espbuddy/keys/espbuddy-release.pem`
+(`tools/sign.py`). A Buddy refuses firmware without it, so a build of your own installs only over USB. See
+`docs/decisions/0007-signed-updates.md`.
 
 Set `ESPBUDDY_HOST` if you renamed the device.
 
