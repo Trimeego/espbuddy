@@ -97,8 +97,8 @@ first signed build can be installed through today's unsigned path, but only on d
 - Schedules the checks:
   - 10 minutes after starting;
   - then every 24 hours, with a random spread of up to an hour so devices don't all ask at once.
-- Applies the setting and the install window: when buddy mode says it's night, or 02:00–05:00 local time if
-  the time zone is known, and nobody has used the display for 30 minutes.
+- Applies the setting and the install window: when buddy mode says it's night, or 02:00–05:00 local time (UTC
+  without a time zone, so a Buddy that was never given a place still updates), and nobody has used the display for 30 minutes.
 - Remembers a build that was rolled back, so it isn't downloaded again until a newer version appears.
 - Never acts during the first run, a doze, a held display, or the demo reel.
 

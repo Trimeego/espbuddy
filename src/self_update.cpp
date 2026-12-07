@@ -30,7 +30,7 @@ std::mutex lock;
 TaskHandle_t task;
 // Guarded by `lock`.
 struct State {
-  bool automatic = true, zone_known = false;
+  bool automatic = true;
   std::string manifest;  // "" for GitHub's latest
   std::string status = "idle";  // idle, checking, available, downloading, installing, error
   std::string error, failed_version;
@@ -211,7 +211,8 @@ updates::Moment moment() {
   {
     const std::lock_guard guard(lock);
     m.automatic = s.automatic;
-    m.clock_known = s.zone_known && std::time(nullptr) > 1700000000;
+    // Without a time zone the local time is UTC: a guess, but a night there is better than never updating.
+    m.clock_known = std::time(nullptr) > 1700000000;
   }
   const std::time_t t = std::time(nullptr);
   std::tm local;
@@ -305,7 +306,6 @@ void configure(const Settings &settings) {
   const std::lock_guard guard(lock);
   const bool moved = settings.update_manifest != s.manifest;
   s.automatic = settings.auto_update;
-  s.zone_known = !settings.time_zone.empty();
   s.manifest = settings.update_manifest;
   if (moved) {  // another manifest: forget what the old one said, and check it now if one was checked before
     s.latest.reset();

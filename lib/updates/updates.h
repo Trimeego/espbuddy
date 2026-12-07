@@ -39,14 +39,15 @@ double next_check(double now, std::optional<double> last_check, bool last_failed
 // What's going on, for deciding whether an automatic install may start now.
 struct Moment {
   bool automatic = true;       // the owner's setting
-  bool clock_known = false;    // the local time means something
+  bool clock_known = false;    // the clock is set, from the internet; without a time zone, local time is UTC
   int local_minute = 0;        // minutes after local midnight
   bool buddy_night = false;    // buddy mode says it's night
   double idle_seconds = 0;     // since anyone last sent a message, touched or used the display
   bool busy = false;           // first run, doze, a held display, the demo reel, or a program's face showing
 };
 inline constexpr double kIdleBeforeInstall = 30 * 60;
-// Night: buddy mode's night, or 02:00 to 05:00 local time. Never without a clock, unless buddy mode knows it's night.
+// Night: buddy mode's night, or 02:00 to 05:00 local time, which is UTC without a time zone. Never before the clock is
+// set from the internet, unless buddy mode knows it's night.
 bool may_install_automatically(const Moment &m);
 
 }  // namespace updates
