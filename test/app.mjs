@@ -55,7 +55,7 @@ const text = (page, selector) => page.textContent(selector);
 
 async function places(page, width) {
   for (const hash of ['#/home', '#/characters', '#/characters/buddy_duck', '#/characters/buddy_duck/edit', '#/play', '#/play/demo', '#/play/focus',
-    '#/settings', '#/settings/buddy', '#/settings/screen', '#/settings/weather', '#/settings/safety', '#/settings/programs', '#/settings/about', '#/settings/maker']) {
+    '#/settings', '#/settings/buddy', '#/settings/screen', '#/settings/weather', '#/settings/safety', '#/settings/developers', '#/settings/about', '#/settings/maker']) {
     await go(page, hash);
     const bad = await page.evaluate(() => ({wide: document.documentElement.scrollWidth > innerWidth + 1,
       small: [...document.querySelectorAll('button,a,input,select,summary')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 44 && !e.closest('p,small,.pill,.ends,label.switch') && e.type !== 'range' && !e.matches('.skip'); }).map(e => e.outerHTML.slice(0, 50))}));

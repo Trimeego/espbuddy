@@ -401,7 +401,7 @@ pages.settings = () => { const s = S.settings, w = S.weather; return `<div class
   </div>
   <div class="menu">
    ${row('/guide', 'book', 'Guide', 'Characters, feelings and weather')}
-   ${row('settings/programs', 'code', 'For programs', 'Send a face from a script or an agent')}
+   ${row('settings/developers', 'code', 'For developers', 'MCP for Claude and other agents, and the HTTP API')}
    ${row('settings/about', 'info', 'About', `Version ${esc(S.info.firmware)} · build ${esc(S.info.build)}`)}
   </div></div>`; };
 const sub = (title, body, lead = '') => `<div class="stack" style="max-width:720px">${back('settings', 'Settings')}<div class="tight"><h1>${title}</h1>${lead ? `<p class="mute">${lead}</p>` : ''}</div>${body}</div>`;
@@ -468,11 +468,30 @@ pages.safety = () => sub('Wi-Fi and safety', `
   <form class="card" data-form="reset" style="border-color:var(--warn)"><h2>Start over</h2><p class="mute small">Deletes every saved character and all settings. To confirm, type the name of this device.</p>
    <label>Name<input type="text" id="confirm" autocapitalize="off" autocomplete="off" placeholder="${esc(S.settings.name)}"></label><div class="row"><button class="danger">Erase everything</button></div></form>`,
   'These can lock you out or erase things, so they ask for the device password.');
-pages.programs = () => { const s = S.state, a = `http://${esc(S.settings.name)}.local`; return sub('For programs', `
+// For developers: the MCP server for agents, the prompt that has them show their feelings, and the HTTP API.
+pages.developers = () => { const s = S.state, i = S.info, a = `http://${esc(S.settings.name)}.local`, m = i.mcp;
+  const url = `${a}${m?.path ?? '/mcp'}`, desktop = JSON.stringify({mcpServers: {buddy: {command: 'npx', args: ['-y', 'mcp-remote', url, '--allow-http']}}}, null, 2);
+  const copy = id => `<button type="button" data-do="copy" data-v="${id}">Copy</button>`;
+  return sub('For developers', `
+  ${m ? `<section class="card"><div class="head"><h2>MCP server</h2><span class="pill">No key</span></div>
+   <pre id="mcpurl">${url}</pre>
+   <p class="mute small">Streamable HTTP. Agents get three tools: <code>express</code> to show a feeling, <code>get_state</code> to see the face, and <code>list_characters</code>.${i.address ? ` If <code>.local</code> names don't work on a computer, use <code>http://${esc(i.address)}${m.path}</code>, though that address can change.` : ''}</p>
+   <div class="row">${copy('mcpurl')}</div></section>
+  <section class="card"><h2>Connect Claude Code</h2><pre id="mcpcode">claude mcp add --transport http --scope user buddy ${url}</pre>
+   <p class="mute small">Run it once in a terminal. <code>--scope user</code> connects ${esc(S.settings.name)} in every project; leave it out for this project only. Check with <code>/mcp</code> in Claude Code.</p>
+   <div class="row">${copy('mcpcode')}</div></section>
+  <section class="card"><h2>Connect Claude Desktop</h2><pre id="mcpdesktop">${esc(desktop)}</pre>
+   <p class="mute small">In Claude Desktop, Settings, Developer, Edit Config, add this to <code>claude_desktop_config.json</code> and restart it. It needs Node.js: <code>mcp-remote</code> passes Claude's messages on to ${esc(S.settings.name)}. On a Mac, allow Claude under System Settings, Privacy &amp; Security, Local Network.</p>
+   <div class="row">${copy('mcpdesktop')}</div></section>
+  <section class="card"><h2>Other agents</h2><p class="mute small">Any MCP client that connects to a server by URL, such as Cursor, VS Code or Codex: give it <code>${url}</code> as a Streamable HTTP server. Clients that only start local programs can use <code>mcp-remote</code> as Claude Desktop does.</p></section>
+  <section class="card"><h2>Tell Claude to show its feelings</h2><pre id="mcpprompt">${esc(m.instructions)}</pre>
+   <p class="mute small">${esc(S.settings.name)} sends this to every agent as it connects. Agents follow it more reliably when it is in their own instructions too: for Claude Code, paste it into <code>CLAUDE.md</code>, or <code>~/.claude/CLAUDE.md</code> for every project.</p>
+   <div class="row">${copy('mcpprompt')}</div></section>`
+  : `<section class="card"><h2>MCP server</h2><p class="mute small">This firmware has no MCP server yet. Update it under Wi-Fi and safety.</p></section>`}
   <section class="card"><h2>On the display now</h2><p>${s.caller ? `<b>${esc(s.caller)}</b> sent <code>${esc(s.requested_state)}</code> ${ago(s.last_message_ms)}.` : `No program has given its name. Last message ${ago(s.last_message_ms)}.`}</p>
-   <p class="mute small">The latest message wins. This app is a caller too, named “${APP}”.</p><pre>curl ${a}/api/state</pre></section>
-  <section class="card"><h2>Send a face</h2><pre>curl --json '{"state":"happy","caption":"Build passed","caller":"CI","duration_ms":8000}' ${a}/api/express</pre>
-   <p class="mute small">Every button in this app has a “Show the request” line under it. Paste it into a script. Programs can also find the device as the mDNS service <code>_espbuddy._tcp</code>.</p>
+   <p class="mute small">The latest message wins. This app is a caller too, named “${APP}”, and agents on MCP are “MCP”.</p><pre>curl ${a}/api/state</pre></section>
+  <section class="card"><h2>Send a face over HTTP</h2><pre>curl --json '{"state":"happy","caption":"Build passed","caller":"CI","duration_ms":8000}' ${a}/api/express</pre>
+   <p class="mute small">For scripts and hooks that don't speak MCP. Every button in this app has a “Show the request” line under it. Paste it into a script. Programs can also find the device as the mDNS service <code>_espbuddy._tcp</code>.</p>
    <div class="row"><a class="btn" href="/api">API reference</a><a class="btn" href="/lab">Character Lab</a></div></section>
   <section class="card"><h2>The last thing this app sent</h2><pre>${S.last ? esc(curl(S.last)) : 'Nothing yet.'}</pre></section>`, 'Anything on your Wi-Fi can change the face with one request. No account, no key.'); };
 pages.about = () => { const i = S.info; return sub('About', `<section class="card"><p data-do="maker"><b>ESP Buddy ${esc(i.firmware)}</b> · build ${esc(i.build)}</p>
@@ -498,7 +517,7 @@ function route() {
   const [a = 'home', b, c] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (a === 'characters') return ['characters', b ? (c === 'edit' || b === 'new' ? () => pages.edit(b) : () => pages.character(b)) : pages.characters];
   if (a === 'play') return ['play', {demo: pages.demo, focus: pages.focus}[b] ?? pages.play];
-  if (a === 'settings') return ['settings', {buddy: pages.buddy, screen: pages.screen, weather: pages.weather, safety: pages.safety, life: pages.life, programs: pages.programs, about: pages.about, maker: pages.maker}[b] ?? pages.settings];
+  if (a === 'settings') return ['settings', {buddy: pages.buddy, screen: pages.screen, weather: pages.weather, safety: pages.safety, life: pages.life, developers: pages.developers, programs: pages.developers, about: pages.about, maker: pages.maker}[b] ?? pages.settings];
   return ['home', pages.home];
 }
 let tryStage;
@@ -532,6 +551,12 @@ const DO = {
   },
   firstrun: v => act(async () => { await guarded('first-run', {ship: v === 'ship'}, 'POST'); return v === 'ship' ? 'Packed. It restarts and dozes until a touch.' : 'Restarting into the first run…'; }),
   doze: v => act(async () => { await guarded('doze', {wake_after_s: +v}, 'POST'); return +v ? `Dozing. It wakes in ${v} seconds.` : 'Dozing until a touch.'; }),
+  copy: v => {
+    const t = Object.assign(document.createElement('textarea'), {value: $('#' + v).textContent, readOnly: true});
+    t.style.cssText = 'position:fixed;opacity:0'; document.body.append(t); t.select();
+    const done = document.execCommand('copy'); t.remove();
+    toast(done ? 'Copied.' : 'Select the text and copy it.');
+  },
   wipe: () => act(async () => { await guarded('factory-reset', {}, 'POST'); return 'Erased. It restarts as a new device.'; }),
   feel: v => express({state: v, intensity: +ui.intensity, ...(+ui.hold && {duration_ms: +ui.hold})}).then(render),
   trick: v => express({gesture: v}),

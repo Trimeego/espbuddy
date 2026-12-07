@@ -20,6 +20,7 @@
 #include "nvs_flash.h"
 #include "frame.h"
 #include "live_weather.h"
+#include "mcp.h"
 #include "names.h"
 #include "pages.gen.h"
 #include "png.h"
@@ -141,6 +142,9 @@ esp_err_t get_info(httpd_req_t *request) {
   body["free_memory"] = heap_caps_get_free_size(MALLOC_CAP_INTERNAL);
   body["least_free_memory"] = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
   body["first_run"] = stage::first_run();
+  body["address"] = wifi::address();
+  body["mcp"]["path"] = "/mcp";
+  body["mcp"]["instructions"] = mcp::kInstructions;
   if (const doze::Report d = doze::last(); d.seconds > 0) {
     body["last_doze"]["seconds"] = static_cast<int>(d.seconds);
     body["last_doze"]["asleep_percent"] = static_cast<int>(100 * d.asleep_seconds / d.seconds);
@@ -179,6 +183,48 @@ esp_err_t post_express(httpd_req_t *request) {
   if (problem) return fail(request, "422 Unprocessable Content", "invalid", problem->message, problem->field);
   add_warnings(body, warnings);
   return send(request, "200 OK", body);
+}
+
+// The MCP server for agents (lib/mcp). One JSON-RPC message per POST; no event stream, so GET is refused.
+esp_err_t post_mcp(httpd_req_t *request) {
+  std::string text(request->content_len, '\0');
+  for (size_t at = 0; at < text.size();) {
+    const int got = httpd_req_recv(request, text.data() + at, text.size() - at);
+    if (got <= 0) return ESP_FAIL;
+    at += got;
+  }
+  mcp::Tools tools;
+  tools.version = esp_app_get_description()->version;
+  tools.express = [](JsonObjectConst message, JsonObject state, std::vector<Problem> &warnings) {
+    std::optional<Problem> problem;
+    stage::with_director([&](Director &d, double now) {
+      problem = d.express(message, now, warnings);
+      if (!problem) d.write_state(state, now);
+    });
+    return problem;
+  };
+  tools.state = [](JsonObject state) { stage::with_director([&](Director &d, double now) { d.write_state(state, now); }); };
+  tools.characters = [](JsonArray list) {
+    for (const CharacterEntry &e : characters->all()) {
+      const JsonObject item = list.add<JsonObject>();
+      item["id"] = e.id;
+      item["name"] = e.name;
+      item["blurb"] = e.blurb;
+    }
+  };
+  const mcp::Reply reply = mcp::handle(text, tools);
+  if (reply.status == 202) {
+    httpd_resp_set_status(request, "202 Accepted");
+    return httpd_resp_send(request, nullptr, 0);
+  }
+  httpd_resp_set_status(request, reply.status == 400 ? "400 Bad Request" : "200 OK");
+  httpd_resp_set_type(request, "application/json");
+  return httpd_resp_send(request, reply.body.data(), reply.body.size());
+}
+
+esp_err_t get_mcp(httpd_req_t *request) {
+  httpd_resp_set_hdr(request, "Allow", "POST");
+  return fail(request, "405 Method Not Allowed", "wrong_method", "Send MCP messages with POST; this server has no event stream");
 }
 
 // Closes the eyes, as a two-finger swipe down does, or opens them, as a tap does.
@@ -552,6 +598,8 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_GET, "/api/catalog", get_catalog},
       {HTTP_GET, "/api/state", get_state},
       {HTTP_POST, "/api/express", post_express},
+      {HTTP_POST, "/mcp", post_mcp},
+      {HTTP_GET, "/mcp", get_mcp},
       {HTTP_POST, "/api/demo", post_demo},
       {HTTP_DELETE, "/api/demo", stop_demo},
       {HTTP_POST, "/api/sleep", sleep_or_wake},

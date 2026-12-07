@@ -59,7 +59,7 @@ A character emotion platform on a small display: a web-based character builder s
 
 ### 2.3. Could Have (later)
 
-- MQTT or MCP transport, custom aliases or states, uploaded vector parts, an event stream for taps.
+- MQTT transport, custom aliases or states, uploaded vector parts, an event stream for taps.
 
 ### 2.4. Out of Scope
 
@@ -354,7 +354,7 @@ Decisions 1–21 were made by Jason in the 2026-12-03 interview. Decisions 22–
 | 8 | Unknown character | Keep the face, show the state, warn | Reject; use the default | Resolved |
 | 9 | Startup | Chosen default, neutral | Last character shown | Resolved |
 | 10 | Wi-Fi setup | Hotspot | In firmware; over USB | Resolved |
-| 11 | Transport | HTTP only | MQTT; MCP | Resolved |
+| 11 | Transport | HTTP, and MCP over HTTP at `/mcp` for agents (decision 44) | MQTT | Resolved |
 | 12 | Caption | Optional, written by the caller | No text | Resolved |
 | 13 | Touch | Small local reactions | Caller events; ignore | Resolved |
 | 14 | Idle | Sleep, then dim; `help` and `error` stay awake; a touch wakes to neutral | Hold; return to neutral | Resolved |
@@ -387,6 +387,7 @@ Decisions 1–21 were made by Jason in the 2026-12-03 interview. Decisions 22–
 | 41 | Sleep from the app | `POST`/`DELETE /api/sleep` close and open the eyes, sliding the lids as a two-finger swipe does | Touch only | Resolved (2026-12-05) |
 | 42 | Buddy mode | A switchable life of its own, off by default: a day rhythm on the owner's wake and bed times in place of idle sleep, touch toys, and old undated faces giving way after `idle_minutes`; see `docs/decisions/0002-life-mode.md` | Keep the platform pure; run life from a computer; always on | Resolved (2026-12-05) |
 | 43 | First run and doze | A device with no setup walks its owner through it as the duck, with QR codes for the hotspot, the setup page and the app. It ships dozing (screen and Wi-Fi off, light sleep, polling touch), and dozes after 10 idle minutes of the first run or when two fingers close the eyes; see `docs/decisions/0005-first-run.md` | A setup text card; deep sleep with timed wake-ups | Resolved (2026-12-06) |
+| 44 | MCP | The device is an MCP server at `/mcp`: Streamable HTTP without an event stream or sessions, three tools (`express`, `get_state`, `list_characters`) over the same director as `/api/express`, and instructions telling agents when to show which feeling; see `docs/decisions/0006-mcp.md` | A bridge program on the computer; HTTP only | Resolved (2026-12-07) |
 
 ## 8. Open Questions
 
