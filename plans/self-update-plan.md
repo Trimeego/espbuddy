@@ -2,7 +2,10 @@
 
 **Status:** phase 1 built, 2026-12-07 (`docs/decisions/0007-signed-updates.md`). Changes from the plan: one key, not
 a backup as well, because only the first signature counts; the key is a file in `~/.config/espbuddy/keys`, not the
-keychain. Phases 2 to 6 not started. The maker's questions are settled (see the end).
+keychain. Phases 2 to 4 built, 2026-12-07; `test/self_update.py` passes on the maker's Buddy against releases served
+from the Mac (refusals, an interrupted download, a failed trial going back, an install through the MCP tools). Not yet
+tried on a device: the night window, and a real GitHub release (the `v1.0.1` dry run). Phases 5 and 6 not started. The
+maker's questions are settled (see the end).
 
 ## Context
 Today a Buddy updates only when someone uploads a `.bin` in the app (Settings > Wi-Fi and safety > Update) and types

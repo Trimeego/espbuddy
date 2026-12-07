@@ -243,6 +243,10 @@ void after_restart() {
       saved::set("update_last", text);
       saved::set("update_failed", "");
       failed.clear();
+      {
+        const std::lock_guard guard(lock);
+        s.last_update.set(pending);
+      }
       vTaskDelay(pdMS_TO_TICKS(2000));
       say("happy", "Updated to " + updater::version(), 10);
     } else {
@@ -303,10 +307,14 @@ void configure(const Settings &settings) {
   s.automatic = settings.auto_update;
   s.zone_known = !settings.time_zone.empty();
   s.manifest = settings.update_manifest;
-  if (moved) {  // another manifest: forget what the old one said
+  if (moved) {  // another manifest: forget what the old one said, and check it now if one was checked before
     s.latest.reset();
-    if (s.status == "available") s.status = "idle";
+    if (s.status == "available" || s.status == "error") s.status = "idle";
+    s.error.clear();
     check_asked = s.checked_at.has_value();
+    s.checked_at.reset();
+    s.last_failed = false;
+    if (task) xTaskNotifyGive(task);
   }
 }
 
