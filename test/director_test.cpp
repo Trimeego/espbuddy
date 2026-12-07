@@ -664,14 +664,15 @@ void focusing() {
   d.director.set_idle(60);
   press(d, {240, 240}, 1);
   CHECK(focus(d) == "none");  // a second is not a long press
-  press(d, {240, 240}, 1.7);
-  CHECK(focus(d) == "picking");  // and lifting from it pressed nothing
+  for (double t = 0; t < 1.7; t += .025) d.director.touch(face::Point{240.f + (static_cast<int>(t * 40) % 2 ? 1.5f : -1.5f), 240}, 0, d.now), d.wait(.025);
+  d.director.touch({}, 0, d.now);
+  CHECK(focus(d) == "picking");  // a finger wobbling a little is still; lifting from it pressed nothing
   CHECK(d.director.focus_blocks(d.now).has_value());
   press(d, middle(face::focus_button(1)), .2);
   CHECK(focus(d) == "focusing" && d.get("state") == "focused" && focus(d, "seconds") == "1500");
-  CHECK(d.get("caption") == "Focus time · 25 min" && d.get("caller") == "Focus time");
+  CHECK(d.get("caption") == "25 min · Focus time" && d.get("caller") == "Focus time");
   d.wait(61);
-  CHECK(d.get("caption") == "Focus time · 24 min");
+  CHECK(d.get("caption") == "24 min · Focus time");
 
   // Nothing else interrupts: taps, strokes, two fingers closing the eyes, idle sleep, the weather.
   for (int i = 0; i < 7; i++) press(d, {240, 300}, .1);
@@ -688,7 +689,7 @@ void focusing() {
   // To the end: a celebration that programs wait out, then they may replace it.
   d.send(R"({"state":"thinking","hold_ms":60000,"caller":"Live"})").send(R"({"state":"sad","caller":"Waiting"})");
   d.director.start_focus(120, "Writing", d.now);
-  CHECK(d.get("held_by") == "null" && d.get("waiting") == "null" && d.get("caption") == "Writing · 2 min");
+  CHECK(d.get("held_by") == "null" && d.get("waiting") == "null" && d.get("caption") == "2 min · Writing");
   CHECK(std::lround(*d.director.focus_blocks(d.now)) == 130);
   d.wait(121);
   CHECK(focus(d) == "celebrating" && d.get("state") == "excited" && d.get("caption") == "Focus done!");

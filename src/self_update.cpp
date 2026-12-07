@@ -371,6 +371,7 @@ std::string install() {
   JsonDocument st;
   stage::with_director([&](Director &d, double now) { d.write_state(st.to<JsonObject>(), now); });
   if (!st["held_by"].isNull()) return std::string("Someone is holding the display (") + (st["held_by"] | "") + "). Try again once they let go";
+  if (!st["focus"].isNull()) return "Buddy is in focus time. Try again once it ends";
   install_asked = true;
   xTaskNotifyGive(task);
   return "";

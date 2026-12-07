@@ -138,7 +138,8 @@ curl --json '{"minutes": 25, "caption": "Writing"}' http://espbuddy.local/api/fo
 curl -X DELETE http://espbuddy.local/api/focus                                        # end it early, without celebrating
 ```
 
-`minutes` runs from 1 to 180 and defaults to 25; `caption`, up to 48 bytes, replaces "Focus time" before the minutes.
+`minutes` runs from 1 to 180 and defaults to 25; `caption`, up to 64 bytes, replaces "Focus time" after the minutes
+left, as in "24 min · Writing". A long one is cut short on the display.
 Both reply with the state.
 
 **While focus time is on, programs can't change the face**: `POST /api/express`, `/api/demo`, `/api/sleep` and

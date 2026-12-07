@@ -467,8 +467,8 @@ esp_err_t post_focus(httpd_req_t *request) {
   if (!minutes.isNull() && (!minutes.is<double>() || !(minutes.as<double>() >= 1 && minutes.as<double>() <= 180)))
     return fail(request, "422 Unprocessable Content", "invalid", "must be a number of minutes from 1 to 180", "minutes");
   std::string words = caption | "";
-  if (!caption.isNull() && (!caption.is<const char *>() || words.size() > 48))
-    return fail(request, "422 Unprocessable Content", "invalid", "must be text of at most 48 bytes", "caption");
+  if (!caption.isNull() && (!caption.is<const char *>() || words.size() > 64))
+    return fail(request, "422 Unprocessable Content", "invalid", "must be text of at most 64 bytes", "caption");
   stage::with_director([&](Director &d, double now) {
     d.start_focus((minutes | 25.0) * 60, words, now);
     d.write_state(body.to<JsonObject>(), now);

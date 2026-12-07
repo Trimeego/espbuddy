@@ -437,9 +437,10 @@ void Director::touch(std::optional<Point> finger, int quarter_turns, double now,
   else if (!finger_.woke) finger_.gaze = t.gaze;
   // A long press, one finger held still, opens focus time's picker as soon as it has been held long enough. The rest
   // of that touch is swallowed, so lifting doesn't press whatever is under the finger.
+  // Still means it stayed near where it landed: a real finger wobbles a little all the time.
   constexpr float kStill = 30;
-  if (picker_allowed_ && !second && !finger_.lids_from && !finger_.woke && finger_.path < kStill && reel_.scenes.empty() &&
-      now - finger_.since >= kLongPress) {
+  const bool still = finger_.first && finger_.last && std::hypot(finger_.last->x - finger_.first->x, finger_.last->y - finger_.first->y) < kStill;
+  if (picker_allowed_ && !second && !finger_.lids_from && !finger_.woke && still && reel_.scenes.empty() && now - finger_.since >= kLongPress) {
     focus_ = {Focus::picking, 0, 0, now, ""};
     press_ = {true, false, true, now, {}};
     finger_ = {};
@@ -548,7 +549,8 @@ std::string Director::focus_refusal(double now) const {
 
 std::string Director::focus_words(double now) const {
   const int minutes = std::max(1, static_cast<int>(std::ceil((focus_.ends - now) / 60 - 1e-9)));
-  return (focus_.caption.empty() ? std::string("Focus time") : focus_.caption) + " \u00b7 " + std::to_string(minutes) + " min";
+  // The minutes first, so a long caption cut short still shows them.
+  return std::to_string(minutes) + " min \u00b7 " + (focus_.caption.empty() ? std::string("Focus time") : focus_.caption);
 }
 
 void Director::close_eyes(bool closed, double now) {

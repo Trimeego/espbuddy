@@ -428,7 +428,7 @@ pages.demo = () => `<div class="stack">${back('play', 'Play')}<div class="tight"
    ${request('demoreq')}</section></div>`;
 pages.focus = () => `<div class="stack solo">${back('play', 'Play')}<div class="tight"><h1>Focus timer</h1><p class="mute">${esc(charName(S.state.character))} concentrates with you, then celebrates. No sound.</p></div>
   <section class="card"><h3>How long</h3><div class="row">${[10, 25, 45, 60].map(m => `<button class="chip ${ui.focus === m ? 'on' : ''}" data-do="minutes" data-v="${m}">${m} minutes</button>`).join('')}</div>
-   <label>Words under the face<input type="text" maxlength="64" value="Focus time" id="focuswords" autocomplete="off"></label>
+   <label>Words under the face<input type="text" maxlength="40" value="Focus time" id="focuswords" autocomplete="off"></label>
    <div class="row"><button class="primary" data-do="focus">Start</button><button data-do="rest">Stop</button></div>
    <p class="mute small">Programs can't change the face until it ends, and for the first 10 seconds of the celebration. It can also be started on the display: hold a finger still on it for a second and a half. Tap the X there to end it early.</p>
    ${request('focusreq')}</section></div>`;
