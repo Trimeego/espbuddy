@@ -1,14 +1,20 @@
 # ESPBuddy body
 
-![Duck feet above, sneakers below](preview.png)
+![Buddy in each hat, on duck feet and sneakers](preview.png)
 
 | File in `print/` | Parts | Filament slots |
 |---|---|---|
-| `body.3mf` | Front, back, 2 ankle pins | 1 mint, 2 black |
+| `body.3mf` | Front, back, 2 ankle pins | 1 mint |
 | `duck_feet.3mf` | Left and right | 3 yellow |
 | `sneakers.3mf` | Left and right | 1 navy, 4 white |
+| `hat_tuft.3mf` | Feather crest in two halves, its pin | 1 mint |
+| `hat_party_hat.3mf` | Party hat, its pin | 1 pink, 2 white, 3 yellow |
+| `hat_top_hat.3mf` | Top hat (upside down), its pin | 1 black, 2 red |
+| `hat_propeller_cap.3mf` | Cap, propeller, retainer, its pin | 1 red, 2 yellow, 3 blue |
+| `hat_crown.3mf` | Crown, its pin | 1 yellow, 2 red |
+| `hat_baseball_cap.3mf` | Cap, ribbed core, its pin | 1 white, 2 blue |
 
-Open in Snapmaker Orca and print in the pose given. No supports. The slicer owns the print settings.
+Open in Snapmaker Orca and print in the pose given. No supports, except for the crest: turn on supports on the build plate only, for a few feather tips. The slicer owns the print settings.
 
 ## Measure first
 
@@ -20,6 +26,7 @@ These came from drawings and photos, not the real parts. They are the first line
 | USB-C centre, below the module's middle | 9.25 | Scaled from a photo |
 | USB-C centre, behind the glass | 8.5 | Scaled from a photo |
 | Battery, at most | 67 x 50 x 11 | Common 3000 mAh sizes |
+| Window edges, from the module's middle | 35.5 left, right and top; 34 bottom | The panel's black border, measured through the first print |
 
 ## Assemble
 
@@ -30,6 +37,9 @@ Needs four M3 x 16 screws.
 3. Screw the back on. Glue the pins in the body, flat side forward.
 4. Sneakers: fill the bores in the soles with 4.5 mm steel BBs and close each with a drop of glue.
 5. Press the feet on. If the face is not upright, set the orientation to 180 at `http://espbuddy.local/settings`.
+6. Crest: glue its two halves together round its pin, flat side of the pin toward the front feathers.
+7. Hats: glue each hat's pin into its base, flat side toward the front of the hat. Once the glue is set, the hat presses into the socket on top of the head and pulls out by hand, like the shoes. Put the propeller on the cap's post and glue the little round retainer on the post's tip, hole down. Keep glue off the propeller so it spins.
+8. Baseball cap: glue the pin into the ribbed core, not the cap. The core stays in the head, and the cap presses down over its ribs. To wear it askew, sideways or backward, lift the cap, turn it, and press it back on: it has 12 places, 30 degrees apart.
 
 ## Battery socket
 
@@ -53,6 +63,13 @@ Sources:
 
 ```sh
 uv venv && uv pip install numpy scikit-image manifold3d
-.venv/bin/python check.py    # fit, clearances and tipping
+.venv/bin/python check.py    # fit, clearances, tipping, and hats: walls, overhangs, pins
 .venv/bin/python export.py   # writes print/
+.venv/bin/python render.py   # writes preview.png
 ```
+
+The body, feet and pins are in `model.py`; the hats are in `hats.py`, one function each. A new hat goes in `HATS` there, built
+round `glued_socket()` and sitting on the head at `SIT`. The checks then cover it, and the export gives it a file.
+
+`baseball_cap()` takes a logo for its front panel. Anything in `private/` is ignored by git: if `private/logo.py`
+is there, `export.py` also writes a cap with that logo into `private/`.

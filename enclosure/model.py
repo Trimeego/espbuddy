@@ -28,7 +28,11 @@ LIP = 2.4                # plastic in front of the glass
 SEAM = 19.0              # front shell depth
 R_FRONT, R_REAR = 14.0, 24.0
 START = np.radians(55)   # steepest overhang where the rounding meets the bed
-WINDOW = 76.0            # active area is 71.8 x 70.2
+DOME = 15.0              # the top rises this much in the middle, for hats
+# window edges from the module's centre. Through a 76 mm window the panel's black border showed
+# 2.5 mm at the top, left and right and 4 mm at the bottom. The vendor's active area is 71.8 x 70.2,
+# so the measured border wins: the window may hide a few pixels at the edge
+WIN_L, WIN_R, WIN_B, WIN_T = -35.5, 35.5, -34.0, 35.5
 TILT = 15.0
 
 # ---- ankles ------------------------------------------------------------------
@@ -36,6 +40,10 @@ PIN_R, PIN_FLAT = 5.5, 1.5
 PIN_IN_BODY, PIN_IN_SHOE, ANKLE = 18.0, 10.0, 2.0
 PIN_X, PIN_Z = 30.0, -37.0
 TOE_OUT = 10.0
+
+# ---- crest: a socket in the top of the head for hats and feathers --------------
+CREST_Z = -26.0          # behind the seam, so the socket is all in the back half
+PIN_IN_CREST, PIN_IN_HAT = 10.0, 10.0
 
 N = 360
 
@@ -65,6 +73,7 @@ def outline(inset=0.0):
     y = H / 2 * np.sign(s) * np.abs(s) ** (2 / SQUIRCLE)
     half = (W_BASE + W_TOP) / 4 - (W_BASE - W_TOP) / 4 * y / (H / 2)
     x = half * np.sign(c) * np.abs(c) ** (2 / SQUIRCLE)
+    y = y + crown(x) * (y > 0)
     p = np.stack([x, y], 1)
     # even spacing along the outline, so the offset below stays smooth
     q = np.vstack([p, p[:1]])
@@ -74,6 +83,20 @@ def outline(inset=0.0):
     tan = np.roll(p, -1, 0) - np.roll(p, 1, 0)
     nrm = np.stack([tan[:, 1], -tan[:, 0]], 1) / np.linalg.norm(tan, axis=1)[:, None]
     return p - inset * nrm
+
+
+def crown(x):
+    """How far the domed top rises above the squircle at x: DOME in the middle, nothing at the corners."""
+    u = np.clip(np.abs(x) / (W_TOP / 2), 0, 1)
+    return DOME * (1 - u ** 2.4) ** 1.6
+
+
+TOP = H / 2 + DOME
+
+
+def window(grow=0.0, r=2.0):
+    w, h = WIN_R - WIN_L + 2 * grow, WIN_T - WIN_B + 2 * grow
+    return rrect(w, h, r).translate([(WIN_L + WIN_R) / 2, (WIN_B + WIN_T) / 2])
 
 
 def pebble():
@@ -130,9 +153,8 @@ def d_profile(gap=0.0):
     return CrossSection.circle(r, 96) ^ CrossSection.square([4 * r, 4 * r]).translate([-2 * r, flat - 4 * r])
 
 
-def pin():
+def pin(length=PIN_IN_BODY + ANKLE + PIN_IN_SHOE - 0.6):
     """Flat faces +Y here. Printed lying on that flat."""
-    length = PIN_IN_BODY + ANKLE + PIN_IN_SHOE - 0.6
     c = 1.0
     ends = CrossSection.circle(PIN_R, 96).extrude(length)
     cone = (Manifold.cylinder(c, PIN_R - c, PIN_R, 96)
@@ -159,10 +181,10 @@ def body():
     pocket = MODULE_W + 2 * MODULE_GAP
     front -= prism(rrect(pocket, pocket, 3), -SEAM - 1, MODULE_FRONT)
     # window, flared outward so a finger reaches the edge of the picture
-    front -= prism(rrect(WINDOW, WINDOW, 4), -LIP - 1, 1)
+    front -= prism(window(), -LIP - 1, 1)
     flare = Manifold.hull_points(np.vstack([
         np.c_[c.to_polygons()[0], np.full(len(c.to_polygons()[0]), z)]
-        for c, z in ((rrect(WINDOW, WINDOW, 4), -1.6), (rrect(WINDOW + 4, WINDOW + 4, 6), 0.4))]))
+        for c, z in ((window(), -1.6), (window(2, 4), 0.4))]))
     front -= flare
     front -= usb_opening()
     for x, y in SCREWS:
@@ -192,9 +214,10 @@ def body():
         rear += box(*sorted((s * 21, s * 39)), -42, -34, -D + 2.9, -24)
         sock = d_profile(PIN_GAP_BODY).extrude(PIN_IN_BODY + 12)
         rear -= ankle_axis(sock, s, -PIN_IN_BODY)
+    rear -= crest_socket()
 
     # black screen surround: thin on the face, full depth at the window's edge
-    ring = prism(rrect(WINDOW + 8, WINDOW + 8, 8), -0.8, 1) + prism(rrect(WINDOW + 2.4, WINDOW + 2.4, 5), -LIP, 1)
+    ring = prism(window(4, 6), -0.8, 1) + prism(window(1.2, 3), -LIP, 1)
     return {"front": front - ring, "ring": front ^ ring, "rear": rear}
 
 
@@ -235,14 +258,35 @@ def ellipsoid(P, c, r):
 
 def shoe_socket(top, side):
     """D socket from `top` down, its flat facing the viewer once the shoe is toed out."""
+    # the flat faces +Y in d_profile; the viewer is at -Y
+    return loose_socket(PIN_IN_SHOE).rotate([0, 0, 180 - side * TOE_OUT]).translate([0, 0, top - PIN_IN_SHOE])
+
+
+def loose_socket(depth, d_lead=False):
+    """D socket a pin comes out of by hand: open end at Z = depth, crush ribs, flat toward +Y."""
     cs = d_profile(PIN_GAP_SHOE)
-    s = cs.extrude(PIN_IN_SHOE + 10)
+    s = cs.extrude(depth + 10)
     for x in (-1, 1):
         s -= box(x * (PIN_R + PIN_GAP_SHOE) - RIB, x * (PIN_R + PIN_GAP_SHOE) + RIB, -0.5, 0.5, -1, 30)
-    lead = Manifold.cylinder(1.0, PIN_R + PIN_GAP_SHOE, PIN_R + PIN_GAP_SHOE + 1.0, 96).translate([0, 0, PIN_IN_SHOE - 0.6])
-    s += lead
-    # the flat faces +Y in d_profile; the viewer is at -Y
-    return s.rotate([0, 0, 180 - side * TOE_OUT]).translate([0, 0, top - PIN_IN_SHOE])
+    lead = Manifold.cylinder(1.0, PIN_R + PIN_GAP_SHOE, PIN_R + PIN_GAP_SHOE + 1.0, 96).translate([0, 0, depth - 0.6])
+    if d_lead:                                        # no chamfer on the flat side, to keep that wall thick
+        lead ^= cs.extrude(depth + 10)
+    return s + lead
+
+
+def crest_axis(m):
+    """Body frame from a frame where +Z points out of the top of the head and +Y toward the viewer."""
+    return m.rotate([-90, 0, 0]).rotate([0, 180, 0]).translate([0, TOP, CREST_Z])
+
+
+def from_crest(m):
+    """The other way: body frame to the hat frame."""
+    return m.translate([0, -TOP, -CREST_Z]).rotate([0, 180, 0]).rotate([90, 0, 0])
+
+
+def crest_socket():
+    # flat toward the seam: a thicker wall there, and a flat ceiling when the back is printed
+    return crest_axis(loose_socket(PIN_IN_CREST, True).translate([0, 0, -PIN_IN_CREST]))
 
 
 DUCK_TOP = 17.0
