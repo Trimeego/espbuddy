@@ -159,6 +159,12 @@ There's no remote fix for either. Buddies trust the key in their running firmwar
 
 - **The build or tests fail.** Nothing was signed or published. Fix it on the branch, then move the tag to the fixed
   commit (admins only): `git tag -d v1.2.0 && git tag -a v1.2.0 -m "…" && git push origin :refs/tags/v1.2.0 && git push origin v1.2.0`.
+- **The publish job sits in "queued" with no *Review deployments* button.** It happened with v1.1.0: GitHub never
+  offered the approval. Cancel the run and re-run only the publish job (`gh run cancel <run>`, then
+  `gh run rerun <run> --job <publish job id>`). It then waits for approval properly, and uses the firmware the build
+  job already made.
+- **Pins must be real releases.** `esptool` is pinned to a version on PyPI (5.1.0); the copy PlatformIO bundles has its
+  own number (5.1.2) that pip can't install.
 - **The workflow didn't start.** Check the tag was pushed (`git ls-remote origin 'refs/tags/v*'`) and the tagged commit
   is on a branch on GitHub.
 - **A bad release is out.** Buddies never install an older version, so deleting the release doesn't take it back from
