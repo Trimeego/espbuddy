@@ -4,7 +4,7 @@
 a backup as well, because only the first signature counts; the key is a file in `~/.config/espbuddy/keys`, not the
 keychain. Phases 2 to 4 built, 2026-12-07; `test/self_update.py` passes on the maker's Buddy against releases served
 from the Mac (refusals, an interrupted download, a failed trial going back, an install through the MCP tools). Not yet
-tried on a device: the night window, and a real GitHub release (the `v1.0.1` dry run). Phases 5 and 6 not started. The
+tried on a device: the night window, and a real GitHub release (the `v1.0.1` dry run). Phase 5 done, 2026-12-07: the README's Updates section with recovery steps, and `docs/api.md`'s update endpoints; `docs/releasing.md` covers the maker's side. v1.0.1, v1.1.0 and v1.1.1 were released this way. Phase 6 not started. The
 maker's questions are settled (see the end).
 
 ## Context

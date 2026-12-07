@@ -57,7 +57,8 @@ def restore(settings, shown):
 
 
 atexit.register(restore, json.loads(get("settings")), json.loads(get("state")))
-examples = [line for block in re.findall(r"```sh\n(.*?)```", "".join((ROOT / "docs" / f).read_text() for f in ("api.md", "guide.md")), re.S) for line in block.strip().split("\n")]
+examples = [line for block in re.findall(r"```sh\n(.*?)```", "".join((ROOT / "docs" / f).read_text() for f in ("api.md", "guide.md")), re.S) for line in block.strip().split("\n")
+            if line.startswith("curl")]  # not setup commands, such as claude mcp add, that change this computer
 for line in examples:
     line = line.replace("night_owl", "api_test_owl")  # someone may have a Night Owl
     run = subprocess.run(line.replace("curl", "curl -sS --fail-with-body -m 15", 1), shell=True, capture_output=True)

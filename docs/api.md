@@ -245,6 +245,8 @@ curl -X PATCH --json '{"brightness":60,"default_character":"alley_cat"}' http://
 | `buddy_mode` | `true` for buddy mode: Buddy keeps its own day and plays when touched while no program is using the display. Off by default. Its day needs `time_zone`; until one is set, idle sleep works as usual |
 | `wake_time`, `bedtime` | Buddy mode's day, in minutes after local midnight: 420 (7:00) and 1290 (21:30) by default. They must differ; a bedtime after midnight works |
 | `time_zone` | The place's time zone, such as `"America/Chicago"`, for local time. `""`, the default, is UTC. The app sets it with the place. The device sets its clock from the internet whenever it is online |
+| `auto_update` | `false` to stop installing new releases by itself at night. On by default. It still checks, and [`/api/update/install`](#updates) installs |
+| `update_manifest` | Another release manifest to check, `http` or `https`, for trying a pre-release. `""`, the default, follows the latest release. What it points to must still be signed |
 
 If any value is wrong, nothing changes.
 
@@ -269,6 +271,63 @@ The device goes back to its old Wi-Fi if the new one does not work. `GET /api/wi
 `first-run` forgets the Wi-Fi, the password, the place and every setting, but keeps saved characters, and restarts into the first run, where the duck walks a new owner through setup. With `"ship": true` it then dozes until a touch, as a device packed for its owner. `doze` turns the screen and Wi-Fi off until a touch, or until `wake_after_s` seconds pass (0, the default, for never). Both answer before they act, and then the device cannot be reached for a while.
 
 Firmware is checked before it is used, and the device answers nothing else while it arrives. Then it restarts. `GET /api/info` gives the running `build`, and `on_trial` while new firmware proves itself. If it fails, the device returns to the firmware before.
+
+## Updates
+
+The device checks GitHub's latest release about once a day and installs a newer one at night by itself. Only firmware
+signed with the maker's key installs. These three need no password:
+
+```sh
+curl http://espbuddy.local/api/update                # what it knows
+curl -X POST http://espbuddy.local/api/update/check  # check now, waiting up to 8 seconds
+```
+
+```text
+curl -X POST http://espbuddy.local/api/update/install  # install the latest release now
+```
+
+```json
+{
+  "running": "1.1.0", "build": "914dcd4c", "state": "available", "progress": 0, "error": "",
+  "latest": {"version": "1.1.1", "notes": "Updates install at night even without a weather place", "size": 2580480},
+  "available": true, "checked_s": 42, "automatic": true, "failed_version": "",
+  "last_update": {"version": "1.1.0", "notes": "Focus time you can start from the display"}
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `running`, `build` | The firmware's version, and its build as `/api/info` gives it |
+| `state` | `idle`, `checking`, `available`, `downloading`, `installing` or `error` |
+| `progress` | Percent downloaded, while `downloading` |
+| `error` | Why the last check or install failed, such as "There is no release yet"; `""` otherwise |
+| `latest` | The newest release it knows of, or `null` before the first check |
+| `available` | Whether `latest` is newer than `running` and hasn't failed here before |
+| `checked_s` | Seconds since the last check, or -1 if none since it started |
+| `automatic` | The `auto_update` setting |
+| `manifest_url` | Only while `update_manifest` points somewhere else |
+| `failed_version` | A version that didn't start properly here, so it went back. It waits for a newer one |
+| `last_update` | The update that brought this firmware, or `null` |
+
+**When it checks:** 10 minutes after starting, then every 24 hours plus up to an hour, chosen at random so devices
+spread out. A failed check tries again in an hour. It asks for
+`https://github.com/Trimeego/espbuddy/releases/latest/download/manifest.json`, sending only its version, as
+`User-Agent: ESPBuddy/1.1.0`.
+
+**When it installs by itself:** between 02:00 and 05:00 local time (UTC without a `time_zone`), or during buddy mode's
+night, once nobody has used the display for 30 minutes. Never during setup, a doze, focus time, or while something
+holds the display or a program's face shows.
+
+**Installing:** `install` answers at once with the state, then downloads with the face showing its progress, checks the
+signature and restarts, about a minute later. It answers `409` with `cannot_install` and the reason when it can't: it is
+up to date, it hasn't checked yet, the version failed here before, an update is already installing, setup or focus time
+is on, someone holds the display, or the last update is still on trial. Any problem with the download (an older version, one the release doesn't name,
+the wrong size, a cut-off download, or a missing or wrong signature) leaves `state` at `error`, and the firmware running
+as it was.
+
+After the restart the new firmware has 20 seconds to start properly; if it doesn't, the device goes back to the one
+before and records it in `failed_version`. For the release workflow and testing pre-releases, see
+[docs/releasing.md](releasing.md).
 
 ## Show a character to your users
 
