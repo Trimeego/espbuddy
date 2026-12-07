@@ -1,0 +1,151 @@
+---
+title: "Implementation Plan: Game day"
+version: 0.1
+date: 2026-12-07
+source_trd: docs/espbuddy-trd.md
+status: proposed
+---
+
+# Implementation Plan: Game day
+
+**Buddy watches the game with you.** The owner picks their teams. On game day Buddy looks forward to kickoff, wears the
+team's colors, gets more nervous as the score tightens, celebrates every score with you and is crushed by the other
+side's. The score sits under the face. At the final whistle it throws a party or sulks, briefly.
+
+It is the second source of **happenings**, the layer the [sky plan](sky-plan.md) introduces: something in the world, at a
+time, that Buddy reacts to. The sky plan builds the layer; this plan adds what games need from it (below), and they are
+designed together.
+
+| Phase | What you can do at the end | Size |
+|---|---|---|
+| 0. Game logic | Feed the host tests a recorded game and get every score, lead change and the final, with tension rising and falling | M |
+| 1. A game on the face | Replay a recorded game on the device at 20× speed and watch Buddy live through it | M |
+| 2. Live games | Follow a real game on the device, with `GET /api/games` and an MCP tool | M |
+| 3. The app | Pick teams from a phone, set the TV delay, choose spoiler-free | S–M |
+| 4. Team colors and catch-up | See Buddy in team colors, and hear the result after focus time | S |
+| 5. Docs and release | Read about it in the guide; ship it | S |
+
+## What Buddy does
+
+| When | Face | Caption |
+|---|---|---|
+| The hour before | eager, glancing at the clock now and then | *Giants vs Eagles · 1:00* |
+| Kickoff | excited, bounce | *Here we go!* |
+| Play, comfortable lead | content, relaxed | *NYG 21–7 PHI · Q3 8:12* |
+| Play, close and late | nervous, rising toward scared as time runs out | *NYG 21–20 PHI · Q4 1:48* |
+| Our team scores | excited at 1, bounce, for 8 seconds | *TOUCHDOWN! 28–20* |
+| They score | sad or frustrated, sigh | *Ugh. 21–27* |
+| Lead changes hands | surprised, startle | |
+| Halftime | bored, a yawn | *Halftime · 14–10* |
+| Overtime | panic, held | *OVERTIME* |
+| Win | a celebration like focus time's, then proud for the evening | *WE WIN! 31–27* |
+| Loss | sad for a minute, then a gentle *next time* | |
+
+The faces come from the character's own states, so they work on any character. A message from a program still shows
+first (durable decision 4).
+
+## Durable Decisions
+
+1. **Off until the owner picks a team.** Settings hold up to three teams, each a league and a team id. Nothing is
+   fetched without one.
+2. **Scores come from a source adapter, ESPN's public scoreboard first.**
+   - ESPN's site API (`site.api.espn.com/apis/site/v2/sports/{sport}/{league}/scoreboard`) covers every major US league
+     and the big soccer leagues in one JSON shape, without a key. Checked 2026-12-07: NFL 244 KB, NBA 83 KB, Premier
+     League 36 KB, a team's season schedule 329 KB; each has team colors and the game's state, period and clock.
+   - It is **unofficial and undocumented**. It can change or be blocked at any time, and ESPN grants no terms for it.
+     So the source sits behind one small interface, `games::Source`, the docs say plainly where scores come from, and the
+     app says *"Scores from ESPN, unofficial"*.
+   - Leagues with their own public feeds, the NHL (`api-web.nhle.com`) and MLB (`statsapi.mlb.com`), can be second
+     adapters if ESPN stops working. Keyed services (football-data.org, API-Football) need an owner's key and come later.
+3. **Programs can be the source too.** `POST /api/happenings` takes a game state from anywhere: a script, Home Assistant,
+   a league's own feed. The device's own fetching is a convenience, not the only way in.
+4. **Games are happenings, so they follow the layer's rules.** Programs' messages win while they show; focus time blocks
+   everything; `help` and `error` aren't covered; a doze or buddy mode's night doesn't wake for a game.
+5. **The TV is behind, so Buddy can wait.** Streams run 30 seconds to two minutes behind the real game. A setting,
+   `games_delay` (0–180 s), holds every reaction back by that much so Buddy doesn't cheer before the TV shows the goal.
+6. **Spoiler-free mode.** For someone recording the game: Buddy shows no scores and no reactions until the owner taps
+   *Show me*. The pregame anticipation still plays, without a result.
+7. **Poll only during games.** The schedule is checked once a day with spread, like updates. A game's league scoreboard
+   is polled every 30 seconds from 10 minutes before the start until the game is final, and never otherwise. That's
+   about 300 requests a game (25 to 75 MB, depending on the league's scoreboard size), each parsed through an ArduinoJson filter so only the needed fields reach memory.
+8. **Tension is computed, not fetched.** A small model per sport turns score margin and time left into a tension from 0
+   to 1: a one-score game in the last minutes is near 1, a blowout near 0. It drives the face's intensity.
+
+## What games need from the happenings layer
+
+The sky plan's layer has to support these, checked before its phase 1 is merged:
+
+- **An unknown end.** A game ends when the source says final, not at a known time. A happening's end is optional.
+- **Updates while it plays.** The score and clock change; the source updates the happening rather than replacing it.
+- **Moments.** Short reactions inside a happening (a score, a lead change) that play over its steady face and return.
+- **A steady face that changes.** Tension moves the resting face of the happening within its state and intensity.
+- **A look.** A happening can lend the character palette colors for its duration (team colors), which end with it.
+- **Catch-up.** A happening that changes while it can't show (focus time, a program's face) is summarized when it can:
+  *"While you focused: Giants won, 24–17!"*
+- **Several at once.** Two games, or a game and a space-station pass. The one with the higher priority shows; a pass is
+  short and rare, so it wins over a game and the game resumes.
+
+## Phases
+
+### Phase 0: Game logic
+
+`lib/games`, host-tested, no ESP-IDF:
+
+- `Game`: league, teams (id, abbreviation, colors), state (pre, in, half, final), period, clock, scores, start time.
+- Reading ESPN's scoreboard JSON, with the ArduinoJson filter the device will use, into `Game`s.
+- Events from two successive states: start, our score, their score, lead change, tie, halftime, overtime, final with the
+  result. Robust to a missed poll and to corrections (a score taken back after review).
+- Tension per sport: football, basketball, baseball, hockey, soccer, from margin, period and clock.
+- Tests: recorded timelines of real games, saved as fixtures, including a comeback, an overtime and a score reversed
+  on review.
+
+### Phase 1: A game on the face
+
+- The happenings layer from the sky plan, with the additions above.
+- The director's game happening: anticipation, steady tension face, moments, the final.
+- A test route, `POST /api/games/rehearse`, replays a recorded game at 20× so the whole thing can be watched in a few
+  minutes. Director tests cover moments over a program's message, focus time and catch-up.
+
+### Phase 2: Live games
+
+- `src/games.cpp`: a task like `live_weather`: the daily schedule check, polling during games, the delay queue, back-off.
+- `GET /api/games`: teams followed, next game for each, the live game's state and tension, the last problem.
+- Settings: `games_teams` (up to three of `{league, team}`), `games_delay`, `games_spoilers` (bool), validated in
+  `lib/settings`.
+- MCP: `get_games`, so an agent can say *"the Giants kick off in 20 minutes"* or hold its own faces during a close finish.
+- Night installs wait until a game ends.
+
+### Phase 3: The app
+
+A Game day card: pick a league, then a team from ESPN's team list for it (fetched by the device and passed on, since the
+browser can't call ESPN itself); up to three teams; the TV delay with a hint of what it's for; spoiler-free; the next
+game for each team; and a *Rehearse* button.
+
+### Phase 4: Team colors and catch-up
+
+- On game day, the character borrows the team's color and alternate color for its accent parts, for the game and an hour
+  after it. Characters can opt out in the Lab.
+- Catch-up after focus time, a doze or a long program face: one short summary of what happened.
+
+### Phase 5: Docs and release
+
+The guide, `docs/api.md` (routes, settings, `happening` in the state), the README, the decision record for the
+source choice, measurements (memory while parsing the largest scoreboard, network use per game), and a release.
+
+## Out of Scope
+
+- Betting odds, fantasy scores, play-by-play text and stats.
+- Logos: ESPN serves them, but they are trademarks; Buddy uses colors and abbreviations only.
+- Sports without a team (golf, tennis, racing). The layer allows them later.
+- Paid or keyed score services in the first version.
+
+## Risks
+
+| Risk | Plan |
+|---|---|
+| ESPN changes or blocks the unofficial API | One adapter behind `games::Source`; `POST /api/happenings` as the open way in; NHL and MLB official feeds as fallbacks; the problem shown in `GET /api/games` and the app |
+| Using ESPN's data without terms | Personal, low-volume use, polled only during a followed team's games; no logos; said plainly in the docs and app. Revisit before promoting the feature widely |
+| A 330 KB response exhausts memory | Streamed through an ArduinoJson filter in PSRAM, measured in phase 2; the schedule fetched at most daily |
+| Buddy spoils the game | `games_delay` and spoiler-free mode (durable decisions 5 and 6) |
+| Game faces fight with agents' faces | The layer's rules: programs' messages first, with catch-up afterwards |
+| Polling every 30 seconds costs too much | Only during a followed game; about 300 requests and 25 to 75 MB a game, measured and documented |

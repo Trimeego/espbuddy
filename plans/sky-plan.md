@@ -42,8 +42,11 @@ Phases run in order. Phase 3 can start once phase 2's API is settled.
 3. **A happening is a new, general kind of face: something in the world, at a time.** The director gets one layer for
    it, between programs' messages and the resting face. The sky is the first source; game day (see the end) will be the
    second, so the layer must not know about orbits.
-   - A happening has a time it starts and ends, a lead-in (anticipation before it starts), a face, a gaze that can
-     change while it plays, a caption that can count down, and a priority.
+   - A happening has a time it starts and, if known, ends; a lead-in (anticipation before it starts); a face; a gaze
+     that can change while it plays; a caption that can count down; and a priority.
+   - Game day needs more of it: updates while it plays, short moments inside it, borrowed colors, catch-up after
+     focus time, and several at once. They are listed in
+     [the game day plan](game-day-plan.md#what-games-need-from-the-happenings-layer) and built in this plan's phase 1.
    - Programs' messages still win while they show; a happening plays under them and comes back when they end, if
      there's time left.
    - Focus time refuses happenings like everything else; Buddy never interrupts focus for the sky.
@@ -163,5 +166,5 @@ button plays the made-up pass.
 The same happenings layer carries a second idea: **Buddy watches the game with you.** The owner picks a team; during
 its games Buddy gets more nervous as the score tightens, celebrates its goals and is crushed by the other side's, and
 shows the score as a caption. It needs a score source (ESPN's public scoreboard JSON is unofficial; a sanctioned one
-needs choosing), a team picker in the app, and scores polled only while a game is on. It gets its own plan once the sky
-has proven the layer.
+needs choosing), a team picker in the app, and scores polled only while a game is on. Its plan is
+[game-day-plan.md](game-day-plan.md).
