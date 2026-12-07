@@ -51,4 +51,21 @@ void draw_notice(Canvas &canvas, Character character, Pose pose, double t, const
 void draw_card(Canvas &canvas, Character character, Pose pose, double t, std::string_view title, const std::vector<std::string> &lines,
                int modules, const uint8_t *dark, int quarter_turns = 0);
 
+// Focus time's controls, in upright pixels: the picker of lengths that a long press opens, and the close button that
+// shows while focusing. The director tests touches against the same boxes, with some slack for fingers.
+struct Box {
+  float x, y, w, h;
+  bool contains(Point p, float slack = 0) const { return p.x >= x - slack && p.x < x + w + slack && p.y >= y - slack && p.y < y + h + slack; }
+};
+inline constexpr int kFocusMinutes[4] = {10, 25, 45, 60};
+inline constexpr Box kFocusClose = {380, 20, 80, 80};
+inline constexpr float kFocusCloseSlack = 20;  // a finger anywhere in the corner counts
+Box focus_button(int i);  // for kFocusMinutes[i], 0 to 3
+// A point on the panel, turned upright as the drawing is.
+Point upright(Point at, int quarter_turns);
+// The picker, in place of the face.
+void draw_focus_picker(Canvas &canvas, const Character &character, int quarter_turns = 0);
+// The close button, after draw().
+void draw_focus_close(Canvas &canvas, const Character &character);
+
 }  // namespace face

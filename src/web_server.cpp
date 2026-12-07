@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <new>
 #include <string>
@@ -25,6 +26,7 @@
 #include "pages.gen.h"
 #include "png.h"
 #include "saved.h"
+#include "self_update.h"
 #include "settings.h"
 #include "stage.h"
 #include "touch.h"
@@ -171,9 +173,27 @@ esp_err_t get_state(httpd_req_t *request) {
   return send(request, "200 OK", body);
 }
 
+// Focus time (Director::focus_blocks): programs may not change the face. Answers 423, and returns true, if they may not now.
+bool refused_for_focus(httpd_req_t *request) {
+  std::string why;
+  std::optional<double> blocks;
+  stage::with_director([&](Director &d, double now) {
+    why = d.focus_refusal(now);
+    blocks = d.focus_blocks(now);
+  });
+  if (why.empty()) return false;
+  JsonDocument body;
+  body["error"]["code"] = "focus";
+  body["error"]["message"] = why;
+  body["error"]["retry_after_s"] = static_cast<int64_t>(std::ceil(blocks.value_or(0)));
+  send(request, "423 Locked", body);
+  return true;
+}
+
 esp_err_t post_express(httpd_req_t *request) {
   JsonDocument message, body;
   if (!read_body(request, message)) return ESP_OK;
+  if (refused_for_focus(request)) return ESP_OK;
   std::vector<Problem> warnings;
   std::optional<Problem> problem;
   stage::with_director([&](Director &d, double now) {
@@ -198,6 +218,10 @@ esp_err_t post_mcp(httpd_req_t *request) {
   tools.express = [](JsonObjectConst message, JsonObject state, std::vector<Problem> &warnings) {
     std::optional<Problem> problem;
     stage::with_director([&](Director &d, double now) {
+      if (const std::string why = d.focus_refusal(now); !why.empty()) {
+        problem = Problem{"focus", why};
+        return;
+      }
       problem = d.express(message, now, warnings);
       if (!problem) d.write_state(state, now);
     });
@@ -211,6 +235,16 @@ esp_err_t post_mcp(httpd_req_t *request) {
       item["name"] = e.name;
       item["blurb"] = e.blurb;
     }
+  };
+  tools.check_updates = [](JsonObject update) {
+    const bool done = self_update::check(8000);
+    self_update::write(update);
+    return done;
+  };
+  tools.install_update = [](JsonObject update) {
+    const std::string why = self_update::install();
+    self_update::write(update);
+    return why;
   };
   const mcp::Reply reply = mcp::handle(text, tools);
   if (reply.status == 202) {
@@ -229,6 +263,7 @@ esp_err_t get_mcp(httpd_req_t *request) {
 
 // Closes the eyes, as a two-finger swipe down does, or opens them, as a tap does.
 esp_err_t sleep_or_wake(httpd_req_t *request) {
+  if (request->method == HTTP_POST && refused_for_focus(request)) return ESP_OK;
   JsonDocument body;
   stage::with_director([&](Director &d, double now) {
     d.close_eyes(request->method == HTTP_POST, now);
@@ -240,6 +275,7 @@ esp_err_t sleep_or_wake(httpd_req_t *request) {
 esp_err_t post_demo(httpd_req_t *request) {
   JsonDocument options, body;
   if (request->content_len > 0 && !read_body(request, options)) return ESP_OK;
+  if (refused_for_focus(request)) return ESP_OK;
   std::vector<Problem> warnings;
   stage::with_director([&](Director &d, double now) {
     d.play_demo(options.as<JsonObjectConst>(), now, warnings);
@@ -402,6 +438,7 @@ esp_err_t get_weather(httpd_req_t *request) {
 esp_err_t post_weather(httpd_req_t *request) {
   JsonDocument message;
   if (!read_body(request, message)) return ESP_OK;
+  if (refused_for_focus(request)) return ESP_OK;
   const Settings settings = load_settings();
   const char *condition = message["condition"] | "";
   std::optional<face::Sky> sky = weather::typical_sky(condition);
@@ -420,6 +457,32 @@ esp_err_t post_weather(httpd_req_t *request) {
   }
   stage::set_manual_weather(sky, ms / 1000);
   return get_weather(request);
+}
+
+// Focus time: POST starts it ({"minutes", "caption"}), or starts it over; DELETE ends it early, without celebrating.
+esp_err_t post_focus(httpd_req_t *request) {
+  JsonDocument message, body;
+  if (request->content_len > 0 && !read_body(request, message)) return ESP_OK;
+  const JsonVariantConst minutes = message["minutes"], caption = message["caption"];
+  if (!minutes.isNull() && (!minutes.is<double>() || !(minutes.as<double>() >= 1 && minutes.as<double>() <= 180)))
+    return fail(request, "422 Unprocessable Content", "invalid", "must be a number of minutes from 1 to 180", "minutes");
+  std::string words = caption | "";
+  if (!caption.isNull() && (!caption.is<const char *>() || words.size() > 64))
+    return fail(request, "422 Unprocessable Content", "invalid", "must be text of at most 64 bytes", "caption");
+  stage::with_director([&](Director &d, double now) {
+    d.start_focus((minutes | 25.0) * 60, words, now);
+    d.write_state(body.to<JsonObject>(), now);
+  });
+  return send(request, "200 OK", body);
+}
+
+esp_err_t delete_focus(httpd_req_t *request) {
+  JsonDocument body;
+  stage::with_director([&](Director &d, double now) {
+    d.end_focus(now);
+    d.write_state(body.to<JsonObject>(), now);
+  });
+  return send(request, "200 OK", body);
 }
 
 esp_err_t delete_weather(httpd_req_t *request) {
@@ -520,6 +583,27 @@ esp_err_t post_update(httpd_req_t *request) {
   esp_restart();
 }
 
+// Self-update (src/self_update.cpp): what it knows, check now, install the latest release now. Installing the
+// official release needs no password: only a newer release signed by the maker installs.
+esp_err_t get_update(httpd_req_t *request) {
+  JsonDocument body;
+  self_update::write(body.to<JsonObject>());
+  return send(request, "200 OK", body);
+}
+
+esp_err_t check_update(httpd_req_t *request) {
+  self_update::check(8000);
+  return get_update(request);
+}
+
+esp_err_t install_update(httpd_req_t *request) {
+  if (const std::string why = self_update::install(); !why.empty()) return fail(request, "409 Conflict", "cannot_install", why);
+  httpd_resp_set_status(request, "202 Accepted");
+  JsonDocument body;
+  self_update::write(body.to<JsonObject>());
+  return send(request, "202 Accepted", body);
+}
+
 // Forgets everything that setup and use add, but keeps the characters, so the first run plays again. With "ship",
 // the device then dozes until a touch, as when it is packed for shipping.
 esp_err_t replay_first_run(httpd_req_t *request) {
@@ -608,6 +692,8 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_GET, "/api/weather", get_weather},
       {HTTP_POST, "/api/weather", post_weather},
       {HTTP_DELETE, "/api/weather", delete_weather},
+      {HTTP_POST, "/api/focus", post_focus},
+      {HTTP_DELETE, "/api/focus", delete_focus},
       {HTTP_GET, "/api/settings", get_settings},
       {HTTP_PATCH, "/api/settings", patch_settings},
       {HTTP_GET, "/api/wifi", get_wifi},
@@ -615,6 +701,9 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_PUT, "/api/wifi", put_wifi, true},
       {HTTP_PUT, "/api/password", put_password, true},
       {HTTP_POST, "/api/update", post_update, true},
+      {HTTP_GET, "/api/update", get_update},
+      {HTTP_POST, "/api/update/check", check_update},
+      {HTTP_POST, "/api/update/install", install_update},
       {HTTP_POST, "/api/factory-reset", factory_reset, true},
       {HTTP_POST, "/api/first-run", replay_first_run, true},
       {HTTP_POST, "/api/doze", post_doze, true},

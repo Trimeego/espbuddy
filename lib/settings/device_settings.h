@@ -24,6 +24,9 @@ struct Settings {
   // Buddy mode: a life of its own while nobody sends anything. Its day needs the time zone, which comes with a place.
   bool buddy_mode = false;
   int wake_time = 7 * 60, bedtime = 21 * 60 + 30;  // minutes after local midnight
+  // Self-update (plans/self-update-plan.md): installs new releases by itself at night. Off, it still checks.
+  bool auto_update = true;
+  std::string update_manifest;  // another release manifest, http or https, from the maker page, for testing; "" for GitHub's latest
 };
 
 // Changes the settings that `in` names. On a problem, returns it and changes nothing.

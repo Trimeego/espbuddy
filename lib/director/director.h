@@ -67,6 +67,21 @@ class Director {
   // Two fingers close the eyelids by moving down, and open them by moving up. A tap also opens them.
   void touch(std::optional<face::Point> finger, int quarter_turns, double now, std::optional<face::Point> second = {});
 
+  // Focus time: a focused face that counts down its minutes, then celebrates. Programs can't change the face meanwhile,
+  // nor in the first kCelebrate seconds of the celebration: the stage refuses them, using focus_blocks(). Touches do
+  // nothing then, except a tap on the close button, which ends it, or any tap during the celebration. A long press, one
+  // finger held still, opens a picker of lengths on the display, while allow_picker.
+  enum class Focus { none, picking, focusing, celebrating };
+  static constexpr double kCelebrate = 10, kLongPress = 1.5, kPickerTimeout = 20, kCelebrationStays = 600;
+  Focus focus() const { return focus_.phase; }
+  void start_focus(double seconds, std::string caption, double now);
+  void end_focus(double now);  // early, without celebrating
+  // How many seconds until programs may change the face again, or none if they may now.
+  std::optional<double> focus_blocks(double now) const;
+  void allow_picker(bool allowed) { picker_allowed_ = allowed; }
+  // Why a program can't change the face now, in words for people, or "" if it can.
+  std::string focus_refusal(double now) const;
+
   // The body of GET /api/state.
   void write_state(JsonObject out, double now) const;
 
@@ -105,6 +120,9 @@ class Director {
   static bool read_steps(JsonVariantConst value, float intensity, std::vector<Step> &steps, std::vector<Problem> &warnings);
   Now current(double now) const;
   void move_lids(float height, double now);  // of two fingers, in pixels from the top
+  bool focus_touch(std::optional<face::Point> finger, int quarter_turns, double now, bool two);  // whether focus took it
+  void celebrate(double now);
+  std::string focus_words(double now) const;  // the countdown under the face
   void wake(double now);    // to neutral, because what showed before is old
   void expire(double now);  // moves on from a face whose time is up
   void show(double now);
@@ -163,6 +181,17 @@ class Director {
   void play(face::State state, float intensity, double seconds, double now);
   bool touch_toys(double now);  // when a finger lifts; whether a toy played
   bool shut_ = false, by_touch_ = false;
+  struct {
+    Focus phase = Focus::none;
+    double started = 0, ends = 0, opened = 0;  // ends: when focusing ends, then when the celebration began
+    std::string caption;
+  } focus_;
+  struct {
+    bool down = false, two = false, swallow = false;  // swallow: the long press that opened the picker
+    double since = 0;
+    face::Point at = {};
+  } press_;  // a touch while focus is on
+  bool picker_allowed_ = true;
   std::string holder_;      // the caller holding the display,
   double held_until_ = 0;   // until then
   JsonDocument waiting_;    // the newest message that came during the hold, or null

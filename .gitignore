@@ -13,3 +13,6 @@ node_modules/
 __pycache__/
 # Things only built on the maker's own computer, such as branded hats
 enclosure/private/
+
+# Firmware signing keys never belong in the repo
+*.pem

@@ -644,7 +644,97 @@ void buddy_touch() {
   CHECK(plain.get("state") == "neutral" && plain.get("playing") == "false");
 }
 
+// Focus time: a long press opens the picker, a length starts it, nothing but the close button interrupts it, and it
+// ends with a celebration that programs can't replace for its first seconds.
+std::string focus(Device &d, const char *key = "phase") {
+  JsonDocument doc;
+  d.director.write_state(doc.to<JsonObject>(), d.now);
+  return doc["focus"].isNull() ? "none" : doc["focus"][key].as<std::string>();
+}
+// Where a point of the upright picture is on the panel, turned `turns` quarters.
+face::Point panel(face::Point up, int turns) { return face::upright(up, (4 - turns) & 3); }
+void press(Device &d, face::Point at, double seconds, int turns = 0) {
+  for (double t = 0; t < seconds; t += .1) d.director.touch(at, turns, d.now), d.wait(.1);
+  d.director.touch({}, turns, d.now);
+}
+face::Point middle(face::Box b) { return {b.x + b.w / 2, b.y + b.h / 2}; }
+
+void focusing() {
+  Device d;
+  d.director.set_idle(60);
+  press(d, {240, 240}, 1);
+  CHECK(focus(d) == "none");  // a second is not a long press
+  for (double t = 0; t < 1.7; t += .025) d.director.touch(face::Point{240.f + (static_cast<int>(t * 40) % 2 ? 1.5f : -1.5f), 240}, 0, d.now), d.wait(.025);
+  d.director.touch({}, 0, d.now);
+  CHECK(focus(d) == "picking");  // a finger wobbling a little is still; lifting from it pressed nothing
+  CHECK(d.director.focus_blocks(d.now).has_value());
+  press(d, middle(face::focus_button(1)), .2);
+  CHECK(focus(d) == "focusing" && d.get("state") == "focused" && focus(d, "seconds") == "1500");
+  CHECK(d.get("caption") == "25 min · Focus time" && d.get("caller") == "Focus time");
+  d.wait(61);
+  CHECK(d.get("caption") == "24 min · Focus time");
+
+  // Nothing else interrupts: taps, strokes, two fingers closing the eyes, idle sleep, the weather.
+  for (int i = 0; i < 7; i++) press(d, {240, 300}, .1);
+  for (float y = 150; y < 400; y += 20) d.director.touch(face::Point{200, y}, 0, d.now, face::Point{280, y}), d.wait(.05);
+  d.director.touch({}, 0, d.now);
+  d.director.set_weather(weather::Conditions{face::Condition::rain, std::nullopt}, d.now, true);
+  d.wait(600);
+  CHECK(focus(d) == "focusing" && d.get("state") == "focused" && d.get("asleep") == "false" && d.get("eyes_closed") == "false");
+  CHECK(d.get("playing") == "false");
+  // The close button ends it early, without celebrating.
+  press(d, middle(face::kFocusClose), .2);
+  CHECK(focus(d) == "none" && d.get("state") == "neutral" && !d.director.focus_blocks(d.now));
+
+  // To the end: a celebration that programs wait out, then they may replace it.
+  d.send(R"({"state":"thinking","hold_ms":60000,"caller":"Live"})").send(R"({"state":"sad","caller":"Waiting"})");
+  d.director.start_focus(120, "Writing", d.now);
+  CHECK(d.get("held_by") == "null" && d.get("waiting") == "null" && d.get("caption") == "2 min · Writing");
+  CHECK(std::lround(*d.director.focus_blocks(d.now)) == 130);
+  d.wait(121);
+  CHECK(focus(d) == "celebrating" && d.get("state") == "excited" && d.get("caption") == "Focus done!");
+  CHECK(d.director.focus_blocks(d.now) && focus(d, "blocks_s") == "10");
+  d.wait(10);
+  CHECK(!d.director.focus_blocks(d.now) && focus(d) == "celebrating");  // still showing, but no longer protected
+  d.send(R"({"state":"curious"})");
+  CHECK(focus(d) == "none" && d.get("state") == "curious");
+
+  // A tap puts the celebration away; it also goes by itself after ten minutes.
+  d.director.start_focus(60, "", d.now);
+  d.wait(61);
+  press(d, {100, 100}, .1);
+  CHECK(focus(d) == "none" && d.get("state") == "neutral");
+  d.director.start_focus(60, "", d.now);
+  d.wait(61).wait(Director::kCelebrationStays);
+  CHECK(focus(d) == "none" && d.get("state") == "neutral");
+
+  // The picker closes with its button, or by itself, and stays shut while the stage says so.
+  press(d, {240, 240}, 1.7);
+  press(d, middle(face::kFocusClose), .2);
+  CHECK(focus(d) == "none");
+  press(d, {240, 240}, 1.7);
+  d.wait(Director::kPickerTimeout);
+  CHECK(focus(d) == "none");
+  d.director.allow_picker(false);
+  press(d, {240, 240}, 2);
+  CHECK(focus(d) == "none");
+  d.director.allow_picker(true);
+
+  // Turned, the buttons are where they are drawn.
+  for (int turns = 0; turns < 4; turns++) {
+    Device t;
+    press(t, {240, 240}, 1.7, turns);
+    press(t, panel(middle(face::focus_button(3)), turns), .2, turns);
+    CHECK(focus(t) == "focusing" && focus(t, "seconds") == "3600");
+    press(t, panel(middle(face::focus_button(0)), turns), .2, turns);  // not a button now
+    CHECK(focus(t) == "focusing");
+    press(t, panel({face::kFocusClose.x + face::kFocusClose.w + 10, face::kFocusClose.y - 10}, turns), .2, turns);  // the corner's slack
+    CHECK(focus(t) == "none");
+  }
+}
+
 int main() {
+  focusing();
   buddy_day();
   buddy_old_faces();
   buddy_touch();

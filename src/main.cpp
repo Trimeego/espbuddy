@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "esp_netif_sntp.h"
 #include "live_weather.h"
+#include "self_update.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
@@ -89,6 +90,7 @@ extern "C" void app_main() {
   esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
   esp_netif_sntp_init(&sntp);
   live_weather::start();
+  self_update::start();
   apply_settings(settings);
   start_web_server(characters);
   doze::start();

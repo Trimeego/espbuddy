@@ -995,4 +995,55 @@ void draw_card(Canvas &c, Character ch, Pose pose, double t, std::string_view ti
   }
 }
 
+namespace {
+
+// Black or white, whichever reads on the character's background.
+Color ink_on(const Character &ch) {
+  const Color bg = ch.palette.bg;
+  return bg.r * 299 + bg.g * 587 + bg.b * 114 > 140000 ? Color{0, 0, 0} : Color{255, 255, 255};
+}
+
+}  // namespace
+
+Box focus_button(int i) { return {i % 2 ? 250.f : 50.f, i / 2 ? 290.f : 130.f, 180, 140}; }
+
+Point upright(Point at, int quarter_turns) {
+  // The steps of Canvas::begin, backwards, as touched() takes them.
+  float x = at.x - 240, y = at.y - 240;
+  for (int i = 0; i < (quarter_turns & 3); i++) std::swap(x, y), y = -y;
+  return {x + 240, y + 240};
+}
+
+void draw_focus_close(Canvas &c, const Character &ch) {
+  const Color ink = ink_on(ch);
+  const Box b = kFocusClose;
+  const float cx = b.x + b.w / 2, cy = b.y + b.h / 2, r = b.w / 2 - 6, arm = r * .45f;
+  dot(c, cx, cy, r, ch.palette.bg);
+  c.begin_path();
+  c.ellipse(cx, cy, r, r, 0, kTau);
+  c.stroke(ink, 4);
+  c.begin_path();
+  c.move_to(cx - arm, cy - arm);
+  c.line_to(cx + arm, cy + arm);
+  c.move_to(cx + arm, cy - arm);
+  c.line_to(cx - arm, cy + arm);
+  c.stroke(ink, 6);
+}
+
+void draw_focus_picker(Canvas &c, const Character &ch, int quarter_turns) {
+  const Color ink = ink_on(ch);
+  c.begin(ch.palette.bg, quarter_turns);
+  centered(c, "Focus for…", 215, 92, 40, ink);
+  for (int i = 0; i < 4; i++) {
+    const Box b = focus_button(i);
+    c.begin_path();
+    c.round_rect(b.x, b.y, b.w, b.h, 28);
+    c.stroke(ink, 5);
+    centered(c, std::to_string(kFocusMinutes[i]), b.x + b.w / 2, b.y + 82, 64, ink);
+    centered(c, "minutes", b.x + b.w / 2, b.y + 118, 24, ink);
+  }
+  centered(c, "Tap a length to start", 240, 466, 22, ink);
+  draw_focus_close(c, ch);
+}
+
 }  // namespace face
