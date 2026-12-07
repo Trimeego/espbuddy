@@ -7,12 +7,24 @@
 #include <vector>
 
 #include "director.h"
+#include "first_run.h"
 #include "weather.h"
 
 namespace stage {
 
-// Starts drawing, with the character called `id`. The display must be ready.
-void start(const Characters &characters, std::string_view id);
+// Starts drawing, with the character called `id`. The display must be ready. Unless `set_up`, the first run walks
+// the owner through setup. `parked`: dozing from the start, as a device packed for shipping, so nothing shows.
+void start(const Characters &characters, std::string_view id, bool set_up, bool parked);
+
+// What the network is doing, for the first run.
+void set_setup(const Setup &setup);
+// Whether the first run is in progress.
+bool first_run();
+
+// For a doze: stops drawing, with the backlight off, and returns once nothing draws.
+void pause();
+// After the panel starts again: draws whole pictures again, opens the eyes, and picks up the first run where it was.
+void resume();
 
 // Lines to show under the face instead of the caption. None to go back to it.
 void set_notice(const std::vector<std::string> &lines);
@@ -21,6 +33,8 @@ void set_orientation(int degrees);
 
 // In percent. The backlight is dimmer than this while the face sleeps.
 void set_brightness(int percent);
+// Whether a time zone is set, so the local time means something to buddy mode.
+void set_zone_known(bool known);
 
 // Where a finger is on the panel, and another if there are two. None once they lift.
 void touch(std::optional<face::Point> finger, std::optional<face::Point> second = {});

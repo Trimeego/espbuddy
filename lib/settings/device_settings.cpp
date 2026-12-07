@@ -18,6 +18,8 @@ constexpr struct {
     {"orientation", &Settings::orientation, 0, 270, 90},
     {"brightness", &Settings::brightness, 5, 100, 1},
     {"idle_minutes", &Settings::idle_minutes, 0, 1440, 1},
+    {"wake_time", &Settings::wake_time, 0, 1439, 1},
+    {"bedtime", &Settings::bedtime, 0, 1439, 1},
 };
 
 bool valid_name(std::string_view name) {
@@ -76,9 +78,9 @@ std::optional<Problem> read_settings(JsonObjectConst in, Settings &settings) {
   for (const JsonPairConst pair : in) {
     const std::string key = pair.key().c_str(), text = pair.value() | "";
     if (key == "weather_units") continue;
-    if (key == "weather" || key == "weather_reactions") {
+    if (key == "weather" || key == "weather_reactions" || key == "buddy_mode") {
       if (!pair.value().is<bool>()) return Problem{key, "must be true or false"};
-      (key == "weather" ? next.weather : next.weather_reactions) = pair.value().as<bool>();
+      (key == "weather" ? next.weather : key == "buddy_mode" ? next.buddy_mode : next.weather_reactions) = pair.value().as<bool>();
       continue;
     }
     if (key == "time_zone") {
@@ -121,6 +123,7 @@ std::optional<Problem> read_settings(JsonObjectConst in, Settings &settings) {
     }
   }
   if (next.weather_cold >= next.weather_hot) return Problem{"weather_cold", "must be below weather_hot"};
+  if (next.bedtime == next.wake_time) return Problem{"bedtime", "must not be the same as wake_time"};
   settings = next;
   return {};
 }
@@ -135,6 +138,7 @@ void write_settings(const Settings &settings, JsonObject out) {
   out["weather_reactions"] = settings.weather_reactions;
   for (const auto &n : kWeatherNumbers) out[n.key] = settings.*n.field;
   out["time_zone"] = settings.time_zone;
+  out["buddy_mode"] = settings.buddy_mode;
 }
 
 const char *time_zone_rule(std::string_view name) {

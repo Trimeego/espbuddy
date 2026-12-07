@@ -1,6 +1,7 @@
 #include "director.h"
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <string_view>
 
@@ -186,6 +187,7 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
   }
   shown_ = std::move(next);
   last_message_ = last_active_ = now;
+  play_.until = 0;  // a message wins over touch play
   show(now);
   return {};
 }
@@ -325,8 +327,43 @@ void Director::show(double now) {
     }
     stop_demo();
   }
-  asleep_ = shut_ || (idle_ > 0 && !shown_.stay_awake && now - last_active_ >= idle_);
+  const Phase phase = this->phase();
+  const auto resting = [&] { return shown_.word->state == State::neutral && shown_.caption.empty() && shown_.steps.empty(); };
+  if (phase == Phase::off) {
+    asleep_ = shut_ || (idle_ > 0 && !shown_.stay_awake && now - last_active_ >= idle_);
+  } else {
+    constexpr double kNightNap = 60;  // at night, a touch or a message wakes it this long
+    // An agent's face without duration_ms stays until its next message. Once nothing new has come for idle_minutes,
+    // it is old, and Buddy goes back to its own day.
+    // Faces with duration_ms end by themselves, and while asleep nothing shows. Resting does not count as activity, so
+    // it never lights the screen.
+    if (!resting() && !asleep_ && !shown_.ends && !held(now) && !shown_.stay_awake && idle_ > 0 && now - std::max(last_active_, shown_.started) >= idle_) {
+      std::string caller = std::move(shown_.caller);
+      shown_ = start(find_state("neutral"), now);
+      shown_.caller = std::move(caller);
+      wear(look_);
+    }
+    // Morning: if it slept, it wakes with a yawn. Whatever stayed awake through the night, such as help, stays.
+    if (was_ == Phase::night && phase != Phase::night && asleep_ && !shut_) {
+      wake(now);
+      animator_.play(Gesture::sigh, now);
+    }
+    asleep_ = shut_ || (phase == Phase::night && !shown_.stay_awake && now - last_active_ >= kNightNap);
+    if (phase == Phase::afternoon && !asleep_ && resting() && now >= next_yawn_) {
+      if (next_yawn_ > 0) animator_.play(Gesture::sigh, now);
+      next_yawn_ = now + 60 * (20 + 25 * static_cast<double>(random_.next()));
+    }
+  }
+  was_ = phase;
   Now n = asleep_ ? Now{State::sleeping, 1} : current(now);
+  overlaid_ = false;
+  if (!asleep_ && !urgent() && now < play_.until) {
+    n = {play_.state, play_.intensity};
+    overlaid_ = true;
+  } else if (!asleep_ && resting() && !held(now) && (phase == Phase::morning || phase == Phase::evening)) {
+    n = phase == Phase::morning ? Now{State::happy, .5f} : Now{State::sleepy, .6f};  // fresh, or winding down for bed
+    overlaid_ = true;
+  }
   // The weather's reaction stands in for neutral. The temperature's effect replaces the sky's, its movement adds to it,
   // and its state shows only if the sky's reaction has none.
   reacting_ = !asleep_ && weather_ && n.state == State::neutral && shown_.caption.empty() && weather::has_weather(worn_.parts);
@@ -363,21 +400,27 @@ void Director::move_lids(float height, double now) {
 void Director::touch(std::optional<Point> finger, int quarter_turns, double now, std::optional<Point> second) {
   constexpr double kTap = .4;
   if (!finger) {
+    const bool toy = buddy_ && finger_.down && !finger_.lids_from && !finger_.woke && !shut_ && touch_toys(now);
     if (finger_.lids_from && !shut_ && finger_.lids > .5f) {
       stop_demo();
       if (!finger_.woke) wake(now);  // what showed is old once they open, unless they only opened a little
-      shut_ = true;
+      shut_ = by_touch_ = true;
     } else if (shut_ && finger_.down && !finger_.lids_from && now - finger_.since < kTap) {
       shut_ = asleep_ = false;  // a tap opens them
       last_active_ = now;
     }
-    if (finger_.down && !finger_.lids_from && !finger_.woke && now - finger_.since < kTap) animator_.play(finger_.on_eye ? Gesture::blink : Gesture::startle, now);
+    if (!toy && finger_.down && !finger_.lids_from && !finger_.woke && now - finger_.since < kTap) animator_.play(finger_.on_eye ? Gesture::blink : Gesture::startle, now);
     finger_ = {};
     return;
   }
   slide_.since = -1;  // fingers take over the lids
   const Touched t = touched(character(), *finger, quarter_turns);
   if (!finger_.down) finger_ = {true, asleep_, t.on_eye, now, {}};
+  if (!second && !finger_.lids_from) {
+    if (finger_.last) finger_.path += std::hypot(finger->x - finger_.last->x, finger->y - finger_.last->y);
+    if (!finger_.first) finger_.first = *finger;
+    finger_.last = *finger;
+  }
   if (second) {
     float x = (finger->x + second->x) / 2 - 240, y = (finger->y + second->y) / 2 - 240;
     for (int i = 0; i < (quarter_turns & 3); i++) std::swap(x, y), y = -y;
@@ -400,6 +443,60 @@ void Director::close_eyes(bool closed, double now) {
   } else if (asleep_) {
     wake(now);  // from idle sleep, as a message does
   }
+}
+
+Director::Phase Director::phase() const {
+  if (!buddy_ || minute_ < 0) return Phase::off;
+  const auto within = [&](int from, int to) {  // [from, to), past midnight too
+    from = (from % 1440 + 1440) % 1440, to = (to % 1440 + 1440) % 1440;
+    return from <= to ? minute_ >= from && minute_ < to : minute_ >= from || minute_ < to;
+  };
+  constexpr int kWindDown = 30, kFresh = 30;
+  if (within(buddy_->bed, buddy_->wake)) return Phase::night;
+  if (within(buddy_->bed - kWindDown, buddy_->bed)) return Phase::evening;
+  if (within(buddy_->wake, buddy_->wake + kFresh)) return Phase::morning;
+  if (within(13 * 60, 16 * 60)) return Phase::afternoon;
+  return Phase::day;
+}
+
+void Director::play(State state, float intensity, double seconds, double now) {
+  play_ = {state, intensity, now + seconds};
+  last_active_ = now;
+}
+
+// Buddy mode's touch toys, judged when the finger lifts: a stroke, quick taps, or a flick.
+bool Director::touch_toys(double now) {
+  constexpr double kTap = .4, kTaps = 1.2;
+  const double held_for = now - finger_.since;
+  const float moved = finger_.first && finger_.last ? std::hypot(finger_.last->x - finger_.first->x, finger_.last->y - finger_.first->y) : 0;
+  if (held_for < .3 && moved > 120) {  // a flick: spins it, and it goes dizzy
+    taps_ = 0;
+    play(State::dizzy, .9f, 2.5, now);
+    return true;
+  } else if (finger_.path > 150 && held_for >= .3) {  // a stroke: hearts, and a long one melts it into sleepiness
+    taps_ = 0;
+    stroking_ = now - last_tap_ < 3 ? stroking_ + held_for : held_for;
+    last_tap_ = now;
+    if (stroking_ > 4) {
+      stroking_ = 0;
+      play(State::sleepy, .9f, 20, now);
+    } else {
+      play(State::love, .9f, 3, now);
+    }
+    return true;
+  } else if (held_for < kTap && finger_.path < 30) {  // quick taps: a tickle, giggles, then too much
+    taps_ = now - last_tap_ < kTaps ? taps_ + 1 : 1;
+    last_tap_ = now;
+    if (taps_ >= 7) {
+      taps_ = 0;
+      play(State::dizzy, .8f, 3, now);
+    } else if (taps_ >= 3) {
+      play(State::excited, .9f, 1.5, now);
+      animator_.play(Gesture::bounce, now);
+    }
+    return taps_ == 0 || taps_ >= 3;
+  }
+  return false;
 }
 
 void Director::wake(double now) {
@@ -444,6 +541,7 @@ Pose Director::step(double now) {
         stop_demo();
         wake(now);  // what showed is old once they open
         shut_ = true;
+        by_touch_ = false;
         show(now);
       }
     }
@@ -455,7 +553,7 @@ Pose Director::step(double now) {
 }
 
 void Director::write_state(JsonObject out, double now) const {
-  const Now n = reacting_ ? posed_ : current(now);
+  const Now asked = current(now), n = reacting_ || overlaid_ ? posed_ : asked;
   const auto ms = [&](double since) { return static_cast<int64_t>((now - since) * 1000 + .5); };
   out["character"] = who_;
   out["state"] = kStateNames[static_cast<int>(n.state)];
@@ -474,7 +572,12 @@ void Director::write_state(JsonObject out, double now) const {
   out["eyes_closed"] = shut_;  // with a two-finger swipe, apart from idle sleep
   out["demo"] = !reel_.scenes.empty();
   // What is driving the face: the demo reel, a weather reaction, a caller's face or words, or nothing.
-  out["source"] = !reel_.scenes.empty() ? "show" : reacting_ ? "weather" : n.state == State::neutral && shown_.caption.empty() ? "idle" : "message";
+  out["source"] = !reel_.scenes.empty() ? "show" : reacting_ ? "weather" : asked.state == State::neutral && shown_.caption.empty() ? "idle" : "message";
+  // Buddy mode's part of the day, null while it is off or the clock is unknown, and whether a touch toy is playing.
+  constexpr const char *kPhases[] = {nullptr, "day", "morning", "afternoon", "evening", "night"};
+  if (const Phase p = phase(); p != Phase::off) out["buddy"] = kPhases[static_cast<int>(p)];
+  else out["buddy"] = nullptr;
+  out["playing"] = now < play_.until && !asleep_ && !urgent();
   if (!weather_) {
     out["weather"] = nullptr;
     return;

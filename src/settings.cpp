@@ -31,7 +31,11 @@ bool save_settings(const Settings &settings) {
 
 void apply_settings(const Settings &settings) {
   stage::set_brightness(settings.brightness);
-  stage::with_director([&](Director &d, double) { d.set_idle(settings.idle_minutes * 60.0); });
+  stage::with_director([&](Director &d, double) {
+    d.set_idle(settings.idle_minutes * 60.0);
+    d.set_buddy(settings.buddy_mode ? std::optional(Director::Rhythm{settings.wake_time, settings.bedtime}) : std::nullopt);
+  });
+  stage::set_zone_known(!settings.time_zone.empty());
   stage::set_orientation(settings.orientation);
   wifi::set_name(settings.name);
   live_weather::configure(settings);

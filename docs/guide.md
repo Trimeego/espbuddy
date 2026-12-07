@@ -25,7 +25,7 @@ There is nothing to log in to. The lists below match the firmware this guide cam
 
 | Id | Name | Looks like | Mouth | Expressiveness |
 |---|---|---|---|---|
-| `classic_bot` | Classic Bot | Eyes and brows only: glowing slabs, the robot-screen default. | none | 1 |
+| `classic_bot` | Classic Bot | Eyes and brows only: glowing slabs, the classic robot screen. | none | 1 |
 | `energetic_sidekick` | Energetic Sidekick | Eyes and brows only: tall eyes, big reactions. | none | 1.1 |
 | `stoic_veteran` | Stoic Veteran | Eyes and brows only: heavy lids, hard to impress. | none | 0.75 |
 | `cyber_analyst` | Cyber Analyst | Eyes and brows only: almond eyes, slit pupils. | none | 0.9 |
@@ -357,6 +357,16 @@ By default: storm is `scared` 0.3 with `startle`, snow `curious` 0.4 looking up,
 
 The eyes follow a finger on the display. A tap on an eye makes it blink, and a tap anywhere else startles it. Programs are not told, and what they set stays as it was.
 
+## Buddy mode
+
+The owner can turn on buddy mode in the app, under **Settings › Buddy mode**. Buddy then has a life of its own while no program is using the display:
+
+- **Its day.** It wakes at the owner's wake-up time with a yawn and stays fresh and happy for half an hour. It is awake all day, with the odd yawn in the afternoon, gets sleepy half an hour before bed, and sleeps through the night. A touch or a message at night wakes it for a minute. The day needs the local time, which comes with the weather place.
+- **Old faces.** A face sent without `duration_ms` stays until your next message. In buddy mode, once nothing new has come for the owner's sleep time (15 minutes unless changed), Buddy goes back to its own day. Send your state again, or use `duration_ms`, to keep it up.
+- **Touch.** Stroking the screen brings hearts, and a long stroke melts it into sleepiness. Quick taps tickle it, and too many make it dizzy. A flick spins it.
+
+Your messages always win: they show at once and end any touch play. Touch play never shows over `help` or `error`. `/api/state` reports the part of the day as `buddy`, and `playing` while a touch reaction shows.
+
 ## Sleep
 
 After 15 minutes without a message or a touch, the face falls asleep and the display dims. The owner can change that time.
@@ -371,3 +381,9 @@ After 15 minutes without a message or a touch, the face falls asleep and the dis
 Swipe down with two fingers, or press **Put to sleep** on the app's home page, to close the eyes. The display goes dark and stays dark until you tap it, swipe up with two fingers, press **Wake up** in the app, or restart the device.
 
 Messages do not wake it. `/api/state` reports `"asleep": true`, and what you send shows when the eyes open. Without a message, they open to neutral.
+
+Closed with two fingers, Buddy also **dozes** to save the battery: the screen and Wi-Fi turn off until someone touches it, and the touch opens the eyes. While it dozes your program cannot reach it at all, and messages you send are lost, so send your state again once it answers. Closed from the app, it stays on Wi-Fi.
+
+## First run
+
+A new Buddy with no Wi-Fi walks its owner through setup itself: it wakes up, says hello, shows a QR code that joins its own Wi-Fi, and then one for the setup page, cheers when it is online, and shows a code for the app. That code stays until a phone opens the app over the home Wi-Fi, or a tap, or 10 minutes. Where the phone keeps the setup page open after the hotspot closes, the page goes on to the app by itself. Left alone for 10 minutes it dozes, and a touch picks up where it was. While this runs, `/api/info` reports `"first_run": true`. Messages still show, and the next step takes the display back.

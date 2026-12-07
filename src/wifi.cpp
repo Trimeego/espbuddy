@@ -31,7 +31,8 @@ constexpr uint8_t kHotspot[4] = {172, 29, 83, 1};
 esp_netif_t *station, *access_point;
 std::mutex lock;  // for `connection`
 Connection *connection;
-std::atomic<bool> up, hotspot_on;
+std::atomic<bool> up, hotspot_on, paused, page_opened, app_opened;
+std::atomic<int> phones;  // on the hotspot
 std::atomic<const char *> failure;
 std::string hotspot_name, hotspot_password;
 
@@ -56,6 +57,10 @@ void on_event(void *, esp_event_base_t base, int32_t id, void *data) {
   if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
     ESP_LOGI(kTag, "address " IPSTR, IP2STR(&static_cast<ip_event_got_ip_t *>(data)->ip_info.ip));
     up = true;
+  } else if (base == WIFI_EVENT && id == WIFI_EVENT_AP_STACONNECTED) {
+    phones++;
+  } else if (base == WIFI_EVENT && id == WIFI_EVENT_AP_STADISCONNECTED) {
+    if (phones > 0 && --phones == 0) page_opened = false;
   } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_CONNECTED) {
     // Computers ask for both kinds of address, and wait 5 seconds if only one is answered.
     esp_netif_create_ip6_linklocal(station);
@@ -103,6 +108,8 @@ void set_hotspot(bool on) {
   }
   ESP_LOGI(kTag, "hotspot %s", on ? "on" : "off");
   hotspot_on = on;
+  phones = 0;
+  page_opened = false;
 }
 
 // What to show instead of the caption.
@@ -117,8 +124,10 @@ std::vector<std::string> notice(const Connection &c) {
 
 void run(void *) {
   for (;; vTaskDelay(pdMS_TO_TICKS(250))) {
+    if (paused) continue;
     Connection::Action action;
     std::vector<std::string> lines;
+    Setup setup;
     bool hotspot;
     {
       const std::lock_guard guard(lock);
@@ -138,8 +147,20 @@ void run(void *) {
     {
       const std::lock_guard guard(lock);
       lines = notice(*connection);
+      setup.hotspot = hotspot_on;
+      setup.hotspot_name = hotspot_name;
+      setup.hotspot_password = hotspot_password;
+      setup.phones = phones;
+      setup.page_opened = page_opened;
+      if (connection->trying()) setup.trying = connection->trying()->name;
+      setup.problem = connection->problem();
+      setup.joined = connection->just_joined();
+      setup.app_opened = app_opened;
     }
+    setup.hostname = hostname();
+    setup.hotspot_address = hotspot_address();
     stage::set_notice(lines);
+    stage::set_setup(setup);
   }
 }
 
@@ -224,6 +245,29 @@ void set_name(const std::string &name) {
   esp_netif_set_hostname(station, name.c_str());
   mdns_hostname_set(name.c_str());
 }
+
+void pause() {
+  paused = true;
+  const std::lock_guard guard(lock);  // the rules are not halfway through a step
+  esp_wifi_stop();
+  up = false;
+  phones = 0;  // the hotspot comes back with Wi-Fi, with the same name and password
+  page_opened = false;
+}
+
+void resume() {
+  esp_wifi_start();
+  esp_wifi_set_ps(WIFI_PS_NONE);
+  {
+    const std::lock_guard guard(lock);
+    connection->resume(now());
+    failure = nullptr;
+  }
+  paused = false;
+}
+
+void opened_setup_page() { page_opened = true; }
+void opened_app() { app_opened = true; }
 
 void join(const Network &network) {
   const std::lock_guard guard(lock);

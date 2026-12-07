@@ -69,12 +69,14 @@ curl http://espbuddy.local/api/state
   "character": "alley_cat", "state": "curious", "requested_state": "curious",
   "intensity": 0.7, "caption": "Hello there", "caller": "CI", "source": "message",
   "state_ms": 1250, "last_message_ms": 1250, "asleep": false, "eyes_closed": false, "demo": false,
-  "held_by": null, "waiting": null,
+  "held_by": null, "waiting": null, "buddy": null, "playing": false,
   "weather": {"conditions": ["rain", "cold"], "reacting": false}
 }
 ```
 
 `source` says what is driving the face: `message` while a caller's face or words show, `show` during the demo reel, `weather` while a weather reaction is the resting face, and `idle` otherwise. `caller` stays after a timed face ends, so `source` is the way to tell whether a caller is still using the display.
+
+`buddy` is buddy mode's part of the day: `morning`, `day`, `afternoon`, `evening` or `night`, and `null` while buddy mode is off or the local time is unknown. While it is on, `state` can be its own: `happy` in the morning and `sleepy` before bed while nobody is using the display, and its reactions to touch while `playing` is true. `requested_state` stays what a program asked for.
 
 `held_by` names the caller holding the display, and `waiting` the caller of the message waiting for it (`""` if it gave none); both are `null` otherwise.
 
@@ -120,6 +122,8 @@ curl -X DELETE http://espbuddy.local/api/sleep   # open them
 ```
 
 Closing slides the eyelids down over the face showing, as a two-finger swipe down does, and then it sleeps with `eyes_closed` true. Messages leave it asleep. Opening slides them up again, and also wakes it from idle sleep. A tap on the screen opens them too. Both reply with the state, as `/api/state` does.
+
+Closed this way, the device stays on Wi-Fi. Closed with two fingers on the screen, it **dozes**: the screen and Wi-Fi turn off to save the battery, and it cannot be reached until someone touches it. Messages sent meanwhile do not arrive.
 
 ## Play a demo reel
 
@@ -191,7 +195,7 @@ curl -X PATCH --json '{"brightness":60,"default_character":"alley_cat"}' http://
 | Setting | Meaning |
 |---|---|
 | `name` | The address is `http://<name>.local`. Lowercase letters, digits and hyphens |
-| `default_character` | Shown when the device starts |
+| `default_character` | Shown when the device starts. `buddy_duck` by default |
 | `orientation` | 0, 90, 180 or 270 degrees. 180 by default, which is upright in the [printed enclosure](../enclosure/README.md) |
 | `brightness` | 5 to 100 percent |
 | `idle_minutes` | Before the face falls asleep; 0 for never |
@@ -202,6 +206,8 @@ curl -X PATCH --json '{"brightness":60,"default_character":"alley_cat"}' http://
 | `weather_reactions` | `false` to show the sky without characters reacting |
 | `weather_hot`, `weather_cold` | At or above `weather_hot` characters react to heat, at or below `weather_cold` to cold. 85 and 40 by default |
 | `weather_windy` | Wind speed at which characters react to wind. 20 by default |
+| `buddy_mode` | `true` for buddy mode: Buddy keeps its own day and plays when touched while no program is using the display. Off by default. Its day needs `time_zone`; until one is set, idle sleep works as usual |
+| `wake_time`, `bedtime` | Buddy mode's day, in minutes after local midnight: 420 (7:00) and 1290 (21:30) by default. They must differ; a bedtime after midnight works |
 | `time_zone` | The place's time zone, such as `"America/Chicago"`, for local time. `""`, the default, is UTC. The app sets it with the place. The device sets its clock from the internet whenever it is online |
 
 If any value is wrong, nothing changes.
@@ -215,10 +221,14 @@ PASSWORD=$(printf %s 'the device password' | base64)
 curl -X PUT -H "Authorization: Bearer $PASSWORD" --json '{"name":"My Wi-Fi","password":"its password"}' http://espbuddy.local/api/wifi
 curl -X PUT -H "Authorization: Bearer $PASSWORD" --json '{"password":"a new device password"}' http://espbuddy.local/api/password
 curl -X POST -H "Authorization: Bearer $PASSWORD" http://espbuddy.local/api/factory-reset
+curl -X POST -H "Authorization: Bearer $PASSWORD" --json '{"ship":false}' http://espbuddy.local/api/first-run
+curl -X POST -H "Authorization: Bearer $PASSWORD" --json '{"wake_after_s":30}' http://espbuddy.local/api/doze
 curl -H "Authorization: Bearer $PASSWORD" -H 'Content-Type: application/octet-stream' --data-binary @firmware.bin http://espbuddy.local/api/update
 ```
 
 The device goes back to its old Wi-Fi if the new one does not work. `GET /api/wifi` says how it went, and `POST /api/wifi/networks` lists the networks nearby. Five wrong passwords block everyone for 30 seconds.
+
+`first-run` forgets the Wi-Fi, the password, the place and every setting, but keeps saved characters, and restarts into the first run, where the duck walks a new owner through setup. With `"ship": true` it then dozes until a touch, as a device packed for its owner. `doze` turns the screen and Wi-Fi off until a touch, or until `wake_after_s` seconds pass (0, the default, for never). Both answer before they act, and then the device cannot be reached for a while.
 
 Firmware is checked before it is used, and the device answers nothing else while it arrives. Then it restarts. `GET /api/info` gives the running `build`, and `on_trial` while new firmware proves itself. If it fails, the device returns to the firmware before.
 
@@ -242,6 +252,8 @@ A web page served over plain HTTP can use the address directly:
 ```sh
 curl http://espbuddy.local/api/info
 ```
+
+`first_run` is true while the duck is walking someone through setup. After a doze, `last_doze` says how long it lasted in `seconds`, and how much of it the chip spent in light sleep, as `asleep_percent` over `light_sleeps` naps.
 
 Programs can find devices through the mDNS service `_espbuddy._tcp`.
 

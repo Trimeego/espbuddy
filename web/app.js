@@ -69,10 +69,11 @@ function who() {
   const source = s.source ?? (s.demo ? 'show' : s.weather?.reacting ? 'weather' : s.state === 'neutral' && !s.caption ? 'idle' : 'message');
   if (S.lost) return {...base, kind: 'lost', title: "Can't reach " + S.settings.name, detail: 'Is it plugged in, and are you on the same Wi-Fi?'};
   if (s.eyes_closed) return {...base, kind: 'asleep', title: `${name} has its eyes closed`, detail: 'Put to sleep from here or with a two-finger swipe down. Tap the screen, or Wake up, to open them.'};
-  if (s.asleep) return {...base, kind: 'asleep', title: `${name} is asleep`, detail: 'Pick a feeling to wake it.'};
+  if (s.asleep) return {...base, kind: 'asleep', title: `${name} is asleep`, detail: s.buddy === 'night' ? `It's night in buddy mode. It wakes at ${clock(S.settings.wake_time)}, or for a minute when touched or sent a feeling.` : 'Pick a feeling to wake it.'};
   if (source === 'show') return {...base, kind: 'show', title: 'A show is playing', detail: 'The demo reel is on the display.', act: ['stopshow', 'Stop the show']};
   if (source === 'weather') return {...base, kind: 'weather', title: `${name} is watching ${WEATHER_WORD[s.weather.conditions[0]] ?? 'the weather'}`, detail: `Nobody is using the display, so it reacts to the weather${s.weather.conditions[1] ? ` and ${WEATHER_WORD[s.weather.conditions[1]]}` : ''}.`};
-  if (source === 'idle') return {...base, kind: 'rest', title: `${name} is resting`, detail: s.caller && s.caller !== APP ? `Nobody is using the display. ${s.caller} was last, ${ago(s.last_message_ms)}.` : 'Nobody is using the display.'};
+  const day = {morning: 'Buddy mode: fresh from waking up.', afternoon: 'Buddy mode: a lazy afternoon.', evening: 'Buddy mode: getting sleepy before bed.', day: 'Buddy mode: keeping itself busy.'}[s.buddy];
+  if (source === 'idle') return {...base, kind: 'rest', title: s.playing ? `${name} is playing` : `${name} is resting`, detail: (s.caller && s.caller !== APP ? `Nobody is using the display. ${s.caller} was last, ${ago(s.last_message_ms)}.` : 'Nobody is using the display.') + (day ? ' ' + day : '')};
   const showing = `${s.state === 'neutral' ? 'words' : s.requested_state}${s.caption ? `, “${s.caption}”` : ''}`;
   if (s.caller === APP) return {...base, kind: 'you', title: s.state === 'neutral' ? `${name} is showing your words` : `${name} feels ${s.state}`, detail: `Chosen in this app · ${ago(s.last_message_ms)}${s.held_by === APP && s.waiting != null ? ` · ${s.waiting || 'A program'} is waiting for follow to end` : ''}`, act: ['rest', 'Let it rest']};
   if (s.caller) return {...base, kind: 'program', name: s.caller, title: `${s.caller} is using the display`, detail: `Showing ${showing} · ${ago(s.last_message_ms)}`};
@@ -394,6 +395,7 @@ pages.settings = () => { const s = S.settings, w = S.weather; return `<div class
   <div class="menu">
    ${row('settings/buddy', 'tag', 'Name and startup', `${esc(s.name)}.local · starts with ${esc(charName(s.default_character))}`)}
    ${row('settings/screen', 'screen', 'Screen', `Brightness ${s.brightness}% · sleeps after ${s.idle_minutes ? s.idle_minutes + ' minutes' : 'never'}`)}
+   ${'buddy_mode' in s ? row('settings/life', 'faces', 'Buddy mode', s.buddy_mode ? `On · awake ${clock(s.wake_time)} to ${clock(s.bedtime)}${s.time_zone ? '' : ' · choose a place for its day'}` : 'Off · a life of its own when no program is using it') : ''}
    ${row('settings/weather', 'sun', 'Weather and place', s.weather_place ? esc(s.weather_place) + ('time_zone' in s ? ' · ' + esc(zoneName(s.time_zone)) : '') + (s.weather ? (w.summary ? ' · ' + esc(w.summary) : '') : ' · live weather off') : 'No place chosen')}
    ${row('settings/safety', 'lock', 'Wi-Fi and safety', `${esc(S.wifi.network)} · password, update, start over`)}
   </div>
@@ -414,6 +416,21 @@ pages.screen = () => { const s = S.settings, idle = [[1, '1 minute'], [5, '5 min
   <label>Falls asleep after<select data-set="idle_minutes">${idle.map(([v, l]) => option(v, l, s.idle_minutes)).join('')}</select></label>
   <label>Which way up<select data-set="orientation">${[[0, 'Not turned'], [90, 'Turned 90°'], [180, 'Turned 180° (the printed case)'], [270, 'Turned 270°']].map(([v, l]) => option(v, l, s.orientation)).join('')}</select></label>
   <p class="mute small">To close its eyes at any time, swipe down on the screen with two fingers. Tap to open them.</p></section>`); };
+// Minutes after midnight, as people read them and as a time field holds them.
+const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const clock = m => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+pages.life = () => { const s = S.settings; return sub('Buddy mode', `<section class="card">
+  <label class="switch"><span>Buddy mode<small>When no program is using the display, Buddy keeps its own day and plays when touched.</small></span><input type="checkbox" data-set="buddy_mode" ${s.buddy_mode ? 'checked' : ''}></label>
+  <div class="two"><label>Wakes up<input type="time" value="${hhmm(s.wake_time)}" data-set="wake_time"></label><label>Goes to bed<input type="time" value="${hhmm(s.bedtime)}" data-set="bedtime"></label></div>
+  ${s.time_zone ? '' : `<p class="mute small">Its day needs the local time: <a href="#/settings/weather">choose a place</a>. Until then it sleeps after ${s.idle_minutes ? s.idle_minutes + ' minutes' : 'never'}, as usual.</p>`}</section>
+  <section class="card"><h2>Its day</h2><ul class="mute small">
+   <li>Wakes with a yawn, fresh and happy for half an hour.</li><li>Stays awake all day, and yawns now and then in the afternoon.</li>
+   <li>Gets sleepy half an hour before bed, and sleeps through the night. A touch or a message wakes it for a minute.</li>
+   <li>${s.idle_minutes ? `An agent's face with nothing new for ${s.idle_minutes} minutes gives way to Buddy's own day.` : `An agent's face stays until the program changes it, because <a href="#/settings/screen">sleep</a> is set to Never.`} A program's message always shows first.</li></ul></section>
+  <section class="card"><h2>Touch</h2><ul class="mute small">
+   <li><b>Stroke</b> the screen for hearts. Keep stroking and it melts into sleepiness.</li>
+   <li><b>Tap quickly</b> to tickle it. Too many and it gets dizzy.</li><li><b>Flick</b> across the screen to spin it.</li></ul></section>`,
+  'A life of its own while no program is using the display.'); };
 let places = [];
 const zones = (() => { try { return Intl.supportedValuesOf('timeZone'); } catch (e) { return []; } })();
 pages.weather = () => { const s = S.settings, w = S.weather, f = s.weather_units === 'f', tz = 'time_zone' in s;
@@ -458,8 +475,22 @@ pages.programs = () => { const s = S.state, a = `http://${esc(S.settings.name)}.
    <p class="mute small">Every button in this app has a “Show the request” line under it. Paste it into a script. Programs can also find the device as the mDNS service <code>_espbuddy._tcp</code>.</p>
    <div class="row"><a class="btn" href="/api">API reference</a><a class="btn" href="/lab">Character Lab</a></div></section>
   <section class="card"><h2>The last thing this app sent</h2><pre>${S.last ? esc(curl(S.last)) : 'Nothing yet.'}</pre></section>`, 'Anything on your Wi-Fi can change the face with one request. No account, no key.'); };
-pages.about = () => { const i = S.info; return sub('About', `<section class="card"><p><b>ESP Buddy ${esc(i.firmware)}</b> · build ${esc(i.build)}</p>
+pages.about = () => { const i = S.info; return sub('About', `<section class="card"><p data-do="maker"><b>ESP Buddy ${esc(i.firmware)}</b> · build ${esc(i.build)}</p>
   <p class="mute small">Address http://${esc(i.name)}.local · ${i.saved_characters} of ${i.limits.saved_characters} saved characters · touch ${i.features.touch ? 'works' : 'not found'} · ${Math.round(i.free_memory / 1024)} KB free memory · up ${i.uptime_s < 7200 ? Math.round(i.uptime_s / 60) + ' minutes' : Math.round(i.uptime_s / 3600) + ' hours'}</p></section>`); };
+
+// For whoever prepares devices for new owners: tap the version on About 7 times, or open #/settings/maker.
+pages.maker = () => sub('For makers', `
+  <section class="card"><label>Device password<input type="password" id="pw" autocomplete="current-password" placeholder="Needed for everything on this page"></label>
+   <p class="mute small">Each of these restarts ${esc(S.settings.name)} or turns its Wi-Fi off, so this app loses it. ${S.info.first_run ? '<b>The first run is in progress now.</b>' : ''}</p></section>
+  <section class="card"><h2>Replay first run</h2><p class="mute small">Forgets the Wi-Fi, the password, the place and every setting, but keeps saved characters. It restarts, and the duck walks you through setup again.</p>
+   <div class="row"><button data-do="firstrun" data-v="replay">Replay first run</button></div></section>
+  <section class="card"><h2>Pack for shipping</h2><p class="mute small">The same, then it dozes with the screen and Wi-Fi off. The first touch, or plugging in USB after the battery runs out, starts the first run.</p>
+   <div class="row"><button data-do="firstrun" data-v="ship">Pack for shipping</button></div></section>
+  <section class="card"><h2>Doze</h2><p class="mute small">Screen and Wi-Fi off until a touch, as when two fingers close the eyes. To test without touching it, it can wake by itself.</p>
+   <div class="row"><button data-do="doze" data-v="0">Doze until a touch</button><button data-do="doze" data-v="30">Doze for 30 seconds</button></div></section>
+  <section class="card" style="border-color:var(--warn)"><h2>Full factory reset</h2><p class="mute small">Deletes every saved character too, as on a new device.</p>
+   <div class="row"><button class="danger" data-do="wipe">Erase everything</button></div></section>`,
+  'Tools for preparing a Buddy for someone else. They ask for the device password.');
 
 /* ---------------- routing ---------------- */
 const TABS = [['home', 'Home', 'home'], ['characters', 'Characters', 'faces'], ['play', 'Play', 'play'], ['settings', 'Settings', 'settings']];
@@ -467,7 +498,7 @@ function route() {
   const [a = 'home', b, c] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (a === 'characters') return ['characters', b ? (c === 'edit' || b === 'new' ? () => pages.edit(b) : () => pages.character(b)) : pages.characters];
   if (a === 'play') return ['play', {demo: pages.demo, focus: pages.focus}[b] ?? pages.play];
-  if (a === 'settings') return ['settings', {buddy: pages.buddy, screen: pages.screen, weather: pages.weather, safety: pages.safety, programs: pages.programs, about: pages.about}[b] ?? pages.settings];
+  if (a === 'settings') return ['settings', {buddy: pages.buddy, screen: pages.screen, weather: pages.weather, safety: pages.safety, life: pages.life, programs: pages.programs, about: pages.about, maker: pages.maker}[b] ?? pages.settings];
   return ['home', pages.home];
 }
 let tryStage;
@@ -493,14 +524,23 @@ addEventListener('hashchange', () => { const held = following && followSent; ui.
 
 /* ---------------- what the buttons do ---------------- */
 const patch = (body, done) => act(async () => { S.settings = await api('settings', body, 'PATCH'); render(); }, done);
+let makerTaps = [];
 const DO = {
+  maker: () => {
+    makerTaps = [...makerTaps.filter(t => Date.now() - t < 3000), Date.now()];
+    if (makerTaps.length >= 7) { makerTaps = []; location.hash = '#/settings/maker'; }
+  },
+  firstrun: v => act(async () => { await guarded('first-run', {ship: v === 'ship'}, 'POST'); return v === 'ship' ? 'Packed. It restarts and dozes until a touch.' : 'Restarting into the first run…'; }),
+  doze: v => act(async () => { await guarded('doze', {wake_after_s: +v}, 'POST'); return +v ? `Dozing. It wakes in ${v} seconds.` : 'Dozing until a touch.'; }),
+  wipe: () => act(async () => { await guarded('factory-reset', {}, 'POST'); return 'Erased. It restarts as a new device.'; }),
   feel: v => express({state: v, intensity: +ui.intensity, ...(+ui.hold && {duration_ms: +ui.hold})}).then(render),
   trick: v => express({gesture: v}),
   rest: () => express({state: 'neutral'}, 'Resting.').then(render),
   all: () => { ui.all = !ui.all; render(); },
   wear: v => express({character: v}, `${charName(v)} is on the display.`).then(render),
   welcome: () => { store.set('welcome', 'hidden'); render(); },
-  sleepnow: () => act(async () => { await api('sleep', undefined, 'POST'); }, 'Asleep. Tap the screen or Wake up to open its eyes.').then(render),
+  // The lids take 0.7 seconds to slide shut, and the eyes count as closed after that.
+  sleepnow: () => act(async () => { await api('sleep', undefined, 'POST'); await sleep(800); }, 'Asleep. Tap the screen or Wake up to open its eyes.').then(render),
   wake: () => act(async () => { await api('sleep', undefined, 'DELETE'); }, 'Awake.').then(render),
   stopshow: () => act(() => api('demo', undefined, 'DELETE'), 'Stopped.').then(render),
   try: v => { ui.try = v; $$('[data-do=try]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); followNow(); },
@@ -583,7 +623,7 @@ document.addEventListener('click', e => {
   DO[el.dataset.do]?.(el.dataset.v, el);
 });
 document.addEventListener('change', e => {
-  const el = e.target, value = el.type === 'checkbox' ? el.checked : el.type === 'number' || el.type === 'range' || (el.tagName === 'SELECT' && el.value !== '' && !isNaN(el.value)) ? +el.value : el.value;
+  const el = e.target, value = el.type === 'checkbox' ? el.checked : el.type === 'time' ? (([h, m]) => h * 60 + m)(el.value.split(':').map(Number)) : el.type === 'number' || el.type === 'range' || (el.tagName === 'SELECT' && el.value !== '' && !isNaN(el.value)) ? +el.value : el.value;
   if (el.matches('input[type=checkbox][data-do]')) return DO[el.dataset.do](el.dataset.v, el);
   if (el.dataset.set) return patch({[el.dataset.set]: value}, 'Saved.');
   if (el.dataset.ui) ui[el.dataset.ui] = value;

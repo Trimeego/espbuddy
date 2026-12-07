@@ -20,6 +20,7 @@
  <label>Device password<input type="password" id="password" minlength="8" maxlength="64" autocomplete="new-password"><span id="passwordnote">At least 8 characters. Needed later to change Wi-Fi or update the device.</span></label>
  <button class="primary" id="go">Connect</button>
  <p id="result" class="note" role="status" hidden></p>
+ <a class="btn primary" id="open" hidden>Open the app</a>
 </form>
 <p class="mute small">If this page closes by itself, look at the device’s screen. It says what to do next.</p>
 </main>
@@ -38,6 +39,19 @@ $('#name').oninput = () => { $('#address').textContent = `http://${$('#name').va
   await listNetworks($('#network'), wifi.network);
 })().catch(e => { $('#result').hidden = false; $('#result').textContent = e.message + ' Reload this page to try again.'; });
 
+// The hotspot closes about 10 seconds after the device joins, and the phone goes back to its own Wi-Fi, where the app
+// is. A page the phone closed with the hotspot cannot do this: the device's screen shows the app's QR code instead.
+async function openApp(address) {
+  $('#open').href = address;
+  $('#open').hidden = false;
+  const answers = async url => { try { await fetch(url, {mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(1500)}); return true; } catch { return false; } };
+  for (let i = 0; i < 120; i++) {
+    await sleep(2000);
+    if (await answers('/api/wifi')) continue;  // still on the hotspot
+    if (await answers(address + '/api/info')) { location.href = address; return; }
+  }
+}
+
 $('#form').onsubmit = async e => {
   e.preventDefault();
   const network = $('#network').value || $('#other').value, say = text => { $('#result').hidden = !text; $('#result').textContent = text; };
@@ -48,7 +62,8 @@ $('#form').onsubmit = async e => {
     if ($('#password').value) await api('password', {password: $('#password').value}, 'PUT');
     await api('wifi', {name: network, password: $('#wifipassword').value}, 'PUT');
     say(`Joining ${network}… If this page closes, look at the display.`);
-    say(`${await joined(network)} Go back to your own Wi-Fi and open ${$('#address').textContent}`);
+    say(`${await joined(network)} Going to the app at ${$('#address').textContent} as soon as your phone is back on your own Wi-Fi…`);
+    openApp($('#address').textContent);
   } catch (x) { say(x.message); $('#go').disabled = false; }
 };
 </script>

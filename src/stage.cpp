@@ -5,12 +5,17 @@
 #include <ctime>
 #include <mutex>
 
+#include "doze.h"
 #include "esp_attr.h"
+#include "esp_log.h"
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
 #include "panel.h"
+#include "qr.h"
+#include "saved.h"
 #include "screen.h"
 
 namespace stage {
@@ -19,7 +24,19 @@ namespace {
 std::mutex lock;
 Director *director;
 std::vector<std::string> notice;
+// The first run (docs/decisions/0005-first-run.md), and what the network is doing for it.
+FirstRun *first;
+Setup setup;
+bool closing_to_doze = false;  // the first run waited long enough, so the eyes are closing
+struct {
+  double down = -1;  // when one finger went down, for taps
+  bool two = false;
+} tapping;
+// Doze: the draw task stops at the top of its loop while `parking`, and says so with `parked`.
+std::atomic<bool> parking;
+SemaphoreHandle_t parked, resumed;
 std::atomic<int> quarter_turns, brightness;
+std::atomic<bool> zone_known;
 std::atomic<uint32_t> drawn;
 DRAM_ATTR face::Canvas canvas;
 struct {
@@ -63,34 +80,83 @@ std::optional<face::Sky> sky_now(double t, bool &reacts) {
 void draw(void *) {
   constexpr int kAsleep = 10;
   int light = 0;
+  bool doze_asked = false;
+  std::optional<FirstRun::Card> card;
+  std::vector<uint8_t> modules;  // of the card's code
+  int module_count = 0;
   screen::init();
   for (;;) {
+    if (parking) {
+      panel::set_brightness(light = 0);
+      xSemaphoreGive(parked);
+      xSemaphoreTake(resumed, portMAX_DELAY);
+      doze_asked = false;
+      continue;
+    }
     face::Pose pose;
     face::Character character;
     std::string caption;
     std::vector<std::string> lines;
     const double t = now();
-    bool asleep, shut;
+    bool asleep, shut, to_doze = false, finished = false;
     std::optional<face::Sky> sky;
+    // The local time for buddy mode's day, once the clock and the time zone are known.
+    int minute = -1;
+    if (const time_t utc = std::time(nullptr); zone_known && utc > 1700000000) {
+      tm local;
+      localtime_r(&utc, &local);
+      minute = local.tm_hour * 60 + local.tm_min;
+    }
     {
       const std::lock_guard guard(lock);
-      if (!notice.empty()) director->keep_awake(t);  // people need to read it
+      {  // runs once more after it ends, for its last scene
+        first->update(setup, t);
+        if (const auto message = first->scene(t)) {
+          JsonDocument doc;
+          std::vector<Problem> warnings;
+          deserializeJson(doc, *message);
+          director->express(doc.as<JsonObjectConst>(), t, warnings);
+        }
+        finished = first->take_finished();
+        if (closing_to_doze && !director->shut() && !first->wants_doze(t)) closing_to_doze = false;  // someone came
+        if (first->wants_doze(t) && !closing_to_doze) {
+          director->close_eyes(true, t);
+          closing_to_doze = true;
+        }
+      }
+      const auto wanted_card = first->card();
+      if (wanted_card != card) card = wanted_card;
+      if (first->active()) notice.clear();  // the duck explains, in place of the setup notice
+      else if (!notice.empty()) director->keep_awake(t);  // people need to read it
       bool reacts;
       sky = sky_now(t, reacts);
       director->set_weather(sky && reacts ? std::optional(weather::conditions(*sky, outside.limits)) : std::nullopt, t, outside.announce);
       outside.announce = false;
+      director->set_clock(minute);
       pose = director->step(t);
       asleep = director->asleep();
       shut = director->shut();
+      to_doze = shut && (director->shut_by_touch() || closing_to_doze);
       character = director->character();
       caption = director->caption();
       lines = notice;
+    }
+    if (finished) saved::set("setup", "done");
+    if (to_doze && light == 0 && !doze_asked) {  // dark now, so it can doze
+      doze_asked = true;
+      doze::request();
     }
     if (shut && light == 0) {  // nothing to see
       vTaskDelay(pdMS_TO_TICKS(33));
       continue;
     }
-    if (lines.empty()) {
+    if (card) {
+      if (static std::string encoded; encoded != card->qr) {
+        encoded = card->qr;
+        if (!qr::encode(encoded, modules, module_count)) module_count = 0;
+      }
+      face::draw_card(canvas, character, pose, t, card->title, card->lines, module_count, modules.data(), quarter_turns);
+    } else if (lines.empty()) {
       face::draw(canvas, character, pose, t, quarter_turns, sky && !asleep ? &*sky : nullptr);
       face::draw_caption(canvas, character, caption);
     } else {
@@ -105,9 +171,43 @@ void draw(void *) {
 
 }  // namespace
 
-void start(const Characters &characters, std::string_view id) {
+void start(const Characters &characters, std::string_view id, bool set_up, bool parked_at_start) {
   director = new Director(esp_random(), characters, id);
+  first = new FirstRun(set_up, now());
+  parked = xSemaphoreCreateBinary();
+  resumed = xSemaphoreCreateBinary();
+  parking = parked_at_start;
   xTaskCreatePinnedToCore(draw, "draw", 8192, nullptr, 5, nullptr, 1);
+}
+
+void set_setup(const Setup &s) {
+  const std::lock_guard guard(lock);
+  setup = s;
+}
+
+bool first_run() {
+  const std::lock_guard guard(lock);
+  return first->active();
+}
+
+void pause() {
+  parking = true;
+  xSemaphoreTake(parked, portMAX_DELAY);
+}
+
+void resume() {
+  {
+    const std::lock_guard guard(lock);
+    const double t = now();  // hours later, perhaps
+    director->keep_awake(t);
+    if (director->shut()) director->close_eyes(false, t);
+    first->woke(t);
+    closing_to_doze = false;
+    tapping = {};
+  }
+  screen::reset();
+  parking = false;
+  xSemaphoreGive(resumed);
 }
 
 void set_notice(const std::vector<std::string> &lines) {
@@ -116,12 +216,22 @@ void set_notice(const std::vector<std::string> &lines) {
 }
 
 void set_brightness(int percent) { brightness = percent; }
+void set_zone_known(bool known) { zone_known = known; }
 
 void set_orientation(int degrees) { quarter_turns = degrees / 90; }
 
 void touch(std::optional<face::Point> finger, std::optional<face::Point> second) {
+  constexpr double kTap = .4;
   const std::lock_guard guard(lock);
-  director->touch(finger, quarter_turns, now(), second);
+  const double t = now();
+  director->touch(finger, quarter_turns, t, second);
+  if (finger) {
+    if (tapping.down < 0) tapping.down = t;
+    tapping.two |= second.has_value();
+  } else {
+    if (tapping.down >= 0 && !tapping.two && t - tapping.down < kTap) first->tap(t);
+    tapping = {};
+  }
 }
 
 void set_weather(std::optional<weather::Reading> reading) {

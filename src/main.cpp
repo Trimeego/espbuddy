@@ -1,6 +1,7 @@
 #include <cstdio>
 
 #include "characters.h"
+#include "doze.h"
 #include "esp_littlefs.h"
 #include "esp_log.h"
 #include "esp_netif_sntp.h"
@@ -19,7 +20,7 @@
 
 namespace {
 
-// "setup" over USB opens the hotspot, for when nothing else works.
+// "setup" over USB opens the hotspot, for when nothing else works. "doze" dozes until a touch.
 void read_commands(void *) {
   std::string line;
   for (;; vTaskDelay(pdMS_TO_TICKS(100))) {
@@ -29,6 +30,7 @@ void read_commands(void *) {
         continue;
       }
       if (line == "setup") wifi::open_hotspot();
+      if (line == "doze") doze::request();
       line.clear();
     }
     std::clearerr(stdin);
@@ -38,8 +40,16 @@ void read_commands(void *) {
 void watch_touch(void *) {
   if (!touch::init()) return vTaskDelete(nullptr);
   constexpr int kMisses = 3;  // the touchscreen sometimes has nothing new while a finger is down
-  for (int misses = kMisses;; vTaskDelay(pdMS_TO_TICKS(25))) {
+  for (int misses = kMisses;; vTaskDelay(pdMS_TO_TICKS(doze::dozing() ? 100 : 25))) {
     face::Point fingers[2];
+    if (doze::dozing()) {
+      if (!touch::read(fingers)) continue;
+      // The finger that wakes it only wakes it.
+      doze::wake();
+      for (int gone = 0; gone < kMisses; vTaskDelay(pdMS_TO_TICKS(25))) gone = touch::read(fingers) ? 0 : gone + 1;
+      misses = kMisses;
+      continue;
+    }
     if (const int count = touch::read(fingers)) {
       stage::touch(fingers[0], count > 1 ? std::optional(fingers[1]) : std::nullopt);
       misses = 0;
@@ -68,7 +78,12 @@ extern "C" void app_main() {
 
   panel::init(16000000);  // its interrupt runs on this core (0); drawing runs on the other
   const Settings settings = load_settings();
-  stage::start(characters, settings.default_character);
+  // A device set up before the first run existed has a network, and never sees it.
+  if (saved::get("setup") != "done" && !saved::get("network").empty()) saved::set("setup", "done");
+  // Packed for shipping: it dozes from the start, and the first touch or power after that starts the first run.
+  const bool ship = saved::get("ship") == "yes";
+  if (ship) saved::set("ship", "");
+  stage::start(characters, settings.default_character, saved::get("setup") == "done", ship);
   wifi::start(settings.name);
   // The clock, from the internet whenever the device is online, for local time and the moon. It keeps trying until it can.
   esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
@@ -76,6 +91,8 @@ extern "C" void app_main() {
   live_weather::start();
   apply_settings(settings);
   start_web_server(characters);
+  doze::start();
+  if (ship) doze::request();
   updater::started();
   xTaskCreatePinnedToCore(read_commands, "commands", 3072, nullptr, 1, nullptr, 0);
   xTaskCreatePinnedToCore(watch_touch, "touch", 4096, nullptr, 2, nullptr, 0);
