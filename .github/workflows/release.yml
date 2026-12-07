@@ -1,10 +1,12 @@
-# Publishes a release that Buddies install by themselves (plans/self-update-plan.md).
+# Publishes a release that Buddies install by themselves (docs/releasing.md, plans/self-update-plan.md).
 #
 #   1. Set version.txt to the new version, and commit it.
 #   2. git tag -a v1.1.0 -m "One line about it, shown in the app" && git push origin v1.1.0
+#   3. Approve the publish job in the Actions tab: it waits for the maker.
 #
 # A tag with a hyphen, such as v1.1.0-beta.1, makes a pre-release: Buddies skip it unless pointed at its manifest from
-# the maker page. The firmware is signed with the key in the ESPBUDDY_SIGNING_KEY secret; Buddies refuse anything else.
+# the maker page. Only the publish job can read the signing key, ESPBUDDY_SIGNING_KEY: it is a secret of the "release"
+# environment, which runs only for v* tags and only once the maker approves. Only admins can push v* tags.
 name: Release
 
 on:
@@ -12,16 +14,13 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
-      - name: Fetch the tag itself, for its message
-        run: git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
 
       - name: The tag must match version.txt
         run: |
@@ -57,14 +56,44 @@ jobs:
           npm ci || npm install
           test/run.sh
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-firmware
+          path: .pio/build/device/firmware.bin
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: release  # holds the signing key; waits for the maker's approval
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch the tag itself, for its message
+        run: git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install esptool, for signing
+        run: pip install "esptool>=5"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-firmware
+          path: unsigned
+
       - name: Sign
         env:
           ESPBUDDY_SIGNING_KEY: ${{ secrets.ESPBUDDY_SIGNING_KEY }}
         run: |
-          if [ -z "$ESPBUDDY_SIGNING_KEY" ]; then echo "::error::The ESPBUDDY_SIGNING_KEY secret is missing."; exit 1; fi
+          if [ -z "$ESPBUDDY_SIGNING_KEY" ]; then echo "::error::The ESPBUDDY_SIGNING_KEY secret is missing from the release environment."; exit 1; fi
           umask 077
           printf '%s\n' "$ESPBUDDY_SIGNING_KEY" > "$RUNNER_TEMP/release.pem"
-          ESPBUDDY_KEY_FILES="$RUNNER_TEMP/release.pem" python tools/sign.py .pio/build/device/firmware.bin firmware.bin
+          ESPBUDDY_KEY_FILES="$RUNNER_TEMP/release.pem" python tools/sign.py unsigned/firmware.bin firmware.bin
           rm "$RUNNER_TEMP/release.pem"
 
       - name: Write the manifest

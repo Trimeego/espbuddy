@@ -16,8 +16,8 @@ a network in between. Until now, `POST /api/update` checked only that a file was
    - No eFuses are burned, so nothing is irreversible, and USB flashing still installs anything.
    - The bootloader doesn't check images at startup. A device in someone's hands can be re-flashed; that is out of
      scope.
-2. **One release key, RSA-3072**, at `~/.config/espbuddy/keys/espbuddy-release.pem` on the maker's computer and, later,
-   in a GitHub Actions secret. Never in the repo: `*.pem` is ignored.
+2. **One release key, RSA-3072**, at `~/.config/espbuddy/keys/espbuddy-release.pem` on the maker's computer and in the
+   GitHub `release` environment, which only approved `v*` tag runs can read (`docs/releasing.md`). Never in the repo: `*.pem` is ignored.
 3. **Signing happens after the build** (`tools/sign.py`, with `CONFIG_SECURE_BOOT_BUILD_SIGNED_BINARIES` off), so the
    build never needs the key. `pio run -t ota` signs before sending, and checks the signature first.
 4. **Every path is signed.** Manual uploads go through the same `updater::install`, so they must be signed too. There

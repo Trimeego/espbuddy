@@ -135,7 +135,7 @@ security add-generic-password -a espbuddy -s espbuddy -w
 
 `pio run -t ota` signs the firmware first, with the maker's key at `~/.config/espbuddy/keys/espbuddy-release.pem`
 (`tools/sign.py`). A Buddy refuses firmware without it, so a build of your own installs only over USB. See
-`docs/decisions/0007-signed-updates.md`.
+`docs/decisions/0007-signed-updates.md`. Releases, the GitHub workflow and the signing key: `docs/releasing.md`.
 
 Set `ESPBUDDY_HOST` if you renamed the device.
 
