@@ -20,6 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Fetch the tag itself, for its message
+        run: git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
+
       - name: The tag must match version.txt
         run: |
           version="$(tr -d '[:space:]' < version.txt)"
