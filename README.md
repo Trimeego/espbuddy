@@ -17,9 +17,9 @@ curl --json '{"character":"alley_cat","state":"curious","caption":"Hello there"}
 - **Plain HTTP and JSON.** No SDK, account or cloud. It works without the internet; only live weather uses it.
 - **Updates over Wi-Fi, signed.** A Buddy installs only firmware signed with the maker's key, and goes back to the one before if new firmware fails to start.
 
-**Contents:** [Quick start](#quick-start) · [Use the API](#use-the-api) · [How it works](#how-it-works) · [Develop](#develop) · [Troubleshooting](#troubleshooting) · [Security](#security)
+**Contents:** [Quick start](#quick-start) · [Use the API](#use-the-api) · [How it works](#how-it-works) · [Updates](#updates) · [Develop](#develop) · [Troubleshooting](#troubleshooting) · [Security](#security)
 
-> **Status:** 1.0.0, in daily use.
+> **Status:** 1.1, in daily use. It updates itself from this repo's [releases](https://github.com/Trimeego/espbuddy/releases).
 
 ## Quick start
 
@@ -43,8 +43,7 @@ Then:
 |---|---|
 | `/` | The app: what is on the display, characters, the demo reel and settings |
 | `/lab` | Character Lab, for every detail of a character |
-| `/guide`, `/api` | The guide and the API reference |
-| `/guide`, `/api` | The documentation, served by the device |
+| `/guide`, `/api` | The guide and the API reference, served by the device |
 
 ## Use the API
 
@@ -119,6 +118,52 @@ Faces are drawn from simple shapes, not stored as pictures. That is why any expr
 | `test`, `tools` | Tests and build scripts |
 | `docs`, `plans` | Guide, API, requirements and design decisions |
 
+## Updates
+
+Buddy keeps itself up to date from this repo's releases:
+
+- **It checks once a day** for a newer release on GitHub. It sends only its version; GitHub sees your network's
+  address, as with any request.
+- **It installs at night by itself,** between 2 and 5 a.m. local time, while nobody is using it. Local time comes from
+  the weather place; without one it uses UTC. It never installs during setup or focus time. To install at once, or to
+  turn this off, use the app: **Settings › For developers › Updates**.
+- **Only firmware signed by its maker installs,** however it arrives: from GitHub, the app's upload, or Wi-Fi from a
+  computer. Anything else is refused and nothing changes ([decision 0007](docs/decisions/0007-signed-updates.md)).
+- **A bad update undoes itself.** New firmware has 20 seconds to start properly; if it doesn't, Buddy goes back to the
+  version before and waits for a newer one.
+
+Your saved characters and settings stay through every update. How releases are made and signed:
+[docs/releasing.md](docs/releasing.md). The update API: [docs/api.md](docs/api.md#updates).
+
+### If an update goes wrong
+
+| What you see | What to do |
+|---|---|
+| The app says "Version 1.2.0 failed on this Buddy before" | Nothing. It went back by itself and installs the next release |
+| It never updates by itself | Check **Automatic updates** is on, and that **Test releases** on the maker page is empty. It needs Wi-Fi and the internet; at night it must be idle for 30 minutes |
+| "The file is damaged, or not signed with the maker's key" | The firmware isn't a signed release. Install a release from GitHub, or build your own and flash it over USB |
+| It installed but misbehaves | Tell the maker. The fix comes as a newer release; Buddy never installs an older one by itself |
+| It doesn't start, or the screen stays dark after an update | Flash it over USB, below |
+
+**Flashing over USB** always works, signed or not, because the device checks signatures only on updates. Saved
+characters and settings stay. From a checkout of the release you want:
+
+```sh
+git checkout v1.1.1
+pio run -t upload
+```
+
+Or, without building, write a release's `firmware.bin` with esptool. Erasing `otadata` makes it start from the slot
+written:
+
+```sh
+esptool --chip esp32s3 erase-region 0xF000 0x2000
+esptool --chip esp32s3 write-flash 0x20000 firmware.bin
+```
+
+If it still won't start, `pio run -t erase` and then `pio run -t upload` start it as new: Wi-Fi, settings and saved
+characters are lost, and the duck walks you through setup again.
+
 ## Develop
 
 ```sh
@@ -177,6 +222,10 @@ Issues and pull requests are welcome. Run `test/run.sh` first, and say which boa
 ## Security
 
 Use ESPBuddy on a network you trust. Anyone on it can show faces and change saved characters, and there is no HTTPS. Firmware, Wi-Fi and factory reset need the device password. The device refuses requests from other websites.
+
+Firmware installs only if it is signed with the maker's key, so whoever controls a download, a network or a test
+manifest can't put their own on it. Anyone on the network can ask it to check for or install a release, but only a
+newer signed one. Someone with the device in hand can still flash anything over USB.
 
 ## License
 
