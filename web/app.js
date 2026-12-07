@@ -69,6 +69,12 @@ function who() {
   const s = S.state, c = S.chars[s.character], name = c?.name ?? s.character, base = {character: s.character, face: name};
   const source = s.source ?? (s.demo ? 'show' : s.weather?.reacting ? 'weather' : s.state === 'neutral' && !s.caption ? 'idle' : 'message');
   if (S.lost) return {...base, kind: 'lost', title: "Can't reach " + S.settings.name, detail: 'Is it plugged in, and are you on the same Wi-Fi?'};
+  if (s.focus) {
+    const f = s.focus, left = Math.max(1, Math.ceil((f.seconds_left ?? 0) / 60));
+    if (f.phase === 'picking') return {...base, kind: 'focus', title: 'Someone is choosing a focus time', detail: 'On the display. Programs wait until they choose or close it.'};
+    if (f.phase === 'focusing') return {...base, kind: 'focus', title: `Focus time · ${left} min left`, detail: 'Programs can\'t change the face until it ends. Tap the X on the display, or Stop here, to end it early.', act: ['rest', 'Stop focus time']};
+    return {...base, kind: 'focus', title: `${name} is celebrating`, detail: f.blocks_s > 0 ? `Focus time is over. Programs wait ${f.blocks_s} more seconds.` : 'Focus time is over. A tap on the display puts the celebration away.'};
+  }
   if (s.eyes_closed) return {...base, kind: 'asleep', title: `${name} has its eyes closed`, detail: 'Put to sleep from here or with a two-finger swipe down. Tap the screen, or Wake up, to open them.'};
   if (s.asleep) return {...base, kind: 'asleep', title: `${name} is asleep`, detail: s.buddy === 'night' ? `It's night in buddy mode. It wakes at ${clock(S.settings.wake_time)}, or for a minute when touched or sent a feeling.` : 'Pick a feeling to wake it.'};
   if (source === 'show') return {...base, kind: 'show', title: 'A show is playing', detail: 'The demo reel is on the display.', act: ['stopshow', 'Stop the show']};
@@ -88,7 +94,7 @@ function paintStatus() {
   $('#dot').classList.toggle('off', !!S.lost);
   const box = $('#status');
   if (box) {
-    const html = `<span class="pill ${w.kind === 'program' ? 'warn' : ''}">${{program: 'In use by a program', you: 'Your choice', weather: 'Weather', show: 'Show', asleep: 'Asleep', rest: 'Free', lost: 'Not connected'}[w.kind]}</span>
+    const html = `<span class="pill ${w.kind === 'program' ? 'warn' : ''}">${{program: 'In use by a program', you: 'Your choice', focus: 'Focus time', weather: 'Weather', show: 'Show', asleep: 'Asleep', rest: 'Free', lost: 'Not connected'}[w.kind]}</span>
       <h1>${esc(w.title)}</h1><p class="mute">${esc(w.detail)}</p>${w.kind === 'lost' ? '' : `<div class="row">${w.act ? `<button data-do="${w.act[0]}">${w.act[1]}</button>` : ''}${w.kind === 'asleep' ? '<button data-do="wake">Wake up</button>' : '<button data-do="sleepnow">Put to sleep</button>'}</div>`}`;
     if (box.dataset.was !== html) { box.innerHTML = html; box.dataset.was = html; }  // keeps focus, and screen readers quiet
     $('#bz')?.classList.toggle('dim', w.kind === 'asleep');
@@ -424,7 +430,7 @@ pages.focus = () => `<div class="stack solo">${back('play', 'Play')}<div class="
   <section class="card"><h3>How long</h3><div class="row">${[10, 25, 45, 60].map(m => `<button class="chip ${ui.focus === m ? 'on' : ''}" data-do="minutes" data-v="${m}">${m} minutes</button>`).join('')}</div>
    <label>Words under the face<input type="text" maxlength="64" value="Focus time" id="focuswords" autocomplete="off"></label>
    <div class="row"><button class="primary" data-do="focus">Start</button><button data-do="rest">Stop</button></div>
-   <p class="mute small">The celebration stays until something else is shown. A program's message ends the timer.</p>
+   <p class="mute small">Programs can't change the face until it ends, and for the first 10 seconds of the celebration. It can also be started on the display: hold a finger still on it for a second and a half. Tap the X there to end it early.</p>
    ${request('focusreq')}</section></div>`;
 
 /* ---------------- Settings ---------------- */
@@ -613,7 +619,7 @@ const DO = {
   wipe: () => act(async () => { await guarded('factory-reset', {}, 'POST'); return 'Erased. It restarts as a new device.'; }),
   feel: v => express({state: v, intensity: +ui.intensity, ...(+ui.hold && {duration_ms: +ui.hold})}).then(render),
   trick: v => express({gesture: v}),
-  rest: () => express({state: 'neutral'}, 'Resting.').then(render),
+  rest: () => (S.state.focus ? act(() => api('focus', undefined, 'DELETE'), 'Focus time ended.') : express({state: 'neutral'}, 'Resting.')).then(render),
   all: () => { ui.all = !ui.all; render(); },
   wear: v => express({character: v}, `${charName(v)} is on the display.`).then(render),
   welcome: () => { store.set('welcome', 'hidden'); render(); },
@@ -672,7 +678,7 @@ const DO = {
   every: k => { const all = k === 'characters' ? Object.keys(S.chars) : Object.keys(S.catalog.states); demo[k] = !demo[k] || demo[k].length === all.length ? [] : null; render(); $('details:not(.req)')?.setAttribute('open', ''); },
   choose: (v, el) => { const k = el.dataset.k, all = k === 'characters' ? Object.keys(S.chars) : Object.keys(S.catalog.states); const list = demo[k] ?? [...all]; demo[k] = list.includes(v) ? list.filter(x => x !== v) : [...list, v]; el.classList.toggle('on'); el.setAttribute('aria-pressed', demo[k].includes(v)); },
   minutes: v => { ui.focus = +v; $$('[data-do=minutes]').forEach(b => b.classList.toggle('on', +b.dataset.v === ui.focus)); },
-  focus: () => express({state: 'focused', duration_ms: ui.focus * 60000, then: 'excited', caption: $('#focuswords').value.trim() || undefined}, `Focus for ${ui.focus} minutes. Go!`),
+  focus: () => act(() => api('focus', {minutes: ui.focus, ...($('#focuswords').value.trim() && {caption: $('#focuswords').value.trim()})}, 'POST'), `Focus for ${ui.focus} minutes. Go!`),
   tryweather: v => act(async () => {
     const c = S.settings.weather_units === 'c';
     if (v === 'live') await api('weather', undefined, 'DELETE');

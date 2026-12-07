@@ -69,7 +69,7 @@ curl http://espbuddy.local/api/state
   "character": "alley_cat", "state": "curious", "requested_state": "curious",
   "intensity": 0.7, "caption": "Hello there", "caller": "CI", "source": "message",
   "state_ms": 1250, "last_message_ms": 1250, "asleep": false, "eyes_closed": false, "demo": false,
-  "held_by": null, "waiting": null, "buddy": null, "playing": false,
+  "held_by": null, "waiting": null, "buddy": null, "playing": false, "focus": null,
   "weather": {"conditions": ["rain", "cold"], "reacting": false}
 }
 ```
@@ -81,6 +81,8 @@ curl http://espbuddy.local/api/state
 `held_by` names the caller holding the display, and `waiting` the caller of the message waiting for it (`""` if it gave none); both are `null` otherwise.
 
 `asleep` is true while the face sleeps, either after `idle_minutes` or because someone closed its eyes with a two-finger swipe down; `eyes_closed` is true only for the second, and a tap on the screen opens them.
+
+`focus` is `null` unless [focus time](#focus-time) is on.
 
 `weather` is `null` until the weather is known. While `reacting`, `state` is the character's weather reaction and `requested_state` is still what was asked for.
 
@@ -124,6 +126,39 @@ curl -X DELETE http://espbuddy.local/api/sleep   # open them
 Closing slides the eyelids down over the face showing, as a two-finger swipe down does, and then it sleeps with `eyes_closed` true. Messages leave it asleep. Opening slides them up again, and also wakes it from idle sleep. A tap on the screen opens them too. Both reply with the state, as `/api/state` does.
 
 Closed this way, the device stays on Wi-Fi. Closed with two fingers on the screen, it **dozes**: the screen and Wi-Fi turn off to save the battery, and it cannot be reached until someone touches it. Messages sent meanwhile do not arrive.
+
+## Focus time
+
+The owner starts focus time from the app, or on the display: a finger held still for a second and a half opens a
+picker of 10, 25, 45 or 60 minutes. The face is focused, with the minutes left as its caption, and an X in the top-right
+corner ends it early. At the end it celebrates. Programs can start and stop it too:
+
+```sh
+curl --json '{"minutes": 25, "caption": "Writing"}' http://espbuddy.local/api/focus   # start, or start over
+curl -X DELETE http://espbuddy.local/api/focus                                        # end it early, without celebrating
+```
+
+`minutes` runs from 1 to 180 and defaults to 25; `caption`, up to 48 bytes, replaces "Focus time" before the minutes.
+Both reply with the state.
+
+**While focus time is on, programs can't change the face**: `POST /api/express`, `/api/demo`, `/api/sleep` and
+`/api/weather` answer `423` with how long to wait, and nothing changes. That lasts while someone chooses a length, while
+focusing, and for the first 10 seconds of the celebration. After that the celebration stays until a tap or another
+program's face, or for 10 minutes.
+
+```json
+{"error": {"code": "focus", "message": "Buddy is in focus time for 24 more minutes, then celebrates for 10 seconds. Try again after that", "retry_after_s": 1450}}
+```
+
+`/api/state` shows it as `focus`:
+
+```json
+"focus": {"phase": "focusing", "seconds_left": 1440, "seconds": 1500, "blocks_s": 1450}
+```
+
+`phase` is `picking`, `focusing` or `celebrating`, and `blocks_s` is how many seconds until programs may change the
+face again (0 once they may). Don't retry before then; send your state again once it is 0. Automatic updates wait for
+focus time to end.
 
 ## Play a demo reel
 
@@ -269,13 +304,16 @@ On a Mac, Claude Desktop then needs the Local Network permission: see [If your p
 
 | Tool | What it does |
 |---|---|
-| `express` | Shows a feeling, as `/api/express` does, with `state`, `intensity`, `caption`, `gesture`, `duration_ms` and `character`. The message's `caller` is `MCP` |
+| `express` | Shows a feeling, as `/api/express` does, with `state`, `intensity`, `caption`, `gesture`, `duration_ms`, `then`, `escalate` (true or false), `speak` (true or false), `gaze` and `character`. The message's `caller` is `MCP` |
 | `get_state` | What shows, as `/api/state` |
+| `get_catalog` | Every state by group, with its aliases and their own intensities, and every gesture with its length |
 | `list_characters` | Each character's `id`, `name` and `blurb` |
+| `check_for_updates` | Whether a newer release is out, and whether it installs by itself at night |
+| `install_update` | Installs the latest release now, only when the user asks |
 
-When an agent connects, the server sends it instructions: when to show which feeling, to change the face when its mood changes and not on every step, and to keep quiet about the display. `/api/info` gives them as `mcp.instructions`. Agents follow them more reliably when they are in their own instructions too, such as `CLAUDE.md`.
+When an agent connects, the server sends it instructions: when to show which feeling, how to use intensity, aliases, gestures, `then`, `escalate`, `speak` and `gaze` to be expressive, to change the face when its mood changes and not on every step, to wait out focus time, and to keep quiet about the display. `/api/info` gives them as `mcp.instructions`. Agents follow them more reliably when they are in their own instructions too, such as `CLAUDE.md`.
 
-An unknown state is the tool's error, with the reason, so the agent can try another. Every request stands alone: there are no sessions, and a GET to `/mcp` is refused.
+An unknown state is the tool's error, with the reason, so the agent can try another. During focus time `express` is an error that says how long it lasts and asks the agent not to retry. Every request stands alone: there are no sessions, and a GET to `/mcp` is refused.
 
 ## About the device
 

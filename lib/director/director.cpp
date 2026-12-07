@@ -102,6 +102,7 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
     return {};
   }
   // From here on, the message always applies.
+  if (focus_.phase == Focus::celebrating && !focus_blocks(now)) focus_.phase = Focus::none;
   stop_demo();
   expire(now);
   if (asleep_ && !shut_) wake(now);
@@ -306,7 +307,9 @@ void Director::set_weather(std::optional<weather::Conditions> conditions, double
   const bool known = weather_.has_value(), compare = known && !announce;
   const weather::Conditions before = compare ? *weather_ : weather::Conditions{};
   weather_ = conditions;
-  if (!conditions || (!known && !announce) || !weather::has_weather(worn_.parts) || asleep_ || !reel_.scenes.empty() || urgent()) return;
+  if (!conditions || (!known && !announce) || !weather::has_weather(worn_.parts) || asleep_ || !reel_.scenes.empty() || urgent() ||
+      focus_.phase == Focus::focusing)
+    return;
   const auto started = [&](std::optional<Condition> now_c, std::optional<Condition> before) {
     if (!now_c || now_c == before) return;
     const Reaction &r = worn_.weather.reactions[static_cast<int>(*now_c)];
@@ -399,6 +402,7 @@ void Director::move_lids(float height, double now) {
 
 void Director::touch(std::optional<Point> finger, int quarter_turns, double now, std::optional<Point> second) {
   constexpr double kTap = .4;
+  if (focus_touch(finger, quarter_turns, now, second.has_value())) return;
   if (!finger) {
     const bool toy = buddy_ && finger_.down && !finger_.lids_from && !finger_.woke && !shut_ && touch_toys(now);
     if (finger_.lids_from && !shut_ && finger_.lids > .5f) {
@@ -431,6 +435,120 @@ void Director::touch(std::optional<Point> finger, int quarter_turns, double now,
   last_active_ = now;
   if (finger_.lids_from) finger_.gaze.reset();
   else if (!finger_.woke) finger_.gaze = t.gaze;
+  // A long press, one finger held still, opens focus time's picker as soon as it has been held long enough. The rest
+  // of that touch is swallowed, so lifting doesn't press whatever is under the finger.
+  constexpr float kStill = 30;
+  if (picker_allowed_ && !second && !finger_.lids_from && !finger_.woke && finger_.path < kStill && reel_.scenes.empty() &&
+      now - finger_.since >= kLongPress) {
+    focus_ = {Focus::picking, 0, 0, now, ""};
+    press_ = {true, false, true, now, {}};
+    finger_ = {};
+    play_.until = 0;
+  }
+}
+
+bool Director::focus_touch(std::optional<Point> finger, int quarter_turns, double now, bool two) {
+  if (focus_.phase == Focus::none) return false;
+  constexpr double kTap = .6;
+  if (finger) {
+    if (!press_.down) press_ = {true, false, false, now, upright(*finger, quarter_turns)};
+    press_.two |= two;
+    last_active_ = now;
+    return true;
+  }
+  const bool tap = press_.down && !press_.swallow && !press_.two && now - press_.since < kTap;
+  const Point at = press_.at;
+  press_ = {};
+  finger_ = {};
+  if (!tap) return true;
+  switch (focus_.phase) {
+    case Focus::picking:
+      for (int i = 0; i < 4; i++)
+        if (focus_button(i).contains(at, 8)) start_focus(kFocusMinutes[i] * 60, "", now);
+      if (kFocusClose.contains(at, kFocusCloseSlack)) end_focus(now);
+      break;
+    case Focus::focusing:
+      if (kFocusClose.contains(at, kFocusCloseSlack)) end_focus(now);
+      break;
+    case Focus::celebrating:  // any tap puts the celebration away
+      focus_.phase = Focus::none;
+      wake(now);
+      break;
+    case Focus::none: break;
+  }
+  return true;
+}
+
+void Director::start_focus(double seconds, std::string caption, double now) {
+  stop_demo();
+  held_until_ = 0;  // a hold, and what waits for it, would show over focus when it ended
+  holder_.clear();
+  waiting_.clear();
+  shut_ = asleep_ = false;
+  slide_.since = -1;
+  play_.until = 0;
+  focus_ = {Focus::focusing, now, now + seconds, 0, std::move(caption)};
+  shown_ = start(find_state("focused"), now);
+  shown_.caller = "Focus time";
+  shown_.stay_awake = true;  // idle and night sleep would blank the countdown
+  shown_.caption = focus_words(now);
+  wear(look_);
+  last_message_ = last_active_ = now;
+  show(now);
+}
+
+void Director::end_focus(double now) {
+  const Focus was = focus_.phase;
+  focus_.phase = Focus::none;
+  if (was == Focus::focusing || was == Focus::celebrating) wake(now);
+  last_active_ = now;
+}
+
+void Director::celebrate(double now) {
+  focus_.phase = Focus::celebrating;
+  focus_.ends = now;
+  shown_ = start(find_state("excited"), now);
+  shown_.caller = "Focus time";
+  shown_.caption = "Focus done!";
+  shown_.ends = now + kCelebrationStays;
+  wear(look_);
+  animator_.play(Gesture::bounce, now);
+  asleep_ = false;
+  last_message_ = last_active_ = now;
+}
+
+std::optional<double> Director::focus_blocks(double now) const {
+  switch (focus_.phase) {
+    case Focus::picking: return std::max(0.0, focus_.opened + kPickerTimeout - now);
+    case Focus::focusing: return std::max(0.0, focus_.ends - now) + kCelebrate;
+    case Focus::celebrating:
+      if (now < focus_.ends + kCelebrate) return focus_.ends + kCelebrate - now;
+      return std::nullopt;
+    case Focus::none: break;
+  }
+  return std::nullopt;
+}
+
+std::string Director::focus_refusal(double now) const {
+  const std::optional<double> blocks = focus_blocks(now);
+  if (!blocks) return "";
+  const auto seconds = [](double s) { return std::to_string(static_cast<int>(std::ceil(s))) + " seconds"; };
+  switch (focus_.phase) {
+    case Focus::picking: return "Someone is choosing a focus time on the display. Try again in " + seconds(*blocks);
+    case Focus::focusing: {
+      const int minutes = static_cast<int>(std::ceil((focus_.ends - now) / 60));
+      return "Buddy is in focus time for " + (minutes > 1 ? std::to_string(minutes) + " more minutes" : seconds(focus_.ends - now)) +
+             ", then celebrates for " + std::to_string(static_cast<int>(kCelebrate)) + " seconds. Try again after that";
+    }
+    case Focus::celebrating: return "Buddy is celebrating the end of focus time. Try again in " + seconds(*blocks);
+    case Focus::none: break;
+  }
+  return "";
+}
+
+std::string Director::focus_words(double now) const {
+  const int minutes = std::max(1, static_cast<int>(std::ceil((focus_.ends - now) / 60 - 1e-9)));
+  return (focus_.caption.empty() ? std::string("Focus time") : focus_.caption) + " \u00b7 " + std::to_string(minutes) + " min";
 }
 
 void Director::close_eyes(bool closed, double now) {
@@ -522,6 +640,12 @@ void Director::character_saved(const CharacterEntry &entry) {
 }
 
 Pose Director::step(double now) {
+  if (focus_.phase == Focus::picking && now - focus_.opened >= kPickerTimeout) focus_.phase = Focus::none;
+  if (focus_.phase == Focus::focusing) {
+    if (now >= focus_.ends) celebrate(now);
+    else if (shown_.caller == "Focus time") shown_.caption = focus_words(now);
+  }
+  if (focus_.phase == Focus::celebrating && (now >= focus_.ends + kCelebrationStays || shown_.caller != "Focus time")) focus_.phase = Focus::none;
   if (!waiting_.isNull() && !held(now)) {
     const JsonDocument message = std::move(waiting_);
     waiting_.clear();
@@ -578,6 +702,20 @@ void Director::write_state(JsonObject out, double now) const {
   if (const Phase p = phase(); p != Phase::off) out["buddy"] = kPhases[static_cast<int>(p)];
   else out["buddy"] = nullptr;
   out["playing"] = now < play_.until && !asleep_ && !urgent();
+  // Focus time: programs can't change the face until blocks_s passes.
+  if (focus_.phase == Focus::none) {
+    out["focus"] = nullptr;
+  } else {
+    constexpr const char *kFocus[] = {nullptr, "picking", "focusing", "celebrating"};
+    JsonObject f = out["focus"].to<JsonObject>();
+    f["phase"] = kFocus[static_cast<int>(focus_.phase)];
+    if (focus_.phase == Focus::focusing) {
+      f["seconds_left"] = static_cast<int64_t>(std::ceil(focus_.ends - now));
+      f["seconds"] = static_cast<int64_t>(std::lround(focus_.ends - focus_.started));
+    }
+    const std::optional<double> blocks = focus_blocks(now);
+    f["blocks_s"] = blocks ? static_cast<int64_t>(std::ceil(*blocks)) : 0;
+  }
   if (!weather_) {
     out["weather"] = nullptr;
     return;

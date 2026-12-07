@@ -99,6 +99,7 @@ void draw(void *) {
     std::vector<std::string> lines;
     const double t = now();
     bool asleep, shut, to_doze = false, finished = false;
+    Director::Focus focus;
     std::optional<face::Sky> sky;
     // The local time for buddy mode's day, once the clock and the time zone are known.
     int minute = -1;
@@ -133,7 +134,9 @@ void draw(void *) {
       director->set_weather(sky && reacts ? std::optional(weather::conditions(*sky, outside.limits)) : std::nullopt, t, outside.announce);
       outside.announce = false;
       director->set_clock(minute);
+      director->allow_picker(!first->active() && notice.empty() && !card);
       pose = director->step(t);
+      focus = director->focus();
       asleep = director->asleep();
       shut = director->shut();
       to_doze = shut && (director->shut_by_touch() || closing_to_doze);
@@ -156,9 +159,12 @@ void draw(void *) {
         if (!qr::encode(encoded, modules, module_count)) module_count = 0;
       }
       face::draw_card(canvas, character, pose, t, card->title, card->lines, module_count, modules.data(), quarter_turns);
+    } else if (focus == Director::Focus::picking) {
+      face::draw_focus_picker(canvas, character, quarter_turns);
     } else if (lines.empty()) {
       face::draw(canvas, character, pose, t, quarter_turns, sky && !asleep ? &*sky : nullptr);
       face::draw_caption(canvas, character, caption);
+      if (focus == Director::Focus::focusing) face::draw_focus_close(canvas, character);
     } else {
       face::draw_notice(canvas, character, pose, t, lines, quarter_turns);
     }

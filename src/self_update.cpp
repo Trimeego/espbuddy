@@ -223,7 +223,7 @@ updates::Moment moment() {
   m.buddy_night = st["buddy"] == "night";
   m.idle_seconds = (st["last_message_ms"] | 0.0) / 1000;
   m.busy = stage::first_run() || doze::dozing() || !st["held_by"].isNull() || st["demo"] == true || st["playing"] == true ||
-           source == "message" || source == "show";
+           source == "message" || source == "show" || !st["focus"].isNull();
   return m;
 }
 

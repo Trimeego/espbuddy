@@ -250,10 +250,13 @@ async function play(page) {
   check((await get('state')).demo === false, 'stops it');
   await go(page, '#/play/focus');
   await page.click('[data-do=minutes][data-v="10"]'); await page.click('[data-do=focus]'); await sleep(800);
-  const f = last(page, '/api/express').body, s = await get('state');
-  check(f.state === 'focused' && f.duration_ms === 600000 && f.then === 'excited' && s.state === 'focused', 'starts a 10-minute focus timer');
+  const f = last(page, '/api/focus').body, s = await get('state');
+  check(f.minutes === 10 && s.state === 'focused' && s.focus?.phase === 'focusing' && s.focus.seconds === 600, 'starts a 10-minute focus timer');
   check((await text(page, '#toast')).startsWith('Focus for 10 minutes'), `says so, not the reply: ${await text(page, '#toast')}`);
+  const refused = await express({state: 'sad', caller: 'App Test Agent'});
+  check(refused.status === 423 && JSON.parse(refused.body).error.code === 'focus' && (await get('state')).state === 'focused', `programs can't change the face meanwhile`);
   await page.click('[data-do=rest]'); await sleep(500);
+  check((await get('state')).focus === null, 'Stop ends it');
 }
 
 await removeMine();

@@ -20,7 +20,7 @@ struct Fake {
   // What GET /api/update would say, and why an install would be refused.
   const char *update = R"({"running":"1.0.0","latest":null,"available":false,"automatic":true,"error":"","failed_version":""})";
   bool check_in_time = true;
-  std::string refuse;
+  std::string refuse, focus;  // why an install, or any face, would be refused
   mcp::Tools tools() {
     mcp::Tools t;
     t.version = "1.2.3";
@@ -28,6 +28,7 @@ struct Fake {
       sent.set(message);
       const std::string s = message["state"] | "neutral";
       if (s == "grumpyish") return Problem{"state", "is not a state or alias"};
+      if (!focus.empty()) return Problem{"focus", focus};
       if (message["caption"].is<const char *>() && std::string(message["caption"].as<const char *>()).size() > 64)
         warnings.push_back({"caption", "Cut to 64 characters"});
       state["character"] = "buddy_duck";
@@ -90,11 +91,13 @@ void listing() {
   Fake f;
   const JsonDocument d = parse(mcp::handle(R"({"jsonrpc":"2.0","id":3,"method":"tools/list"})", f.tools()));
   const JsonArrayConst tools = d["result"]["tools"];
-  CHECK(tools.size() == 5);
-  CHECK(tools[0]["name"] == "express" && tools[1]["name"] == "get_state" && tools[2]["name"] == "list_characters");
-  CHECK(tools[3]["name"] == "check_for_updates" && tools[3]["annotations"]["readOnlyHint"] == true);
-  CHECK(tools[4]["name"] == "install_update" && tools[4]["annotations"]["readOnlyHint"] == false);
-  CHECK(std::string(tools[4]["description"] | "").find("Only when the user asks") != std::string::npos);
+  CHECK(tools.size() == 6);
+  CHECK(tools[0]["name"] == "express" && tools[1]["name"] == "get_state" && tools[2]["name"] == "get_catalog");
+  CHECK(tools[3]["name"] == "list_characters");
+  CHECK(tools[4]["name"] == "check_for_updates" && tools[4]["annotations"]["readOnlyHint"] == true);
+  CHECK(tools[5]["name"] == "install_update" && tools[5]["annotations"]["readOnlyHint"] == false);
+  CHECK(std::string(tools[5]["description"] | "").find("Only when the user asks") != std::string::npos);
+  for (const char *field : {"then", "escalate", "speak", "gaze"}) CHECK(!tools[0]["inputSchema"]["properties"][field].isNull());
   for (const JsonObjectConst t : tools) CHECK(t["inputSchema"]["type"] == "object" && !t["description"].isNull());
   // the names come from the face's vocabulary
   const std::string states = tools[0]["inputSchema"]["properties"]["state"]["description"] | "";
@@ -196,7 +199,33 @@ void vocabulary() {
 
 }  // namespace
 
+// Being expressive: the catalog, the fields beyond state and intensity, and focus time's refusal.
+void expressive() {
+  Fake f;
+  JsonDocument d = parse(mcp::handle(R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}})", f.tools()));
+  const std::string guide = d["result"]["instructions"] | "";
+  for (const char *word : {"Intensity", "get_catalog", "gesture", "then", "escalate", "Focus time"}) CHECK(guide.find(word) != std::string::npos);
+
+  d = parse(mcp::handle(R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_catalog"}})", f.tools()));
+  const std::string words = d["result"]["content"][0]["text"] | "";
+  CHECK(words.find("- happy") != std::string::npos && words.find("Gestures") != std::string::npos && words.find("eyeroll") != std::string::npos);
+  CHECK(!d["result"]["structuredContent"]["states"]["angry"]["aliases"].isNull());
+
+  d = parse(mcp::handle(R"({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"express","arguments":
+    {"state":"excited","duration_ms":4000,"then":"happy","escalate":true,"speak":true,"gaze":{"x":0.5,"y":-0.2}}}})", f.tools()));
+  CHECK(d["result"]["isError"].isNull());
+  CHECK(f.sent["then"] == "happy" && f.sent["escalate"] == true && f.sent["speak"]["mode"] == "babble" && f.sent["gaze"]["x"] == 0.5);
+  mcp::handle(R"({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"express","arguments":{"state":"calm","speak":false}}})", f.tools());
+  CHECK(f.sent["speak"] == false);
+
+  f.focus = "Buddy is in focus time for 20 more minutes, then celebrates for 10 seconds. Try again after that";
+  d = parse(mcp::handle(R"({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"express","arguments":{"state":"happy"}}})", f.tools()));
+  const std::string refused = d["result"]["content"][0]["text"] | "";
+  CHECK(d["result"]["isError"] == true && refused.find("20 more minutes") != std::string::npos && refused.find("Don't send faces") != std::string::npos);
+}
+
 int main() {
+  expressive();
   connecting();
   listing();
   calling();

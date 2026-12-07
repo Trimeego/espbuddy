@@ -350,12 +350,15 @@ By default: storm is `scared` 0.3 with `startle`, snow `curious` 0.4 looking up,
 - **Share the display.** The latest message wins, and there are no priorities. Before something unimportant, read `GET /api/state` and leave another caller's face alone.
 - **Use `duration_ms` for moments,** such as a success, so the face does not stay on it for hours.
 - **Read `warnings` in the reply** while developing. The device skips or corrects values it cannot use and tells you there.
+- **Respect focus time.** While the owner is in focus time, faces are refused with `423` and `retry_after_s`. Don't retry until then; send your state again after.
 - **Make the address a setting.** The device can be renamed, and there may be more than one. Programs can also find them through the mDNS service `_espbuddy._tcp`.
 - **On a Mac,** your program may need [permission to reach the device](api.md#if-your-program-cannot-connect).
 
 ## Touch
 
 The eyes follow a finger on the display. A tap on an eye makes it blink, and a tap anywhere else startles it. Programs are not told, and what they set stays as it was.
+
+**Focus time.** Hold a finger still on the display for a second and a half: a picker of 10, 25, 45 or 60 minutes opens, with an X to close it. Tap a length, and Buddy concentrates with you, the minutes left under its face. Nothing interrupts it: programs' faces are refused, and touches do nothing except the X in the top-right corner, which ends it early. When the time is up Buddy celebrates, and nothing can replace that for 10 seconds; a tap puts it away. The app's **Play › Focus timer** starts and stops it too, and programs can use [`/api/focus`](api.md#focus-time).
 
 ## Buddy mode
 

@@ -1,5 +1,7 @@
 #include "mcp.h"
 
+#include <cstdio>
+
 #include "vocabulary.gen.h"
 
 namespace mcp {
@@ -13,9 +15,21 @@ const char kInstructions[] =
     "- Tests pass or a task is done: happy, or excited for something big. Thanks from the user: love.\n"
     "- Something failed: sad, embarrassed if it was your mistake, error if a tool or build broke.\n"
     "- Waiting on something slow: bored or sleepy, now and then.\n"
-    "Captions are one line of up to 64 characters; leave them out unless they add something. Intensity runs from 0 to "
-    "1. A face shows until the next one; give duration_ms for one that should pass by itself. Do not mention the "
-    "display to the user unless they ask about it.";
+    "Be expressive, not just correct:\n"
+    "- Intensity (0 to 1) is how strongly you feel it: about 0.3 is a hint, 0.7 the usual, 0.9 or more unmistakable. "
+    "A small fix is happy at 0.5; a hard bug finally gone is excited at 1.\n"
+    "- Many aliases carry their own intensity and shade, such as annoyed (angry at 0.35), worried or furious. "
+    "get_catalog lists every state, its aliases and the gestures.\n"
+    "- A gesture punctuates a moment, with or without a new state: nod to agree, shake for no, startle at a surprise, "
+    "eyeroll at a flaky test, sigh when a long job ends, glitch when something breaks.\n"
+    "- then names the state to settle into when duration_ms passes, such as excited for 4 seconds, then happy. "
+    "escalate: true lets the feeling grow if it lasts, as frustration does. speak: true moves the mouth as if talking "
+    "while you explain something. gaze looks somewhere: x and y from -1 to 1.\n"
+    "Captions are one line of up to 64 characters; leave them out unless they add something. A face shows until the "
+    "next one; give duration_ms for one that should pass by itself.\n"
+    "Focus time: the user can start it on the display or in the app. Then express is refused with how long it "
+    "lasts. Don't retry or send other faces until it ends; get_state's focus.blocks_s says when.\n"
+    "Do not mention the display to the user unless they ask about it.";
 
 namespace {
 
@@ -66,7 +80,17 @@ void list_tools(JsonObject result) {
   p["gesture"]["description"] = "A movement played once, with or without a state: " + gestures + ".";
   p["duration_ms"]["type"] = "integer";
   p["duration_ms"]["minimum"] = 0;
-  p["duration_ms"]["description"] = "Show it for this long, then go back to neutral. Optional.";
+  p["duration_ms"]["description"] = "Show it for this long, then go back to neutral, or to `then`. Optional.";
+  p["then"]["type"] = "string";
+  p["then"]["description"] = "The state to settle into when duration_ms passes, instead of neutral. Optional.";
+  p["escalate"]["type"] = "boolean";
+  p["escalate"]["description"] = "Let the feeling grow stronger if it lasts: after 10 and 45 seconds. Optional.";
+  p["speak"]["type"] = "boolean";
+  p["speak"]["description"] = "Move the mouth as if talking, until the next face. Optional.";
+  p["gaze"]["type"] = "object";
+  p["gaze"]["properties"]["x"]["type"] = "number";
+  p["gaze"]["properties"]["y"]["type"] = "number";
+  p["gaze"]["description"] = "Where to look, x and y from -1 to 1 (right and down are positive). Optional; it looks around by itself.";
   p["character"]["type"] = "string";
   p["character"]["description"] = "A character id from list_characters, to change who shows it. Usually left out.";
   in["additionalProperties"] = false;
@@ -75,6 +99,14 @@ void list_tools(JsonObject result) {
   t["name"] = "get_state";
   t["title"] = "See Buddy's face";
   t["description"] = "What the display shows now: character, state, caption, who sent it, and whether it is asleep.";
+  t["inputSchema"]["type"] = "object";
+  t["annotations"]["readOnlyHint"] = true;
+
+  t = tools.add<JsonObject>();
+  t["name"] = "get_catalog";
+  t["title"] = "List Buddy's feelings and gestures";
+  t["description"] = "Every state the face can show, by group, with its aliases and their own intensities, and every "
+                     "gesture with how long it takes. Use it to pick the most fitting feeling, not only the obvious one.";
   t["inputSchema"]["type"] = "object";
   t["annotations"]["readOnlyHint"] = true;
 
@@ -144,11 +176,18 @@ bool call(JsonObjectConst params, JsonObject result, const Tools &tools) {
   const JsonObjectConst args = params["arguments"];
   if (name == "express") {
     JsonDocument message, state;
-    for (const char *key : {"state", "intensity", "caption", "gesture", "duration_ms", "character"})
+    for (const char *key : {"state", "intensity", "caption", "gesture", "duration_ms", "character", "then", "escalate", "gaze"})
       if (!args[key].isNull()) message[key] = args[key];
+    if (args["speak"] == true) message["speak"]["mode"] = "babble";
+    else if (args["speak"] == false) message["speak"] = false;
     message["caller"] = "MCP";
     std::vector<Problem> warnings;
     if (const std::optional<Problem> problem = tools.express(message.as<JsonObjectConst>(), state.to<JsonObject>(), warnings)) {
+      if (problem->field == "focus") {  // the user asked not to be disturbed
+        text(result, problem->message + ". Nothing changed. Don't send faces or retry until then; get_state's focus.blocks_s says how long.");
+        result["isError"] = true;
+        return true;
+      }
       const JsonVariantConst value = message[problem->field];
       const std::string what = value.is<const char *>() ? "\"" + std::string(value.as<const char *>()) + "\" " : problem->field + " ";
       text(result, what + problem->message + ". Nothing changed; the express tool's description lists the states.");
@@ -194,6 +233,38 @@ bool call(JsonObjectConst params, JsonObject result, const Tools &tools) {
                        "check_for_updates afterwards to confirm it.");
     }
     result["structuredContent"] = u;
+    return true;
+  }
+  if (name == "get_catalog") {
+    JsonDocument filter, catalog;
+    filter["states"]["*"]["group"] = true;
+    filter["states"]["*"]["aliases"] = true;
+    filter["gestures"] = true;
+    deserializeJson(catalog, face::kCatalog, DeserializationOption::Filter(filter));
+    std::string words = "States, by group. An alias with a number shows its state at that intensity.\n", group;
+    for (const JsonPairConst st : catalog["states"].as<JsonObjectConst>()) {
+      const std::string g = st.value()["group"] | "";
+      if (g != group) words += (group.empty() ? "" : "\n") + g + ":\n", group = g;
+      words += "- " + std::string(st.key().c_str());
+      std::string aliases;
+      for (const JsonPairConst a : st.value()["aliases"].as<JsonObjectConst>()) {
+        aliases += (aliases.empty() ? "" : ", ") + std::string(a.key().c_str());
+        if (a.value().is<float>()) {
+          char n[8];
+          std::snprintf(n, sizeof n, " %.1f", a.value().as<float>());
+          aliases += n;
+        }
+      }
+      words += aliases.empty() ? "\n" : " (" + aliases + ")\n";
+    }
+    words += "\nGestures, each played once (milliseconds): ";
+    bool first = true;
+    for (const JsonPairConst gs : catalog["gestures"].as<JsonObjectConst>()) {
+      words += (first ? "" : ", ") + std::string(gs.key().c_str()) + " " + std::to_string(gs.value().as<int>());
+      first = false;
+    }
+    text(result, words + ".");
+    result["structuredContent"] = catalog;
     return true;
   }
   if (name == "list_characters") {
