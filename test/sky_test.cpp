@@ -81,7 +81,8 @@ void station() {
 void finding_passes() {
   const auto orbit = sky::Orbit::parse(reference["tle"].as<std::string>());
   if (!orbit) return;
-  Worst timing{"pass rise, peak and set, seconds", 2};
+  Worst timing{"pass rise, peak and set, seconds", 2}, window{"visible part's ends, seconds", 2}, high{"visible height, degrees", 0.1};
+  int windows = 0;
   int compared = 0, visible = 0;
   for (JsonPairConst kv : reference["passes"].as<JsonObjectConst>()) {
     const sky::Place p = place(kv.key().c_str());
@@ -102,6 +103,16 @@ void finding_passes() {
       timing.add(std::abs(pass.peak - events[i + 1][1].as<double>()), where);
       timing.add(std::abs(pass.set - events[i + 2][1].as<double>()), where);
       CHECK(pass.rise < pass.peak && pass.peak < pass.set && pass.peak_at.altitude > 0);
+      for (JsonObjectConst w : kv.value()["windows"].as<JsonArrayConst>()) {
+        if (std::abs(w["rise"].as<double>() - pass.rise) > 5) continue;
+        windows++;
+        CHECK(pass.visible() == w["from"].is<double>());
+        if (pass.visible() && w["from"].is<double>()) {
+          window.add(std::abs(pass.visible_from - w["from"].as<double>()), where);
+          window.add(std::abs(pass.visible_until - w["until"].as<double>()), where);
+          high.add(std::abs(pass.visible_height - w["height"].as<double>()), where);
+        }
+      }
       if (pass.visible()) {
         visible++;
         CHECK(pass.visible_from >= pass.rise && pass.visible_until <= pass.set && pass.visible_height >= sky::kVisibleHeight);
@@ -112,7 +123,8 @@ void finding_passes() {
       i += 3;
     }
   }
-  std::printf("  %d passes compared, %d of them visible\n", compared, visible);
+  std::printf("  %d passes compared, %d of them visible; %d visible parts checked\n", compared, visible, windows);
+  CHECK(windows == compared);
   CHECK(compared >= 40);
   CHECK(visible >= 1);
 }

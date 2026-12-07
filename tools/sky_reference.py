@@ -5,6 +5,8 @@ Needs Skyfield (pip install skyfield), which downloads the JPL DE421 ephemeris t
 run it only to change the reference. Usage: tools/sky_reference.py <a file with an ISS TLE> [ephemeris folder]
 """
 import json, sys
+
+import numpy as np
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -58,7 +60,22 @@ for name, (lat, lon) in PLACES.items():
     t0 = ts.from_datetime(datetime.fromtimestamp(round(unix(epoch)), timezone.utc))
     t1 = ts.tt_jd(t0.tt + 2)
     times, events = iss.find_events(place, t0, t1, altitude_degrees=0.0)
-    out["passes"][name] = {"from": unix(t0), "events": [[int(e), unix(t)] for t, e in zip(times, events)]}
+    # Each pass's visible part, sampled every second: at least 10 degrees up, sunlit, and the sun 6 or more below.
+    windows = []
+    here = earth + place
+    for i in range(len(events) - 2):
+        if (events[i], events[i + 1], events[i + 2]) != (0, 1, 2):
+            continue
+        rise, end = unix(times[i]), unix(times[i + 2])
+        seconds = np.arange(np.ceil(rise), np.floor(end) + 1)
+        t = ts.from_datetimes([datetime.fromtimestamp(x, timezone.utc) for x in seconds])
+        up = (iss - place).at(t).altaz()[0].degrees
+        lit = iss.at(t).is_sunlit(eph)
+        dark = here.at(t).observe(sun).apparent().altaz()[0].degrees <= -6
+        seen = (up >= 10) & lit & dark
+        windows.append({"rise": rise, "from": float(seconds[seen][0]), "until": float(seconds[seen][-1]),
+                        "height": round(float(up[seen].max()), 2)} if seen.any() else {"rise": rise})
+    out["passes"][name] = {"from": unix(t0), "events": [[int(e), unix(t)] for t, e in zip(times, events)], "windows": windows}
 
 (ROOT / "test" / "sky_reference.json").write_text(json.dumps(out, indent=1) + "\n")
 print(len(out["bodies"]), "sun and moon,", len(out["station"]), "station looks,", sum(len(p["events"]) for p in out["passes"].values()), "pass events")

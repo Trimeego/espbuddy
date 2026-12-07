@@ -37,7 +37,7 @@ Phases run in order. Phase 3 can start once phase 2's API is settled.
 - **Phase 0 done, 2026-12-07.** `lib/sky`: sun, moon (direction, age and lit fraction), the space station from a TLE
   (Vallado's SGP4, vendored), and pass search with the visible part. `test/sky_test.cpp` compares it with Skyfield
   (`tools/sky_reference.py` writes `test/sky_reference.json`) at 5 places: sun within 0.007°, moon within 0.17°, the
-  station within 0.001°, sunlight agreeing everywhere, and 60 passes' rise, peak and set within 0.6 s. It compiles for
+  station within 0.001°, sunlight agreeing everywhere, and 60 passes' rise, peak and set within 0.6 s, with the visible part (Skyfield sampled every second) agreeing on every pass and its ends within a second. It compiles for
   Xtensa; its speed on the device is measured in phase 2.
 
 ## Durable Decisions
