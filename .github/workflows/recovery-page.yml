@@ -1,0 +1,64 @@
+# Publishes the USB recovery page (web/recovery) on GitHub Pages, with the latest stable release beside it, after each
+# release and on demand. Browsers can't fetch release files from github.com, so the page serves its own copies.
+# Nothing here is secret: the firmware is already signed, and the bootloader and partition table are the build's own.
+name: Recovery page
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The latest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir site
+          cp web/recovery/index.html site/
+          # Without a tag, gh takes the latest release, which is never a pre-release.
+          gh release download --dir site --pattern firmware.bin --pattern bootloader.bin --pattern partitions.bin \
+            --pattern ota_data_initial.bin --pattern manifest.json
+          for f in firmware.bin bootloader.bin partitions.bin ota_data_initial.bin; do
+            [ -s "site/$f" ] || { echo "::error::The latest release has no $f. Releases from v1.1.2 on carry the files recovery needs."; exit 1; }
+          done
+
+      - name: The install manifest, for ESP Web Tools
+        run: |
+          python3 - <<'PY'
+          import json
+          version = json.load(open("site/manifest.json"))["version"]
+          parts = [("bootloader.bin", 0x0), ("partitions.bin", 0x8000), ("ota_data_initial.bin", 0xF000), ("firmware.bin", 0x20000)]
+          json.dump({"name": "ESPBuddy", "version": version, "new_install_prompt_erase": True,
+                     "builds": [{"chipFamily": "ESP32-S3", "parts": [{"path": p, "offset": o} for p, o in parts]}]},
+                    open("site/install.json", "w"), indent=1)
+          PY
+          rm site/manifest.json
+          cat site/install.json
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4

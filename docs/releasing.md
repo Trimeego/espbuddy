@@ -85,8 +85,13 @@ it unless pointed at it (below).
 
 | Job | Secrets | Steps |
 |---|---|---|
-| `build` | none; `contents: read` | tag matches `version.txt` · PlatformIO **6.1.19** (pinned: 6.2 breaks the build) · `pio run -e device` · `test/run.sh` · upload the unsigned `firmware.bin` as an artifact |
-| `publish` | `environment: release`; `contents: write` | waits for approval · fetches the tag (for its message) · `tools/sign.py` with the key written to a temp file and deleted · `tools/manifest.py` · `gh release create` with `firmware.bin` and `manifest.json` |
+| `build` | none; `contents: read` | tag matches `version.txt` · PlatformIO **6.1.19** (pinned: 6.2 breaks the build) · `pio run -e device` · `test/run.sh` · upload the unsigned `firmware.bin`, with the bootloader, partition table and empty `ota_data_initial.bin`, as an artifact |
+| `publish` | `environment: release`; `contents: write` | waits for approval · fetches the tag (for its message) · `tools/sign.py` with the key written to a temp file and deleted · `tools/manifest.py` · `gh release create` with `firmware.bin`, `manifest.json` and the three boot files, for USB recovery |
+
+After a successful release, `.github/workflows/recovery-page.yml` publishes the [USB recovery page](../web/recovery/index.html)
+on GitHub Pages, at `https://trimeego.github.io/espbuddy/`, with copies of the latest stable release's files: browsers
+can't fetch release files from github.com themselves. It needs no secrets. It can also be run by hand from the Actions
+tab. It needs **Settings ▸ Pages ▸ Source: GitHub Actions**, and a release that carries the boot files (v1.1.2 on).
 
 The manifest takes the version and build from the signed image itself, so it can't describe a different build:
 

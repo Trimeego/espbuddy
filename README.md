@@ -143,7 +143,7 @@ Your saved characters and settings stay through every update. How releases are m
 | It never updates by itself | Check **Automatic updates** is on, and that **Test releases** on the maker page is empty. It needs Wi-Fi and the internet; at night it must be idle for 30 minutes |
 | "The file is damaged, or not signed with the maker's key" | The firmware isn't a signed release. Install a release from GitHub, or build your own and flash it over USB |
 | It installed but misbehaves | Tell the maker. The fix comes as a newer release; Buddy never installs an older one by itself |
-| It doesn't start, or the screen stays dark after an update | Flash it over USB, below |
+| It doesn't start, or the screen stays dark after an update | Reinstall it over USB from Chrome at the [recovery page](https://trimeego.github.io/espbuddy/), or as below |
 
 **Flashing over USB** always works, signed or not, because the device checks signatures only on updates. Saved
 characters and settings stay. From a checkout of the release you want:
