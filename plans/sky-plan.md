@@ -55,6 +55,12 @@ Phases run in order. Phase 3 can start once phase 2's API is settled.
     in PSRAM). It is decoded in the sky task: an Orbit overflowed the main task's stack, which put a Buddy in a restart
     loop that rolling back couldn't end, since the build before read the same orbit.
   - `GET /api/sky` gives `orbit.fetched_minutes` and `orbit.search_ms` rather than the sketch's `ok`.
+- **Phase 3 done, 2026-12-07.** A Sky page in the app's settings (its own page rather than a card on the weather page,
+  which is long already): the switch, the place it watches over, what's coming up in Buddy's own time zone, the moon,
+  a compass of eight buttons and "Not sure", which passes by height, waking, and *Play a pretend pass*. Home gets a
+  Space station card while the sky is on, and its status names a pass while one shows. `GET /api/sky` says "Working
+  out the passes" until a search with the current settings ends, and the two-minute wait after a restart now applies
+  only to asking CelesTrak, so a kept orbit's passes are ready in under a minute. `test/app.mjs` covers the page.
 
 ## Durable Decisions
 

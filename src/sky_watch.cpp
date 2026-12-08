@@ -50,6 +50,7 @@ struct Wanted {
   }
 } wanted;
 uint32_t generation = 0;
+uint32_t searched_for = 0;  // the generation whose settings the passes found were searched with
 std::optional<sky::Orbit> orbit;
 double fetched = 0;           // when the orbit was fetched, Unix seconds
 double next_fetch = 0;        // when to fetch again
@@ -145,7 +146,6 @@ void run(void *) {
     }
   }
   kept = std::string();
-  uint32_t handled = 0;     // the generation whose settings the last search used
   double handed = -1;       // the visible start of the pass last handed over
   int retry = kHour;
   for (;;) {
@@ -161,13 +161,14 @@ void run(void *) {
       ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
       continue;
     }
-    if (wifi::address().empty() || !clock_set() || esp_timer_get_time() / 1e6 - started < kFirstFetch) {
+    if (wifi::address().empty() || !clock_set()) {
       ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(10000));
       continue;
     }
     const double now = static_cast<double>(std::time(nullptr));
+    const bool may_fetch = esp_timer_get_time() / 1e6 - started >= kFirstFetch;  // a kept orbit needs no waiting
     bool fresh_orbit = false;
-    if (now >= next_fetch) {
+    if (now >= next_fetch && may_fetch) {
       std::string error, text;
       std::optional<sky::Orbit> got = fetch(error, text);
       const std::lock_guard guard(lock);
@@ -200,7 +201,7 @@ void run(void *) {
     }
     if (!o) {
       if (handed >= 0) forget(), handed = -1;
-      ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(static_cast<uint32_t>(std::max(60.0, next_fetch - now)) * 1000));
+      ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(static_cast<uint32_t>(may_fetch ? std::max(60.0, next_fetch - now) : 10.0) * 1000));
       continue;
     }
     // Search again after a new orbit or new settings, once the pass found has gone by, and before the search runs out.
@@ -209,7 +210,7 @@ void run(void *) {
       const std::lock_guard guard(lock);
       passes = found;
     }
-    if (fresh_orbit || handled != asked || now - searched > kResearch || (!passes.empty() && passes.front().visible_until < now)) {
+    if (fresh_orbit || searched_for != asked || now - searched > kResearch || (!passes.empty() && passes.front().visible_until < now)) {
       // About 9 seconds of arithmetic: at the idle task's priority, so it gets its turns and the watchdog stays quiet.
       const int64_t begin = esp_timer_get_time();
       vTaskPrioritySet(nullptr, tskIDLE_PRIORITY);
@@ -223,7 +224,7 @@ void run(void *) {
       passes = all;
       searched = now;
       search_ms = ms;
-      handled = asked;
+      searched_for = asked;
       ESP_LOGI("sky", "%d passes worth seeing in %g hours, found in %d ms", static_cast<int>(all.size()), kSearchHours, ms);
     }
     // Hand the next pass to the director once its anticipation is near, and again every few minutes so the clouds
@@ -275,6 +276,7 @@ void configure(const Settings &s) {
     if (w == wanted) return;
     wanted = w;
     generation++;
+    found.clear();  // searched with the old settings
   }
   if (task) xTaskNotifyGive(task);
 }
@@ -297,6 +299,7 @@ void write(JsonObject out) {
   else if (wifi::address().empty()) why = "Not connected to Wi-Fi";
   else if (!clock_set()) why = "Waiting for the time from the internet";
   else if (!orbit && why.empty()) why = "Waiting for the space station's orbit";
+  else if (searched_for != generation && why.empty()) why = "Working out the passes";
   out["problem"] = why;
   if (!wanted.has_place || !clock_set()) return;
   const sky::Direction sun = sky::sun(wanted.place, now);

@@ -55,7 +55,7 @@ const text = (page, selector) => page.textContent(selector);
 
 async function places(page, width) {
   for (const hash of ['#/home', '#/characters', '#/characters/buddy_duck', '#/characters/buddy_duck/edit', '#/play', '#/play/demo', '#/play/focus',
-    '#/settings', '#/settings/buddy', '#/settings/screen', '#/settings/weather', '#/settings/safety', '#/settings/developers', '#/settings/about', '#/settings/maker']) {
+    '#/settings', '#/settings/buddy', '#/settings/screen', '#/settings/weather', '#/settings/sky', '#/settings/safety', '#/settings/developers', '#/settings/about', '#/settings/maker']) {
     await go(page, hash);
     const bad = await page.evaluate(() => ({wide: document.documentElement.scrollWidth > innerWidth + 1,
       small: [...document.querySelectorAll('button,a,input,select,summary')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 44 && !e.closest('p,small,.pill,.ends,label.switch') && e.type !== 'range' && !e.matches('.skip'); }).map(e => e.outerHTML.slice(0, 50))}));
@@ -259,6 +259,31 @@ async function play(page) {
   check((await get('state')).focus === null, 'Stop ends it');
 }
 
+// The sky: turned on over the place the settings test chose, which way the screen faces, which passes, and a rehearsal
+// that the status on Home names. Waits for the rehearsal to end, because it shows over programs' faces.
+async function sky(page) {
+  if (!('sky' in (await get('settings')))) return check(false, 'the device has a sky setting');
+  await go(page, '#/settings');
+  check(/Off/.test(await page.textContent('a[href="#/settings/sky"]')), 'the settings list the sky, off');
+  await go(page, '#/settings/sky');
+  await page.check('[data-set=sky]'); await sleep(1500);
+  check((await get('settings')).sky === true && await page.isVisible('#tonight'), 'turns the sky on, and shows what is coming');
+  check(/Paris, Texas/.test(await page.textContent('main')), 'names the place it watches over');
+  await page.click('[data-do=facing][data-v=NW]'); await sleep(900);
+  check((await get('settings')).sky_facing === 'NW' && await page.getAttribute('[data-do=facing][data-v=NW]', 'aria-pressed') === 'true', 'says which way the screen faces');
+  await page.selectOption('[data-set=sky_min_height]', '40'); await sleep(900);
+  check((await get('settings')).sky_min_height === 40, 'chooses which passes');
+  await page.check('[data-set=sky_wake]'); await sleep(900);
+  check((await get('settings')).sky_wake === true, 'wakes for passes');
+  await page.click('[data-do=rehearse]'); await sleep(800);
+  const sent = last(page, '/api/sky/rehearse').body;
+  check(sent?.facing === 'NW' && (await get('state')).happening?.id === 'sky:rehearsal', 'rehearses facing the way chosen: ' + JSON.stringify(sent));
+  await go(page, '#/home'); await sleep(12000);
+  check((await text(page, '#status h1')) === 'The space station is passing over' && (await text(page, '#status .pill')) === 'Sky', 'Home says the station is passing: ' + await text(page, '#status h1'));
+  for (let i = 0; i < 50 && (await get('state')).happening; i++) await sleep(2000);
+  check(!(await get('state')).happening, 'the rehearsal ends');
+}
+
 await removeMine();
 const before = await get('settings'), shown = await get('state');
 const restore = {...before};
@@ -269,6 +294,7 @@ try {
   await characters(page);
   await follow(page);
   await play(page);
+  await sky(page);
   await places(page, 390);
   await places(await open({width: 1280, height: 860}), 1280);
   if ('source' in shown) {

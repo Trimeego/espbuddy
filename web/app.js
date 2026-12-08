@@ -10,7 +10,7 @@ const cap = s => s ? s[0].toUpperCase() + s.slice(1).replaceAll('_', ' ') : '';
 const store = {get: k => { try { return localStorage[k]; } catch (e) { return undefined; } }, set: (k, v) => { try { localStorage[k] = v; } catch (e) { /* private browsing */ } }};
 
 /* ---------------- talking to the device ---------------- */
-const S = {catalog: null, chars: {}, settings: null, info: null, wifi: null, state: null, weather: null, last: null, lost: false};
+const S = {catalog: null, chars: {}, settings: null, info: null, wifi: null, state: null, weather: null, sky: null, skyAt: 0, last: null, lost: false};
 // Calls the device and throws an Error with a message for people. `extra` adds headers.
 // `secret` keeps the request out of the "as curl" box, as for passwords.
 async function api(path, body, method = body ? 'POST' : 'GET', extra = {}, secret = false) {
@@ -42,9 +42,15 @@ async function connect() {
   await loadCharacters();
   await refresh(true);
 }
+// The sky (firmware with the sky setting): passes and the moon. Its times count from when it was asked.
+async function loadSky() {
+  if (!('sky' in (S.settings ?? {}))) return;
+  try { S.sky = await api('sky'); S.skyAt = Date.now(); } catch (e) { /* kept as it was */ }
+}
 async function refresh(weatherToo) {
   try {
     const [state, weather] = await Promise.all([api('state'), weatherToo || !S.weather ? api('weather') : S.weather]);
+    if (weatherToo) await loadSky();
     const before = S.state && who();
     Object.assign(S, {state, weather, lost: false});
     if (!S.chars[state.character]) try { S.chars[state.character] = await api('characters/' + state.character); } catch (e) { /* deleted while showing */ }
@@ -77,6 +83,12 @@ function who() {
   }
   if (s.eyes_closed) return {...base, kind: 'asleep', title: `${name} has its eyes closed`, detail: 'Put to sleep from here or with a two-finger swipe down. Tap the screen, or Wake up, to open them.'};
   if (s.asleep) return {...base, kind: 'asleep', title: `${name} is asleep`, detail: s.buddy === 'night' ? `It's night in buddy mode. It wakes at ${clock(S.settings.wake_time)}, or for a minute when touched or sent a feeling.` : 'Pick a feeling to wake it.'};
+  if (source === 'happening') {
+    const h = s.happening, pass = h?.id?.startsWith('sky:'), pretend = h?.id === 'sky:rehearsal' ? ' A rehearsal: a pretend pass.' : '';
+    const title = pass ? {before: 'The space station is coming', during: 'The space station is passing over', after: 'The space station has passed'}[h.phase] : null;
+    return {...base, kind: 'happening', pill: h?.caller || s.caller || 'Happening', title: title ?? s.caption ?? `${s.caller} is on the display`,
+      detail: (pass ? `${s.caption}.${pretend}` : `${s.caller ?? 'Something'} is on the display for a moment.`) + ' Programs\' faces come back when it ends.'};
+  }
   if (source === 'show') return {...base, kind: 'show', title: 'A show is playing', detail: 'The demo reel is on the display.', act: ['stopshow', 'Stop the show']};
   if (source === 'weather') return {...base, kind: 'weather', title: `${name} is watching ${WEATHER_WORD[s.weather.conditions[0]] ?? 'the weather'}`, detail: `Nobody is using the display, so it reacts to the weather${s.weather.conditions[1] ? ` and ${WEATHER_WORD[s.weather.conditions[1]]}` : ''}.`};
   const day = {morning: 'Buddy mode: fresh from waking up.', afternoon: 'Buddy mode: a lazy afternoon.', evening: 'Buddy mode: getting sleepy before bed.', day: 'Buddy mode: keeping itself busy.'}[s.buddy];
@@ -94,7 +106,7 @@ function paintStatus() {
   $('#dot').classList.toggle('off', !!S.lost);
   const box = $('#status');
   if (box) {
-    const html = `<span class="pill ${w.kind === 'program' ? 'warn' : ''}">${{program: 'In use by a program', you: 'Your choice', focus: 'Focus time', weather: 'Weather', show: 'Show', asleep: 'Asleep', rest: 'Free', lost: 'Not connected'}[w.kind]}</span>
+    const html = `<span class="pill ${w.kind === 'program' ? 'warn' : ''}">${(w.pill ? esc(w.pill) : {program: 'In use by a program', you: 'Your choice', focus: 'Focus time', weather: 'Weather', show: 'Show', asleep: 'Asleep', rest: 'Free', lost: 'Not connected'}[w.kind])}</span>
       <h1>${esc(w.title)}</h1><p class="mute">${esc(w.detail)}</p>${w.kind === 'lost' ? '' : `<div class="row">${w.act ? `<button data-do="${w.act[0]}">${w.act[1]}</button>` : ''}${w.kind === 'asleep' ? '<button data-do="wake">Wake up</button>' : '<button data-do="sleepnow">Put to sleep</button>'}</div>`}`;
     if (box.dataset.was !== html) { box.innerHTML = html; box.dataset.was = html; }  // keeps focus, and screen readers quiet
     $('#bz')?.classList.toggle('dim', w.kind === 'asleep');
@@ -174,6 +186,7 @@ const ICON = {
   go: '<path d="M9 6l6 6-6 6"/>', back: '<path d="M15 6l-6 6 6 6"/>', plus: '<path d="M12 5v14M5 12h14"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
   screen: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 20v1M15 20v1"/>', tag: '<path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.5" cy="8.5" r="1"/>',
+  orbit: '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-25 12 12)"/><circle cx="20" cy="7.5" r="1" fill="currentColor"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 4v16"/>', code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
 };
@@ -279,6 +292,9 @@ pages.home = () => {
       <p class="mute small">${hasSky(R) ? (w.reacting ? `${esc(R.name)} shows this sky and reacts to it.` : `${esc(R.name)} shows this sky.`) : `${esc(R?.name ?? s.character)} has no sky. Try ${sorted(true).filter(hasSky).map(c => `<a href="#/characters/${esc(c.id)}">${esc(c.name)}</a>`).join(' or ')}.`}</p>`
      : `<p class="mute">${set.weather_place ? esc(w.error || 'Waiting for the first reading.') : 'Some characters can show the sky outside and react to it. Tell it where you live to turn it on.'}</p>`}
    </section>
+   ${set.sky ? `<section class="card"><div class="head"><h2>Space station</h2><a href="#/settings/sky">Sky</a></div>
+    ${S.sky?.passes?.length ? `<p><b>${esc(skyLine(S.sky.passes[0]))}</b></p><p class="mute small">${esc(set.name)} counts down from 5 minutes before and looks where it is.</p>`
+      : `<p class="mute">${esc(S.sky?.problem || 'No passes worth going out for in the next two days.')}</p>`}</section>` : ''}
   </div></div>`;
 };
 
@@ -442,6 +458,7 @@ pages.settings = () => { const s = S.settings, w = S.weather; return `<div class
    ${row('settings/screen', 'screen', 'Screen', `Brightness ${s.brightness}% · sleeps after ${s.idle_minutes ? s.idle_minutes + ' minutes' : 'never'}`)}
    ${'buddy_mode' in s ? row('settings/life', 'faces', 'Buddy mode', s.buddy_mode ? `On · awake ${clock(s.wake_time)} to ${clock(s.bedtime)}${s.time_zone ? '' : ' · choose a place for its day'}` : 'Off · a life of its own when no program is using it') : ''}
    ${row('settings/weather', 'sun', 'Weather and place', s.weather_place ? esc(s.weather_place) + ('time_zone' in s ? ' · ' + esc(zoneName(s.time_zone)) : '') + (s.weather ? (w.summary ? ' · ' + esc(w.summary) : '') : ' · live weather off') : 'No place chosen')}
+   ${'sky' in s ? row('settings/sky', 'orbit', 'Sky', !s.sky ? 'Off · tells you when the space station passes over' : !s.weather_place ? 'On · choose a place first' : skyLine(S.sky?.passes?.[0]) ?? 'On · no passes worth going out for soon') : ''}
    ${row('settings/safety', 'lock', 'Wi-Fi and safety', `${esc(S.wifi.network)} · password, update, start over`)}
   </div>
   <div class="menu">
@@ -499,6 +516,42 @@ pages.weather = () => { const s = S.settings, w = S.weather, f = s.weather_units
    <label>Cold at, ${f ? '°F' : '°C'}<input type="number" step="0.1" value="${Math.round(s.weather_cold * 10) / 10}" data-set="weather_cold"></label>
    <label>Windy at, ${f ? 'mph' : 'km/h'}<input type="number" step="0.1" value="${Math.round(s.weather_windy * 10) / 10}" data-set="weather_windy"></label></div></details>`,
   'Characters with a sky show the weather outside and react to it.'); };
+// Passes as people read them: when, in their own time, and where to look.
+const POINTS = {N: 'north', NNE: 'north-northeast', NE: 'northeast', ENE: 'east-northeast', E: 'east', ESE: 'east-southeast', SE: 'southeast', SSE: 'south-southeast',
+  S: 'south', SSW: 'south-southwest', SW: 'southwest', WSW: 'west-southwest', W: 'west', WNW: 'west-northwest', NW: 'northwest', NNW: 'north-northwest'};
+const passAt = p => new Date(S.skyAt + p.starts_s * 1000);
+// In Buddy's own time zone when it has one, since the passes happen where it is; else the browser's.
+const zoneOpt = () => { const z = S.settings?.time_zone; try { if (z) { new Intl.DateTimeFormat([], {timeZone: z}); return {timeZone: z}; } } catch (e) { /* unknown here */ } return {}; };
+function passWhen(p) {
+  const at = passAt(p), mins = Math.round((at - Date.now()) / 60e3), z = zoneOpt(), key = d => d.toLocaleDateString('en-CA', z);
+  const day = Math.round((Date.parse(key(at)) - Date.parse(key(new Date()))) / 864e5);
+  const time = at.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', ...z});
+  if (mins <= 0) return 'Now';
+  if (mins < 60) return `In ${mins} min, at ${time}`;
+  return `${day === 0 ? 'Today' : day === 1 ? 'Tomorrow' : at.toLocaleDateString([], {weekday: 'long', ...z})} at ${time}`;
+}
+const skyLine = p => p && `${passWhen(p)} · from the ${POINTS[p.from] ?? p.from}, up to ${p.highest}°`;
+const HEIGHTS = [[10, 'Low ones too: 10° up'], [25, 'Most: 25° up'], [40, 'High ones: 40° up'], [60, 'Nearly overhead: 60° up']];
+pages.sky = () => { const s = S.settings, k = S.sky, place = !!s.weather_place;
+  const heights = HEIGHTS.some(([v]) => v === s.sky_min_height) ? HEIGHTS : [...HEIGHTS, [s.sky_min_height, `From ${s.sky_min_height}°`]];
+  const compass = ['NW', 'N', 'NE', 'W', '', 'E', 'SW', 'S', 'SE'];
+  return sub('Sky', `
+  <section class="card">
+   <label class="switch"><span>Space-station passes<small>From the orbit CelesTrak publishes each day. Your place never leaves ${esc(s.name)}: it works the passes out itself.</small></span><input type="checkbox" data-set="sky" ${s.sky ? 'checked' : ''}></label>
+   ${place ? `<p class="mute small">Over <b>${esc(s.weather_place)}</b>. <a href="#/settings/weather">Change the place</a></p>` : `<p class="note warn">It needs to know where you are: <a href="#/settings/weather">choose a place</a>. Live weather can stay off.</p>`}</section>
+  ${s.sky && place ? `<section class="card" id="tonight"><h2>Coming up</h2>
+   ${k?.passes?.length ? `<ul class="passes">${k.passes.map(p => `<li><b>${esc(passWhen(p))}</b><span class="mute small">From the ${esc(POINTS[p.from] ?? p.from)} to the ${esc(POINTS[p.to] ?? p.to)}, up to ${p.highest}° · ${Math.max(1, Math.round(p.seconds / 60))} min${p.cloudy ? ' · <span class="pill warn">Cloudy</span>' : ''}</span></li>`).join('')}</ul>`
+     : `<p class="mute">${esc(k?.problem || 'No passes worth going out for in the next two days.')}</p>`}
+   ${k?.moon ? `<p class="mute small">The moon is ${esc(k.moon.name)}, ${Math.round(k.moon.lit * 100)}% lit.</p>` : ''}
+   <p class="mute small">Only passes you can see: the station in sunlight, the sky dark, and high enough. Each shows on ${esc(s.name)} for its few minutes, even over an agent's face, but never in focus time.</p></section>` : ''}
+  <section class="card"><h2>Which way the screen faces</h2><p class="mute small">So its eyes look toward the station. The words under the face always say where, whichever way it faces.</p>
+   <div class="compass" role="group" aria-label="Which way the screen faces">${compass.map(d => d ? `<button class="chip ${s.sky_facing === d ? 'on' : ''}" data-do="facing" data-v="${d}" aria-pressed="${s.sky_facing === d}">${d}</button>` : `<button class="chip quiet ${s.sky_facing ? '' : 'on'}" data-do="facing" data-v="" aria-pressed="${!s.sky_facing}">Not sure</button>`).join('')}</div></section>
+  <section class="card">
+   <label>Which passes, by how high they climb<select data-set="sky_min_height">${heights.map(([v, l]) => option(v, l, s.sky_min_height)).join('')}</select></label>
+   <label class="switch"><span>Wake up for them<small>Even at night or asleep. Off: a pass while ${esc(s.name)} sleeps goes by quietly.</small></span><input type="checkbox" data-set="sky_wake" ${s.sky_wake ? 'checked' : ''}></label></section>
+  <section class="card"><h2>Rehearse</h2><p class="mute small">A pretend pass on the display: 10 seconds of countdown, then a minute crossing the sky.</p>
+   <div class="row"><button data-do="rehearse">Play a pretend pass</button></div>${request('skyreq')}</section>`,
+  `${esc(s.name)} tells you when the space station passes over, and looks up at it.`); };
 pages.safety = () => sub('Wi-Fi and safety', `
   <section class="card"><label>Device password<input type="password" id="pw" autocomplete="current-password" placeholder="Needed for everything on this page"></label>
    <p class="mute small">${S.wifi.password_set ? 'You chose it during setup.' : 'This device has no password yet. Type "setup" over USB, then join its Wi-Fi to set one.'}</p></section>
@@ -571,7 +624,7 @@ function route() {
   const [a = 'home', b, c] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (a === 'characters') return ['characters', b ? (c === 'edit' || b === 'new' ? () => pages.edit(b) : () => pages.character(b)) : pages.characters];
   if (a === 'play') return ['play', {demo: pages.demo, focus: pages.focus}[b] ?? pages.play];
-  if (a === 'settings') return ['settings', {buddy: pages.buddy, screen: pages.screen, weather: pages.weather, safety: pages.safety, life: pages.life, developers: pages.developers, programs: pages.developers, about: pages.about, maker: pages.maker}[b] ?? pages.settings];
+  if (a === 'settings') return ['settings', {buddy: pages.buddy, screen: pages.screen, weather: pages.weather, sky: pages.sky, safety: pages.safety, life: pages.life, developers: pages.developers, programs: pages.developers, about: pages.about, maker: pages.maker}[b] ?? pages.settings];
   return ['home', pages.home];
 }
 let tryStage;
@@ -596,7 +649,7 @@ route.id = () => decodeURIComponent(location.hash.split('/')[2] ?? '');
 addEventListener('hashchange', () => { const held = following && followSent; ui.try = 'neutral'; places = []; followText = ''; followSent = 0; render(); if (held && !designing()) letGo(); scrollTo(0, 0); $('#view').focus({preventScroll: true}); });
 
 /* ---------------- what the buttons do ---------------- */
-const patch = (body, done) => act(async () => { S.settings = await api('settings', body, 'PATCH'); if (S.update) S.update = await api('update').catch(() => S.update); render(); }, done);
+const patch = (body, done) => act(async () => { S.settings = await api('settings', body, 'PATCH'); if (Object.keys(body).some(k => k.startsWith('sky') || k.startsWith('weather_l'))) { await sleep(400); await loadSky(); } if (S.update) S.update = await api('update').catch(() => S.update); render(); }, done);
 let makerTaps = [];
 const DO = {
   maker: () => {
@@ -615,6 +668,8 @@ const DO = {
   updinstall: () => act(async () => { S.update = await api('update/install', {}, 'POST'); render(); followInstall(); return 'Installing…'; }),
   updseen: v => { store.set('updated_seen', v); render(); },
   upddismiss: v => { store.set('update_dismissed', v); render(); },
+  facing: v => patch({sky_facing: v}, v ? `Facing ${POINTS[v]}.` : 'Saved.'),
+  rehearse: () => act(async () => { await api('sky/rehearse', S.settings.sky_facing ? {facing: S.settings.sky_facing} : {}); }, 'Watch the display.'),
   manifest: () => patch({update_manifest: $('#manifest').value.trim()}, 'Saved. It checks there now.'),
   wipe: () => act(async () => { await guarded('factory-reset', {}, 'POST'); return 'Erased. It restarts as a new device.'; }),
   feel: v => express({state: v, intensity: +ui.intensity, ...(+ui.hold && {duration_ms: +ui.hold})}).then(render),
