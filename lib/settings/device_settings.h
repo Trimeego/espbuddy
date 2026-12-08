@@ -27,6 +27,11 @@ struct Settings {
   // Self-update (plans/self-update-plan.md): installs new releases by itself at night. Off, it still checks.
   bool auto_update = true;
   std::string update_manifest;  // another release manifest, http or https, from the maker page, for testing; "" for GitHub's latest
+  // The sky (plans/sky-plan.md): space-station passes over the weather place.
+  bool sky = false;
+  int sky_min_height = 25;  // degrees: lower passes aren't announced
+  std::string sky_facing;   // the way the screen faces, "N" to "NW" in eight points, or "" if unknown
+  bool sky_wake = false;    // whether a pass may wake Buddy from sleep
 };
 
 // Changes the settings that `in` names. On a problem, returns it and changes nothing.

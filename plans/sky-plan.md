@@ -39,6 +39,22 @@ Phases run in order. Phase 3 can start once phase 2's API is settled.
   (`tools/sky_reference.py` writes `test/sky_reference.json`) at 5 places: sun within 0.007°, moon within 0.17°, the
   station within 0.001°, sunlight agreeing everywhere, and 60 passes' rise, peak and set within 0.6 s, with the visible part (Skyfield sampled every second) agreeing on every pass and its ends within a second. It compiles for
   Xtensa; its speed on the device is measured in phase 2.
+- **Phase 1 done, 2026-12-07.** The happenings layer in the director (`lib/director/happening.h`), with game day's
+  needs (updates, moments, lent looks, catch-up, several at once), and `POST /api/sky/rehearse`, seen on the device over
+  Talaria's faces. Captions now wrap onto a second line; to pay for the canvas edges that needs, an edge takes 16 bytes,
+  not 20.
+- **Phase 2 done, 2026-12-07.** `src/sky_watch.cpp` (not `sky.cpp`: `lib/sky` has that name). Seen on the device with a
+  real 70° pass over central Chile: the countdown from 5 minutes, then the compass words climbing from "northwest, low"
+  to "north, high". Measured there:
+  - A 48-hour search takes 9 seconds of `double` arithmetic, 18 at the idle task's priority, which it now runs at so
+    core 0's watchdog stays fed. It runs after a new orbit or new settings, after the pass found, and every 12 hours.
+  - The fetch and the search cost no internal memory to speak of. A download over https costs about 6 KB of it and a
+    pass on screen about 3.5 KB, so downloads (weather, orbit, updates) now take turns (`wifi::download_turn`). The
+    lowest free internal memory through an update check and a pass stays at 23.7 KB, as before this phase.
+  - The orbit is kept in NVS with the time it came, written by a short task with an internal stack (the sky task's is
+    in PSRAM). It is decoded in the sky task: an Orbit overflowed the main task's stack, which put a Buddy in a restart
+    loop that rolling back couldn't end, since the build before read the same orbit.
+  - `GET /api/sky` gives `orbit.fetched_minutes` and `orbit.search_ms` rather than the sketch's `ok`.
 
 ## Durable Decisions
 

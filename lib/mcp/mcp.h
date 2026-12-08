@@ -24,6 +24,7 @@ struct Tools {
   std::function<bool(JsonObject update)> check_updates;
   // Starts installing the latest release. Returns why it can't, or "" once it has started; writes GET /api/update.
   std::function<std::string(JsonObject update)> install_update;
+  std::function<void(JsonObject sky)> sky;                // what GET /api/sky gives: passes, the moon, any problem
   std::string version;                                    // the firmware's
 };
 

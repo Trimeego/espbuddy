@@ -1,5 +1,6 @@
 // Keeps the device on the network, and opens a hotspot for setup when it cannot.
 #pragma once
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -38,6 +39,10 @@ bool scan(std::vector<Nearby> &out);  // takes about 2 seconds
 std::string address();          // such as 192.168.1.20, or empty when not connected
 std::string hotspot_address();  // where the setup page is
 std::string hostname();         // such as espbuddy, without ".local"
+
+// Held through each download over https, so only one runs at a time: each takes about 6 KB of internal memory, which
+// is short. The weather, the sky's orbit and updates take turns.
+std::mutex &download_turn();
 
 // Whether a request came from someone who joined the hotspot, so they can read the display.
 bool from_hotspot(int socket);

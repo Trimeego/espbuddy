@@ -1,5 +1,7 @@
 #include "mcp.h"
 
+#include <cmath>
+
 #include <cstdio>
 
 #include "vocabulary.gen.h"
@@ -25,10 +27,11 @@ const char kInstructions[] =
     "- then names the state to settle into when duration_ms passes, such as excited for 4 seconds, then happy. "
     "escalate: true lets the feeling grow if it lasts, as frustration does. speak: true moves the mouth as if talking "
     "while you explain something. gaze looks somewhere: x and y from -1 to 1.\n"
-    "Captions are one line of up to 64 characters; leave them out unless they add something. A face shows until the "
+    "Captions are up to 64 characters, on two lines if they need it; leave them out unless they add something. A face shows until the "
     "next one; give duration_ms for one that should pass by itself.\n"
     "Focus time: the user can start it on the display or in the app. Then express is refused with how long it "
     "lasts. Don't retry or send other faces until it ends; get_state's focus.blocks_s says when.\n"
+    "When the space station passes overhead, Buddy shows it for a few minutes over your faces; get_sky lists the passes.\n"
     "Do not mention the display to the user unless they ask about it.";
 
 namespace {
@@ -118,6 +121,15 @@ void list_tools(JsonObject result) {
   t["annotations"]["readOnlyHint"] = true;
 
   t = tools.add<JsonObject>();
+  t["name"] = "get_sky";
+  t["title"] = "See what's in the sky over Buddy";
+  t["description"] = "The space-station passes Buddy will announce over the next two days (when, where from, how high, and "
+                     "whether it's cloudy), and the moon's phase. Use it when the user asks about the space station or the "
+                     "sky, or to tell them a pass is coming.";
+  t["inputSchema"]["type"] = "object";
+  t["annotations"]["readOnlyHint"] = true;
+
+  t = tools.add<JsonObject>();
   t["name"] = "check_for_updates";
   t["title"] = "Check Buddy for updates";
   t["description"] = "Asks GitHub whether a newer firmware release is out for the user's Buddy, and says which version it "
@@ -141,6 +153,36 @@ void list_tools(JsonObject result) {
 }
 
 // Says in words what GET /api/update gives.
+// The sky in words, for agents: the next passes, the moon, and why there are none if there is a reason.
+std::string describe_sky(JsonObjectConst sky) {
+  const auto span = [](int64_t s) {
+    const int64_t m = (s + 59) / 60;
+    return m < 60 ? std::to_string(m) + " min" : std::to_string(m / 60) + " h " + std::to_string(m % 60) + " min";
+  };
+  std::string out;
+  const std::string problem = sky["problem"] | "";
+  if (!(sky["enabled"] | false)) return "Buddy isn't watching the sky: " + problem + ". It stays off until the owner turns on its sky setting.";
+  JsonArrayConst passes = sky["passes"];
+  if (passes.size() > 0) {
+    out = "Space-station passes Buddy will announce: ";
+    int n = 0;
+    for (JsonObjectConst p : passes) {
+      if (n++ == 3) break;
+      if (n > 1) out += "; ";
+      out += "in " + span(p["starts_s"] | 0) + ", from " + std::string(p["from"] | "?") + ", up to " +
+             std::to_string(p["highest"] | 0) + "\u00b0, for " + span(p["seconds"] | 0) + (p["cloudy"] | false ? ", but cloudy" : "");
+    }
+    out += ".";
+  } else if (problem.empty()) {
+    out = "No space-station passes worth going out for in the next two days.";
+  } else {
+    out = "No passes known: " + problem + ".";
+  }
+  if (sky["moon"].is<JsonObjectConst>())
+    out += " The moon is " + std::string(sky["moon"]["name"] | "?") + ", " + std::to_string(static_cast<int>(std::lround((sky["moon"]["lit"] | 0.0) * 100))) + "% lit.";
+  return out;
+}
+
 std::string describe_update(JsonObjectConst u) {
   const std::string running = u["running"] | "?";
   std::string words;
@@ -210,6 +252,13 @@ bool call(JsonObjectConst params, JsonObject result, const Tools &tools) {
     serializeJson(state, words);
     text(result, words);
     result["structuredContent"] = state;
+    return true;
+  }
+  if (name == "get_sky" && tools.sky) {
+    JsonDocument sky;
+    tools.sky(sky.to<JsonObject>());
+    text(result, describe_sky(sky.as<JsonObjectConst>()));
+    result["structuredContent"] = sky;
     return true;
   }
   if (name == "check_for_updates" && tools.check_updates) {

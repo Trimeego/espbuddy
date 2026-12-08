@@ -20,6 +20,7 @@ constexpr struct {
     {"idle_minutes", &Settings::idle_minutes, 0, 1440, 1},
     {"wake_time", &Settings::wake_time, 0, 1439, 1},
     {"bedtime", &Settings::bedtime, 0, 1439, 1},
+    {"sky_min_height", &Settings::sky_min_height, 10, 80, 1},
 };
 
 bool valid_name(std::string_view name) {
@@ -78,10 +79,20 @@ std::optional<Problem> read_settings(JsonObjectConst in, Settings &settings) {
   for (const JsonPairConst pair : in) {
     const std::string key = pair.key().c_str(), text = pair.value() | "";
     if (key == "weather_units") continue;
-    if (key == "weather" || key == "weather_reactions" || key == "buddy_mode" || key == "auto_update") {
+    static constexpr std::pair<const char *, bool Settings::*> kSwitches[] = {
+        {"weather", &Settings::weather}, {"weather_reactions", &Settings::weather_reactions}, {"buddy_mode", &Settings::buddy_mode},
+        {"auto_update", &Settings::auto_update}, {"sky", &Settings::sky}, {"sky_wake", &Settings::sky_wake}};
+    if (const auto s = std::find_if(std::begin(kSwitches), std::end(kSwitches), [&](const auto &w) { return key == w.first; });
+        s != std::end(kSwitches)) {
       if (!pair.value().is<bool>()) return Problem{key, "must be true or false"};
-      (key == "weather" ? next.weather : key == "buddy_mode" ? next.buddy_mode : key == "auto_update" ? next.auto_update : next.weather_reactions) =
-          pair.value().as<bool>();
+      next.*s->second = pair.value().as<bool>();
+      continue;
+    }
+    if (key == "sky_facing") {
+      static constexpr std::string_view kPoints[] = {"", "N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+      if (!pair.value().is<const char *>() || std::find(std::begin(kPoints), std::end(kPoints), text) == std::end(kPoints))
+        return Problem{key, "must be N, NE, E, SE, S, SW, W or NW, or \"\" if not known"};
+      next.sky_facing = text;
       continue;
     }
     if (key == "update_manifest") {
@@ -149,6 +160,9 @@ void write_settings(const Settings &settings, JsonObject out) {
   out["buddy_mode"] = settings.buddy_mode;
   out["auto_update"] = settings.auto_update;
   out["update_manifest"] = settings.update_manifest;
+  out["sky"] = settings.sky;
+  out["sky_facing"] = settings.sky_facing;
+  out["sky_wake"] = settings.sky_wake;
 }
 
 const char *time_zone_rule(std::string_view name) {

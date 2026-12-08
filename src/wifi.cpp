@@ -311,6 +311,11 @@ std::string hotspot_address() {
   return text;
 }
 
+std::mutex &download_turn() {
+  static std::mutex turn;
+  return turn;
+}
+
 std::string hostname() {
   char name[MDNS_NAME_BUF_LEN] = "";
   mdns_hostname_get(name);

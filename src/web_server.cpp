@@ -29,6 +29,7 @@
 #include "self_update.h"
 #include "settings.h"
 #include "sky_show.h"
+#include "sky_watch.h"
 #include "stage.h"
 #include "touch.h"
 #include "updater.h"
@@ -242,6 +243,7 @@ esp_err_t post_mcp(httpd_req_t *request) {
     self_update::write(update);
     return done;
   };
+  tools.sky = [](JsonObject sky) { sky_watch::write(sky); };
   tools.install_update = [](JsonObject update) {
     const std::string why = self_update::install();
     self_update::write(update);
@@ -304,6 +306,12 @@ esp_err_t post_sky_rehearse(httpd_req_t *request) {
   stage::with_director([&](Director &d, double now) { d.happen(sky_show::rehearsal(now, facing), now); });
   body["starts_s"] = 10;
   body["seconds"] = 60;
+  return send(request, "200 OK", body);
+}
+
+esp_err_t get_sky(httpd_req_t *request) {
+  JsonDocument body;
+  sky_watch::write(body.to<JsonObject>());
   return send(request, "200 OK", body);
 }
 
@@ -707,6 +715,7 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_GET, "/mcp", get_mcp},
       {HTTP_POST, "/api/demo", post_demo},
       {HTTP_DELETE, "/api/demo", stop_demo},
+      {HTTP_GET, "/api/sky", get_sky},
       {HTTP_POST, "/api/sky/rehearse", post_sky_rehearse},
       {HTTP_POST, "/api/sleep", sleep_or_wake},
       {HTTP_DELETE, "/api/sleep", sleep_or_wake},
