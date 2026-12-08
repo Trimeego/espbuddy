@@ -75,6 +75,10 @@ DeserializationError parse_scoreboard(JsonDocument &doc, Input &&input) {
 // The games in a scoreboard, in its order. Events it can't read are skipped.
 std::vector<Game> read_scoreboard(JsonVariantConst scoreboard, const League &league);
 
+// A recorded game (test/games/*.json, from tools/games_fixtures.py) as the polls a scoreboard would have given, the
+// first starting at `start`. Recordings have no clock text, and a detail only in baseball ("Bot 9th").
+std::vector<Game> read_recording(JsonVariantConst recording, double start = 0);
+
 // "2026-12-04T01:15Z" or "2026-12-04T01:15:00Z" to Unix seconds; nullopt if it isn't one.
 std::optional<double> parse_time(std::string_view iso);
 

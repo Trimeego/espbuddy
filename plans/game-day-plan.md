@@ -19,7 +19,7 @@ designed together.
 | Phase | What you can do at the end | Size |
 |---|---|---|
 | 0. Game logic | Feed the host tests a recorded game and get every score, lead change and the final, with tension rising and falling | M |
-| 1. A game on the face | Replay a recorded game on the device at 20× speed and watch Buddy live through it | M |
+| 1. A game on the face | Replay a recorded game on the device in three minutes and watch Buddy live through it | M |
 | 2. Live games | Follow a real game on the device, with `GET /api/games` and an MCP tool | M |
 | 3. The app | Pick teams from a phone, set the TV delay, choose spoiler-free | S–M |
 | 4. Team colors and catch-up | See Buddy in team colors, and hear the result after focus time | S |
@@ -74,6 +74,38 @@ designed together.
     The NFL needs a game night recorded. Baseball is out of season until February, so its live shape stays unchecked:
     the Top, Mid, Bot and End details, and extra innings. The postponed and cancelled status names haven't been seen
     either. All fifteen league paths answer.
+- **Phase 1 done, 2026-12-08.** `lib/director/game_show`, tested in `test/director_test.cpp` (`game_day`).
+  - **No change to the layer was needed:** it already had open ends, updates by id, moments, catch-up and wakes.
+  - **Over agents' faces** (durable decision 4, changed 2026-12-08): a game is `over_programs`, as sky events are.
+    Agents send a face a minute, so under the old rule a three-hour game would have shown only its moments.
+  - **`Watch`** follows one team's game from poll to poll and returns what to show: the happening, replaced each poll,
+    and the moments. A game found already over shows nothing. A game whose start is to be decided waits. A game that
+    goes off is forgotten. A late start keeps the anticipation, "starting soon".
+  - **The steady face** follows tension and the margin:
+    - content with a lead, proud when it's safe;
+    - focused while level or a little behind, disappointed far behind;
+    - nervous rising to scared as a close game runs out;
+    - bored at halftime.
+
+    Its caption is the score from our side and the time, "HOU 13–20 BAL · Q3 3:32".
+  - **Moments:**
+    - "Here we go!" at the start;
+    - "TOUCHDOWN!", "Field goal!", "GOAL!", "Run!" with "We lead", "They lead" or "Tied" when the score changes who
+      leads;
+    - "Ugh." for theirs;
+    - "OVERTIME!" and halftime;
+    - "WE WIN!" for 10 s, then "We won" for kLinger (10 minutes). A loss is sad for 30 s, then "Lost 23–26. Next
+      time". A draw is "Drew".
+
+    Football's extra point has no moment of its own. Basketball scores every minute, so its baskets only have moments
+    from the second half, and only when they change who leads or come late in a close game.
+  - **Rehearsal:** `POST /api/games/rehearse` (`{"side": "away"}` for the losing side) replays the embedded
+    `test/games/nfl_comeback.json`, a poll every 2 s after 10 s of anticipation: about three minutes for a three-hour
+    game. `src/game_watch` runs it, with ArduinoJson's memory from PSRAM.
+  - **For phase 2:**
+    - buddy mode's night should be woken only for a game that started before bedtime. `wakes` is one flag today, so
+      the source has to decide it from the rhythm;
+    - check the rehearsal's memory on the device.
 
 ## What Buddy does
 
@@ -91,8 +123,8 @@ designed together.
 | Win | a celebration like focus time's, then proud for the evening | *WE WIN! 31–27* |
 | Loss | sad for a minute, then a gentle *next time* | |
 
-The faces come from the character's own states, so they work on any character. A message from a program still shows
-first (durable decision 4).
+The faces come from the character's own states, so they work on any character. A game shows over agents' faces, as
+sky events do (durable decision 4).
 
 ## Durable Decisions
 
@@ -109,8 +141,9 @@ first (durable decision 4).
      adapters if ESPN stops working. Keyed services (football-data.org, API-Football) need an owner's key and come later.
 3. **Programs can be the source too.** `POST /api/happenings` takes a game state from anywhere: a script, Home Assistant,
    a league's own feed. The device's own fetching is a convenience, not the only way in.
-4. **Games are happenings, so they follow the layer's rules.** Programs' messages win while they show; focus time blocks
-   everything; `help` and `error` aren't covered.
+4. **Games are happenings, so they follow the layer's rules.** Focus time blocks everything; `help` and `error` aren't
+   covered. A game shows over programs' fresh faces and holds (`over_programs`), decided 2026-12-08: agents send a face
+   a minute, and a game would otherwise show only its moments.
    - **Waking for the game,** decided 2026-12-08. A setting, `games_wake` (on by default once a team is picked), lets
      the game wake Buddy from idle sleep: the screen dark beside the TV lights up for the pregame anticipation, ten
      minutes before kick-off, and goals and the final whistle wake it as moments, as `sky_wake` does for the sky. Buddy
@@ -158,7 +191,7 @@ The sky plan's layer has to support these, checked before its phase 1 is merged:
 
 - The happenings layer from the sky plan, with the additions above.
 - The director's game happening: anticipation, steady tension face, moments, the final.
-- A test route, `POST /api/games/rehearse`, replays a recorded game at 20× so the whole thing can be watched in a few
+- A test route, `POST /api/games/rehearse`, replays a recorded game so the whole thing can be watched in a few
   minutes. Director tests cover moments over a program's message, focus time and catch-up.
 
 ### Phase 2: Live games
@@ -202,5 +235,5 @@ source choice, measurements (memory while parsing the largest scoreboard, networ
 | Using ESPN's data without terms | Personal, low-volume use, polled only during a followed team's games; no logos; said plainly in the docs and app. Revisit before promoting the feature widely |
 | A 330 KB response exhausts memory | Streamed through an ArduinoJson filter in PSRAM, measured in phase 2; the schedule fetched at most daily |
 | Buddy spoils the game | `games_delay` and spoiler-free mode (durable decisions 5 and 6) |
-| Game faces fight with agents' faces | The layer's rules: programs' messages first, with catch-up afterwards |
+| Game faces fight with agents' faces | A game shows over them (decided 2026-12-08); `help` and `error` still win, and agents' faces return when it ends |
 | Polling every 30 seconds costs too much | Only during a followed game; about 300 requests and 25 to 75 MB a game, measured and documented |

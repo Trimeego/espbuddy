@@ -118,23 +118,7 @@ struct Recording {
 Recording recording(const std::string &label) {
   JsonDocument doc;
   CHECK(!deserializeJson(doc, slurp("test/games/" + label + ".json")));
-  Recording r{label, {}};
-  const League *league = find_league(doc["league"].as<const char *>());
-  for (JsonObjectConst p : doc["polls"].as<JsonArrayConst>()) {
-    Game g;
-    g.id = doc["event"].as<std::string>();
-    g.league = league;
-    g.home.id = doc["home"]["id"].as<std::string>(), g.home.abbr = doc["home"]["abbr"].as<std::string>();
-    g.away.id = doc["away"]["id"].as<std::string>(), g.away.abbr = doc["away"]["abbr"].as<std::string>();
-    g.regulation = doc["regulation"];
-    const std::string_view s = p["s"].as<const char *>();
-    g.phase = s == "pre" ? Phase::pre : s == "in" ? Phase::live : s == "half" ? Phase::half : Phase::final;
-    g.period = p["p"], g.clock = p["c"], g.home_score = p["h"], g.away_score = p["a"];
-    const std::string_view d = p["d"] | "";
-    g.half = d == "Bot" ? Half::bottom : Half::top;
-    r.polls.push_back(std::move(g));
-  }
-  return r;
+  return {label, read_recording(doc.as<JsonVariantConst>())};
 }
 
 // Replays polls (every `every`th, the last always) for one side and counts what happened.

@@ -156,4 +156,36 @@ std::vector<Game> read_scoreboard(JsonVariantConst scoreboard, const League &lea
   return out;
 }
 
+std::vector<Game> read_recording(JsonVariantConst r, double start) {
+  std::vector<Game> out;
+  const League *league = find_league(r["league"] | "");
+  if (!league) return out;
+  auto team = [](JsonVariantConst t) {
+    Team out;
+    out.id = t["id"] | "", out.abbr = t["abbr"] | "", out.name = t["name"] | out.abbr.c_str();
+    out.color = color(t["color"] | ""), out.alt = color(t["alt"] | "");
+    return out;
+  };
+  Game g;
+  g.id = r["event"] | "";
+  g.league = league;
+  g.home = team(r["home"]), g.away = team(r["away"]);
+  g.regulation = r["regulation"] | 4;
+  g.start = start;
+  for (JsonObjectConst p : r["polls"].as<JsonArrayConst>()) {
+    const std::string_view s = p["s"] | "";
+    g.phase = s == "pre" ? Phase::pre : s == "in" ? Phase::live : s == "half" ? Phase::half : Phase::final;
+    g.period = p["p"] | 0, g.clock = p["c"] | 0.0, g.home_score = p["h"] | 0, g.away_score = p["a"] | 0;
+    const std::string_view d = p["d"] | "";
+    g.half = d == "Mid" ? Half::middle : d == "Bot" ? Half::bottom : d == "End" ? Half::end : Half::top;
+    if (league->sport == Sport::baseball && !d.empty()) {  // as the scoreboard writes it: "Bot 9th"
+      const int n = g.period % 100;
+      const char *th = n / 10 == 1 ? "th" : n % 10 == 1 ? "st" : n % 10 == 2 ? "nd" : n % 10 == 3 ? "rd" : "th";
+      g.detail = std::string(d) + " " + std::to_string(g.period) + th;
+    }
+    out.push_back(g);
+  }
+  return out;
+}
+
 }  // namespace games

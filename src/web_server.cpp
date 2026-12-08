@@ -28,6 +28,7 @@
 #include "saved.h"
 #include "self_update.h"
 #include "settings.h"
+#include "game_watch.h"
 #include "sky_show.h"
 #include "sky_watch.h"
 #include "stage.h"
@@ -312,6 +313,21 @@ esp_err_t post_sky_rehearse(httpd_req_t *request) {
   });
   body["starts_s"] = 10;
   body["seconds"] = 60;
+  return send(request, "200 OK", body);
+}
+
+// A recorded game replayed at about 60 times its speed, in three minutes, to see what game day does (plans/game-day-plan.md, phase 1):
+// Houston's overtime comeback against Baltimore. Optionally {"side": "away"} to be on Baltimore's side and lose.
+esp_err_t post_games_rehearse(httpd_req_t *request) {
+  JsonDocument options, body;
+  if (request->content_len > 0 && !read_body(request, options)) return ESP_OK;
+  const std::string side = options["side"].is<const char *>() ? options["side"].as<const char *>() : "home";
+  if (side != "home" && side != "away") return fail(request, "400 Bad Request", "invalid", "must be home or away", "side");
+  if (refused_for_focus(request)) return ESP_OK;
+  const double seconds = game_watch::rehearse(side == "home");
+  if (seconds <= 0) return fail(request, "503 Service Unavailable", "busy", "couldn't start the rehearsal", "");
+  body["starts_s"] = game_watch::kRehearsalLead;
+  body["seconds"] = seconds;
   return send(request, "200 OK", body);
 }
 
@@ -723,6 +739,7 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_DELETE, "/api/demo", stop_demo},
       {HTTP_GET, "/api/sky", get_sky},
       {HTTP_POST, "/api/sky/rehearse", post_sky_rehearse},
+      {HTTP_POST, "/api/games/rehearse", post_games_rehearse},
       {HTTP_POST, "/api/sleep", sleep_or_wake},
       {HTTP_DELETE, "/api/sleep", sleep_or_wake},
       {HTTP_GET, "/api/characters", get_characters},
