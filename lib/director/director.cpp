@@ -327,6 +327,7 @@ void Director::show(double now) {
       animator_.set_weather(Fx::none, std::nullopt, std::nullopt);
       last_active_ = now;
       animator_.set_gaze(finger_.gaze);
+      animator_.set_lean({});
       return animator_.set_speaking(reel_.speak);
     }
     stop_demo();

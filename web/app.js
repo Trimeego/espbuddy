@@ -88,7 +88,7 @@ function who() {
     const pretend = h?.id?.startsWith('sky:rehearsal') ? ` A rehearsal: a pretend ${station ? 'pass' : 'sky event'}.` : '';
     const title = station ? {before: 'The space station is coming', during: 'The space station is passing over', after: 'The space station has passed'}[h.phase] : null;
     return {...base, kind: 'happening', pill: h?.caller || s.caller || 'Happening', title: title ?? s.caption ?? `${s.caller} is on the display`,
-      detail: (pass ? `${s.caption}.${pretend}` : `${s.caller ?? 'Something'} is on the display for a moment.`) + ' Programs\' faces come back when it ends.'};
+      detail: (station ? `${s.caption}.${pretend}` : pass ? `Something in the sky worth seeing.${pretend}` : `${s.caller ?? 'Something'} is on the display for a moment.`) + ' Programs\' faces come back when it ends.'};
   }
   if (source === 'show') return {...base, kind: 'show', title: 'A show is playing', detail: 'The demo reel is on the display.', act: ['stopshow', 'Stop the show']};
   if (source === 'weather') return {...base, kind: 'weather', title: `${name} is watching ${WEATHER_WORD[s.weather.conditions[0]] ?? 'the weather'}`, detail: `Nobody is using the display, so it reacts to the weather${s.weather.conditions[1] ? ` and ${WEATHER_WORD[s.weather.conditions[1]]}` : ''}.`};
@@ -547,8 +547,9 @@ function eventTitle(e) {
   return `${how} of the ${e.kind}`;
 }
 function eventDetail(e) {
-  if (e.kind === 'meteors') return `Best before dawn, toward the ${e.where.split(',')[0]} · up to ${e.per_hour} an hour under a dark sky${e.moon_lit > .5 ? ' · the moon is bright' : ''}`;
-  if (e.kind === 'sun') return `${Math.round(Math.min(1, e.magnitude) * 100)}% of the sun covered · look only through eclipse glasses, never straight at the sun`;
+  const toward = e.where === 'overhead' ? 'high overhead' : `toward the ${e.where.split(',')[0]}`;
+  if (e.kind === 'meteors') return `Best before dawn, ${toward} · up to ${e.per_hour} an hour under a dark sky${e.moon_lit > .5 ? ' · the moon is bright' : ''}`;
+  if (e.kind === 'sun') return `The moon covers ${Math.round(Math.min(1, e.magnitude) * 100)}% of the sun's width · look only through eclipse glasses, never straight at the sun`;
   return `Lasts ${Math.round((e.ends_s - e.starts_s) / 60)} min while the moon is up · ${e.where}`;
 }
 const HEIGHTS = [[10, 'Low ones too: 10° up'], [25, 'Most: 25° up'], [40, 'High ones: 40° up'], [60, 'Nearly overhead: 60° up']];
@@ -570,7 +571,7 @@ pages.sky = () => { const s = S.settings, k = S.sky, place = !!s.weather_place;
    <div class="compass" role="group" aria-label="Which way the screen faces">${compass.map(d => d ? `<button class="chip ${s.sky_facing === d ? 'on' : ''}" data-do="facing" data-v="${d}" aria-pressed="${s.sky_facing === d}">${d}</button>` : `<button class="chip quiet ${s.sky_facing ? '' : 'on'}" data-do="facing" data-v="" aria-pressed="${!s.sky_facing}">Not sure</button>`).join('')}</div></section>
   <section class="card">
    <label>Which passes, by how high they climb<select data-set="sky_min_height">${heights.map(([v, l]) => option(v, l, s.sky_min_height)).join('')}</select></label>
-   <label class="switch"><span>Wake up for them<small>Even at night or asleep. Off: a pass while ${esc(s.name)} sleeps goes by quietly.</small></span><input type="checkbox" data-set="sky_wake" ${s.sky_wake ? 'checked' : ''}></label></section>
+   <label class="switch"><span>Wake up for them<small>Even at night or asleep, for passes and eclipses. Off: they go by quietly while ${esc(s.name)} sleeps.</small></span><input type="checkbox" data-set="sky_wake" ${s.sky_wake ? 'checked' : ''}></label></section>
   <section class="card"><h2>Rehearse</h2><p class="mute small">A pretend pass on the display: 10 seconds of countdown, then a minute crossing the sky. Or a pretend sky event, for a minute.</p>
    <div class="row"><button data-do="rehearse">Play a pretend pass</button></div>
    <div class="row">${[['meteors', 'Meteor shower'], ['moon', 'Eclipse of the moon'], ['sun', 'Eclipse of the sun']].map(([v, l]) => `<button class="quiet" data-do="rehearse" data-v="${v}">${l}</button>`).join('')}</div>${request('skyreq')}</section>`,

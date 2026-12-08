@@ -242,7 +242,7 @@ void watching_the_sky() {
                              "shower, starting at dusk in 3 days, up to 110 an hour, with a bright moon.");
   f.sky = R"({"enabled":true,"problem":"","passes":[],"events":[{"kind":"sun","seen":"partial","starts_s":4000,"magnitude":0.62}]})";
   CHECK(say(f, "get_sky") == "No space-station passes worth going out for in the next two days. Next sky event: a partial eclipse "
-                             "of the sun, in 1 h 7 min, 62% covered; only ever look at it through eclipse glasses.");
+                             "of the sun, in 1 h 7 min, the moon covering 62% of the sun's width; only ever look at it through eclipse glasses.");
   f.sky = R"({"enabled":true,"problem":"","passes":[]})";
   CHECK(say(f, "get_sky") == "No space-station passes worth going out for in the next two days.");
   f.sky = R"({"enabled":false,"problem":"The sky is off"})";

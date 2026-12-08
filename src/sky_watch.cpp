@@ -164,26 +164,16 @@ void look_up(const Wanted &w, double now) {
 
 // Hands over the note or the event due now, if any; returns the seconds until the next one is due.
 double hand_event(const Wanted &w, double now, const std::vector<sky::Event> &events, std::string &handed) {
-  double next = kDay;
-  for (const sky::Event &e : events) {
-    const sky_show::Note note = sky_show::note_for(e, w.place);
-    const double event_from = e.starts - sky_show::kEventLead - 60;
-    if (now >= note.at - 60 && now < note.at + sky_show::kEventNote) {
-      handed = std::to_string(static_cast<int64_t>(e.starts)) + "n";
-      give(sky_show::event_note(e, note));
-      return std::max(30.0, std::min(kLookUp, note.at + sky_show::kEventNote - now + 5));
-    }
-    const double event_until = e.kind == sky::Event::Kind::meteors ? e.starts + sky_show::kMeteorEvening : e.ends;
-    if (now >= event_from && now < event_until) {
-      handed = std::to_string(static_cast<int64_t>(e.starts)) + "e";
-      give(sky_show::event(e, sky_show::event_track(e, w.place, w.facing), w.facing, cloudy(), w.wakes));
-      return kLookUp;  // again in a while, so the clouds stay current
-    }
-    if (note.at - 60 > now) next = std::min(next, note.at - 60 - now);
-    if (event_from > now) next = std::min(next, event_from - now);
+  const sky_show::Due d = sky_show::due(events, w.place, now);
+  if (!d.event) {
+    if (!handed.empty()) forget_event(), handed.clear();
+    return d.next;
   }
-  if (!handed.empty()) forget_event(), handed.clear();
-  return next;
+  handed = std::to_string(static_cast<int64_t>(d.event->starts)) + (d.note ? "n" : "e");
+  // Handed again every few minutes while it lasts, so the clouds stay current; replacing it keeps where it is.
+  if (d.note) give(sky_show::event_note(*d.event, d.when));
+  else give(sky_show::event(*d.event, sky_show::event_track(*d.event, w.place, w.facing), w.facing, cloudy(), w.wakes));
+  return d.next;
 }
 
 void run(void *) {

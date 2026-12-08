@@ -97,7 +97,7 @@ void add_lunar(const EclipseRow &row, const Place &place, std::vector<Event> &ou
     e.ends = t;
     if (std::abs(t - row.greatest) <= whole) total = true;
   }
-  if (!seen) return;
+  if (!seen || e.ends - e.starts < 600) return;  // ten minutes at least: the moon on the horizon is hard to see
   e.best = std::clamp(row.greatest, e.starts, e.ends);
   e.best_at = moon(place, e.best).at;
   e.seen = total ? 'T' : 'P';

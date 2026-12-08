@@ -53,6 +53,15 @@ happening::Happening event(const sky::Event &event, const std::vector<happening:
                            bool cloudy, bool wakes);
 std::vector<happening::Point> event_track(const sky::Event &event, const sky::Place &place, std::optional<double> facing);
 
+// What is due at `now` among the events: a note, the event itself, or nothing; and the seconds until that changes.
+struct Due {
+  const sky::Event *event = nullptr;
+  bool note = false;
+  Note when{};
+  double next = 0;
+};
+Due due(const std::vector<sky::Event> &events, const sky::Place &place, double now);
+
 // A made-up event starting in 10 seconds and lasting a minute: "meteors", "moon" or "sun", with the id
 // "sky:rehearsal:event". None for another word.
 std::optional<happening::Happening> rehearse_event(std::string_view what, double now, std::optional<double> facing);

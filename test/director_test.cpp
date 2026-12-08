@@ -975,7 +975,40 @@ void sky_events() {
   const happening::Happening solar = sky_show::event(sun, {}, std::nullopt, false, false);
   CHECK(solar.before.caption.find("glasses") != std::string::npos && solar.during.caption.find("glasses") != std::string::npos);
   CHECK(sky_show::event_note(sun, sky_show::note_for(sun, brooklyn)).during.caption ==
-        "This time tomorrow: a total eclipse of the sun. Get eclipse glasses");
+        "Total eclipse of the sun this time tomorrow. Get eclipse glasses");
+  const happening::Happening cloudy_sun = sky_show::event(sun, {}, std::nullopt, true, false);
+  CHECK(cloudy_sun.before.caption.find("lasses") != std::string::npos && cloudy_sun.during.caption.find("glasses") != std::string::npos);
+  // Every caption fits the display's 64 characters, the longest names included.
+  sky::Event longest = meteors;
+  longest.meteors = "Eta Aquariid";
+  for (sky::Event e : {longest, moon, sun}) {
+    for (char seen : {'T', 'A', 'P'}) {
+      e.seen = seen;
+      for (bool cloudy : {false, true}) {
+        const happening::Happening h = sky_show::event(e, track, std::nullopt, cloudy, false);
+        for (const happening::Face *f : {&h.before, &h.during, &h.after}) CHECK(f->caption.size() <= 64);
+      }
+      for (bool tonight : {false, true}) CHECK(sky_show::event_note(e, {e.starts, tonight}).during.caption.size() <= 64);
+    }
+  }
+  {  // The schedule: the Geminids from Brooklyn, a note the evening before, the evening itself, then nothing.
+    const auto events = sky::events(brooklyn, 1796700000, 45);  // from 2026-12-08
+    CHECK(!events.empty() && events[0].name == "Geminids");
+    const sky::Event &g = events[0];
+    auto d = sky_show::due(events, brooklyn, g.starts - 2 * 86400);
+    CHECK(!d.event && std::abs(d.next - (86400 - 60)) < 1);
+    d = sky_show::due(events, brooklyn, g.starts - 86400 + 30);
+    CHECK(d.event == &g && d.note && d.next > 500 && d.next < 600);
+    d = sky_show::due(events, brooklyn, g.starts - 86400 + sky_show::kEventNote + 1);
+    CHECK(!d.event && d.next > 80000);
+    d = sky_show::due(events, brooklyn, g.starts + 60);
+    CHECK(d.event == &g && !d.note);
+    CHECK(!sky_show::due(events, brooklyn, g.starts + sky_show::kMeteorEvening + 1).event);
+    // An eclipse keeps its happening through "Did you see it?".
+    const std::vector<sky::Event> one = {moon};
+    CHECK(sky_show::due(one, brooklyn, moon.ends + 10).event && !sky_show::due(one, brooklyn, moon.ends + sky_show::kLinger + 10).event);
+    CHECK(sky_show::due(one, brooklyn, dusk.at).note && sky_show::due(one, brooklyn, dusk.at).when.tonight);
+  }
   {  // Rehearsed on the display.
     Device d;
     d.send(R"({"state":"focused","caller":"Talaria"})");  // asked for, it shows over a program's fresh face

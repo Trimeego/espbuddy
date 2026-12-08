@@ -145,9 +145,9 @@ happening::Happening event_note(const sky::Event &e, const Note &note) {
   const std::string what = event_words(e);
   std::string caption;
   if (e.kind == sky::Event::Kind::meteors) caption = "Tomorrow night: " + what;
+  else if (e.kind == sky::Event::Kind::solar) caption = headline(e) + " this time tomorrow. Get eclipse glasses";  // 64 at most
   else if (note.tonight) caption = "Tonight, later: " + what;
   else caption = "This time tomorrow: " + what;
-  if (e.kind == sky::Event::Kind::solar) caption += ". Get eclipse glasses";
   h.during = {"curious", .55f, face::Gesture::glance_left, caption};
   return h;
 }
@@ -188,9 +188,11 @@ happening::Happening event(const sky::Event &e, const std::vector<happening::Poi
   h.lead = kEventLead;
   const bool sun = e.kind == sky::Event::Kind::solar;
   const std::string title = headline(e);
-  if (cloudy) {
-    h.before = {"disappointed", .5f, std::nullopt, title + " in {until}, but it's cloudy"};
-    h.during = {"disappointed", .5f, face::Gesture::sigh, title + ", behind the clouds"};
+  if (cloudy) {  // thin or broken cloud is just when people look at the sun: the warning stays
+    h.before = {"disappointed", .5f, std::nullopt,
+                sun ? "Eclipse of the sun in {until}, but cloudy. Glasses ready?" : title + " in {until}, but it's cloudy"};
+    h.during = {"disappointed", .5f, face::Gesture::sigh,
+                sun ? "Eclipse of the sun, behind clouds: look only through glasses" : title + ", behind the clouds"};
     return h;
   }
   // Never send anyone to look at the sun without protection.
@@ -201,6 +203,30 @@ happening::Happening event(const sky::Event &e, const std::vector<happening::Poi
   h.after = {"happy", .6f, face::Gesture::nod, "Did you see it?"};
   h.linger = kLinger;
   return h;
+}
+
+Due due(const std::vector<sky::Event> &events, const sky::Place &place, double now) {
+  Due d;
+  d.next = 86400;
+  for (const sky::Event &e : events) {
+    const Note note = note_for(e, place);
+    const double event_from = e.starts - kEventLead - 60;
+    // An eclipse keeps its id through "Did you see it?".
+    const double event_until = e.kind == sky::Event::Kind::meteors ? e.starts + kMeteorEvening : e.ends + kLinger + 5;
+    if (now >= note.at - 60 && now < note.at + kEventNote) {
+      d.event = &e, d.note = true, d.when = note;
+      d.next = std::max(30.0, note.at + kEventNote - now + 5);
+      return d;
+    }
+    if (now >= event_from && now < event_until) {
+      d.event = &e;
+      d.next = std::max(30.0, event_until - now + 5);
+      return d;
+    }
+    if (note.at - 60 > now) d.next = std::min(d.next, note.at - 60 - now);
+    if (event_from > now) d.next = std::min(d.next, event_from - now);
+  }
+  return d;
 }
 
 std::optional<happening::Happening> rehearse_event(std::string_view what, double now, std::optional<double> facing) {

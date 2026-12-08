@@ -191,9 +191,9 @@ std::string describe_sky(JsonObjectConst sky) {
       out += " Next sky event: the " + std::string(e["name"] | "?") + " meteor shower, " + (starts <= 0 ? "tonight" : "starting at dusk " + when) +
              ", up to " + std::to_string(e["per_hour"] | 0) + " an hour" + ((e["moon_lit"] | 0.0) > .5 ? ", with a bright moon" : "") + ".";
     } else {
-      out += " Next sky event: a " + seen + " eclipse of the " + kind + ", " + when;
-      out += kind == "sun" ? ", " + std::to_string(static_cast<int>(std::lround(std::min(1.0, e["magnitude"] | 0.0) * 100))) +
-                                 "% covered; only ever look at it through eclipse glasses."
+      out += " Next sky event: " + std::string(seen == "annular" ? "an " : "a ") + seen + " eclipse of the " + kind + ", " + when;
+      out += kind == "sun" ? ", the moon covering " + std::to_string(static_cast<int>(std::lround(std::min(1.0, e["magnitude"] | 0.0) * 100))) +
+                                 "% of the sun's width; only ever look at it through eclipse glasses."
                            : ".";
     }
     break;
