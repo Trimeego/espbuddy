@@ -43,11 +43,14 @@ stay up for hours. A pass that waited for every face to end would never show.
    `over_programs`. It lasts a few minutes, a few times a week, and Talaria's faces would otherwise hide every one.
    Rehearsals (`sky:rehearsal`, `sky:rehearsal:event`) are `over_programs` too, so that pressing the button always
    shows something.
-4. **Sky events wait.** Meteor showers, eclipses and their notes (`sky:event`, priority 40) wait for fresh faces, as
-   games will. Neither passes nor events catch up, because "Did you see it?" means nothing to someone who missed it.
+4. **Sky events show over fresh faces too,** decided 2026-12-08. Meteor showers, eclipses and their notes
+   (`sky:event`, priority 40) are as rare as passes, and with agents busy they would hardly ever show. An eclipse can
+   cover an agent's face for hours; the owner chose that. Games stay under fresh faces, and only their moments break
+   through. Neither passes nor events catch up, because "Did you see it?" means nothing to someone who missed it.
    Game day's `after` will catch up.
-5. **Waking is the owner's choice.** `sky_wake` sets `wakes` on passes and events, so they wake Buddy from idle sleep
-   and buddy mode's night. It is off by default. Nothing wakes closed eyes.
+5. **Waking is the owner's choice.** `sky_wake` sets `wakes` on passes, meteor evenings and eclipses, so they wake
+   Buddy from idle sleep and buddy mode's night; day-before notes don't wake it. It is off by default, and covers long
+   eclipses too, decided 2026-12-08. Nothing wakes closed eyes.
 6. **Updates wait for the sky.** The night install counts a happening on screen, or a pass due within 20 minutes, as
    busy, because a restart would lose it.
 
@@ -55,19 +58,11 @@ stay up for hours. A pass that waited for every face to end would never show.
 
 - `GET /api/state` gains `happening` (the one showing or the next), `moments_waiting`, and `source: "happening"`.
 - The guide's rule that "the latest message wins, and there are no priorities" now has one exception, which the guide
-  states: a pass, if the owner turned the sky on.
-- With agents busy most of the day, sky events and their notes will often be skipped. That is the price of decision 4.
-  See the open questions below.
+  states: the sky, if the owner turned it on.
 - With `sky_wake` on, an eclipse of the moon at night keeps the screen on for its whole length, up to about 3½ hours.
   It also holds the night install, which tries again the next night.
 - Game day can be built on this layer without changing it: everything it needs (updates while it plays, moments, lent
   looks, catch-up, several happenings at once) was built and tested in phase 1.
-
-## Open questions
-
-- Should sky events show over programs' fresh faces, as passes do? They are rare and short: 10 minutes for a note, 30
-  for a meteor evening. An eclipse, though, can last hours.
-- Should `sky_wake` cover only passes, leaving long eclipses to go by while Buddy sleeps?
 
 ## Alternatives considered
 

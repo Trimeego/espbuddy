@@ -77,8 +77,8 @@ Phases run in order. Phase 3 can start once phase 2's API is settled.
       for partial eclipses. Against Skyfield at 12 places, magnitudes agree within 0.01 and times within 2 minutes.
   - **How events show:** a 10-minute note the day before ("Tomorrow night: the Geminid meteor shower"), or at dusk for
     an eclipse of the moon late that night. Then the event itself: half an hour at dusk for a shower, the whole eclipse
-    for an eclipse, following the moon or sun. Its id is `sky:event`, priority 40; it waits for programs' fresh faces,
-    as games do, and never catches up. Eclipses of the sun always say to look only through eclipse glasses.
+    for an eclipse, following the moon or sun. Its id is `sky:event`, priority 40. It never catches up, and it shows
+    over programs' fresh faces as a pass does (decided 2026-12-08; at first it waited, as games do). Eclipses of the sun always say to look only through eclipse glasses.
   - **Seeing and asking:** `POST /api/sky/rehearse` takes `{"what": "meteors" | "moon" | "sun"}`. `GET /api/sky` lists
     `events`, the app's Sky page shows them with event rehearsals, and `get_sky` names the next one.
   - **Memory:** finding events takes about 0.3 ms on the Mac, a twentieth of a pass search, and keeps 4 events (about
@@ -94,7 +94,6 @@ Phases run in order. Phase 3 can start once phase 2's API is settled.
   - **Measured:** frame rate stays at 30.4 a second through a pretend pass, as at rest. The fetch and the search were
     measured in phase 2. Memory isn't measured again (see phase 4).
   - **Before a release:**
-    - the two open questions in decision 0008;
     - memory measured on a quiet day.
 
 ## Durable Decisions

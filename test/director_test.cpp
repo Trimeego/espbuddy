@@ -970,10 +970,26 @@ void sky_events() {
   CHECK(note.at == meteors.starts - 86400 && !note.tonight);
   const happening::Happening eve = sky_show::event_note(meteors, note);
   CHECK(eve.id == "sky:event" && eve.during.caption == "Tomorrow night: the Perseid meteor shower" && !eve.wakes && !eve.catch_up);
-  CHECK(eve.ends && *eve.ends - eve.starts == sky_show::kEventNote && !eve.over_programs && eve.priority < sky_show::kPriority);
+  CHECK(eve.ends && *eve.ends - eve.starts == sky_show::kEventNote && eve.over_programs && eve.priority < sky_show::kPriority);
   const happening::Happening night = sky_show::event(meteors, {}, 0.0, false, false);
   CHECK(night.during.caption == "Perseid meteors tonight, best before dawn" && *night.ends - night.starts == sky_show::kMeteorEvening);
   CHECK(night.track.size() == 1 && night.track[0].y < -.5f);
+  {  // A meteor evening shows over an agent's fresh face, and the face comes back after; never over help.
+    Device d;
+    d.send(R"({"state":"focused","caller":"Agent"})");
+    sky::Event now = meteors;
+    now.starts = d.now + 1, now.ends = d.now + 60;
+    d.director.happen(sky_show::event(now, {}, std::nullopt, false, false), d.now);
+    d.pass(2);
+    CHECK(d.get("caller") == "Sky" && d.get("caption") == "Perseid meteors tonight, best before dawn");
+    d.pass(sky_show::kMeteorEvening + 1);
+    CHECK(d.get("caller") == "Agent" && d.get("state") == "focused");
+    d.send(R"({"state":"help","caller":"Agent"})");
+    now.starts = d.now + 1, now.ends = d.now + 60;
+    d.director.happen(sky_show::event(now, {}, std::nullopt, false, false), d.now);
+    d.pass(2);
+    CHECK(d.get("caller") == "Agent");
+  }
   meteors.moon_lit = .9;
   CHECK(sky_show::event(meteors, {}, 0.0, false, false).during.caption == "Perseid meteors tonight, though the moon is bright");
   CHECK(sky_show::event(meteors, {}, 0.0, true, false).during.state == "disappointed");

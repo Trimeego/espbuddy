@@ -31,7 +31,7 @@ const char kInstructions[] =
     "next one; give duration_ms for one that should pass by itself.\n"
     "Focus time: the user can start it on the display or in the app. Then express is refused with how long it "
     "lasts. Don't retry or send other faces until it ends; get_state's focus.blocks_s says when.\n"
-    "When the space station passes overhead, Buddy shows it for a few minutes over your faces; get_sky lists the passes.\n"
+    "When the space station passes overhead, or on a meteor shower's night or during an eclipse, Buddy shows it over your faces; get_sky lists them.\n"
     "Do not mention the display to the user unless they ask about it.";
 
 namespace {

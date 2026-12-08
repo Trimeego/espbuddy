@@ -131,6 +131,7 @@ happening::Happening event_base(const sky::Event &e) {
   h.caller = "Sky";
   h.priority = kEventPriority;
   h.catch_up = false;  // a sky event is now or never
+  h.over_programs = true;  // rare: agents' faces wait, as for a pass (never help or error); decided 2026-12-08
   h.starts = e.starts;
   h.ends = e.ends;
   return h;

@@ -375,11 +375,9 @@ with the eyes on the moon or the sun. **An eclipse of the sun always says to loo
 under clouds too.
 
 **What wins.**
-- **A pass shows over programs' faces,** even an agent's fresh one, but never over `help` or `error`. It lasts a few
-  minutes, a few times a week, and agents send faces so often that it would otherwise never show. Your face comes back
-  when the pass ends.
-- **Notes and events wait** while a program's face is fresh: for two minutes after its last message, or until its
-  `duration_ms` ends.
+- **Passes, notes and events show over programs' faces,** even an agent's fresh one, but never over `help` or `error`.
+  They are rare, and agents send faces so often that they would otherwise never show. Your face comes back when they
+  end. An eclipse covers it for as long as the eclipse lasts, up to a few hours.
 - **Focus time** refuses all of them, and nothing is caught up afterwards.
 
 **Sleep.**
@@ -397,7 +395,7 @@ with [`GET /api/sky`](api.md#sky), and agents with the `get_sky` tool. While one
 - **Never let the display hold your program up.** Send in the background with a timeout of about 5 seconds, and carry on if it fails. Replies usually take under 50 ms but can sometimes take 1 to 3 seconds.
 - **Send when something changes,** not on a timer. The face animates by itself.
 - **Set `caller` in every message with a `state`,** so others can see who is using the display.
-- **Share the display.** The latest message wins, and there are no priorities between programs. Only a space-station pass, if the owner turned the [sky](#sky) on, shows over your face for a few minutes. Before something unimportant, read `GET /api/state` and leave another caller's face alone.
+- **Share the display.** The latest message wins, and there are no priorities between programs. Only the [sky](#sky), if the owner turned it on, shows over your face: a space-station pass or a sky event, a few times a month. Before something unimportant, read `GET /api/state` and leave another caller's face alone.
 - **Use `duration_ms` for moments,** such as a success, so the face does not stay on it for hours.
 - **Read `warnings` in the reply** while developing. The device skips or corrects values it cannot use and tells you there.
 - **Respect focus time.** While the owner is in focus time, faces are refused with `423` and `retry_after_s`. Don't retry until then; send your state again after.
