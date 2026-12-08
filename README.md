@@ -20,7 +20,7 @@ curl --json '{"character":"alley_cat","state":"curious","caption":"Hello there"}
 
 **Contents:** [Quick start](#quick-start) · [Use the API](#use-the-api) · [How it works](#how-it-works) · [Updates](#updates) · [Develop](#develop) · [Troubleshooting](#troubleshooting) · [Security](#security)
 
-> **Status:** 1.1, in daily use. It updates itself from this repo's [releases](https://github.com/Trimeego/espbuddy/releases).
+> **Status:** 1.2, in daily use. It updates itself from this repo's [releases](https://github.com/Trimeego/espbuddy/releases).
 
 ## Quick start
 
