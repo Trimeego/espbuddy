@@ -864,6 +864,26 @@ void happenings() {
     d.pass(100);
     CHECK(d.get("asleep") == "true");
   }
+  {  // Beside the TV: the screen dark after idle sleep, a real pass with sky_wake wakes it for the lead-in, then sleeps.
+    for (const bool wakes : {false, true}) {
+      Device d;
+      d.director.set_idle(60);
+      d.pass(61);
+      sky::Pass p;
+      p.visible_from = d.now + 600;
+      p.visible_until = d.now + 840;
+      d.director.happen(sky_show::pass(p, {{p.visible_from, {40, 300}}, {p.visible_until, {20, 120}}}, std::nullopt, false, wakes), d.now);
+      d.pass(299);
+      CHECK(d.get("asleep") == "true");  // not yet: the lead-in starts 5 minutes before
+      d.pass(2);
+      CHECK(d.get("asleep") == (wakes ? "false" : "true"));
+      if (wakes) CHECK(d.get("caption") == "Space station in 5 min" && d.get("state") == "excited");  // eager
+      d.pass(300);
+      if (wakes) CHECK(d.get("caption").starts_with("Space station! "));
+      d.pass(300);
+      CHECK(d.get("asleep") == "true");
+    }
+  }
   {  // Several at once: the higher priority shows, and the other resumes; a happening lends its colors.
     Device d;
     happening::Happening g = game(d.now - 1, d.now + 3600);

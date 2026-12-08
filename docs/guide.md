@@ -342,12 +342,62 @@ Each reaction can set a state and intensity, an effect, a motion added to the st
 
 By default: storm is `scared` 0.3 with `startle`, snow `curious` 0.4 looking up, rain `sad` 0.2 looking up, fog `confused` 0.2, wind `skeptical` 0.3, sunny `happy` 0.3, hot `sleepy` 0.3 with `sweat`, and cold adds `tremble`. Cloudy and night do nothing. The Character Lab's Weather panel edits them, with a sky preview to try them under.
 
+## Sky
+
+Buddy can watch the sky over its weather place: the space station passing over, the sun and the moon, meteor showers
+and eclipses. Turn it on in the app, under **Settings › Sky**. It is off by default and needs a weather place, though
+live weather itself can stay off. Everything is worked out on the device. The only download is the space station's
+orbit, about once a day from [CelesTrak](https://celestrak.org). That orbit is the same for everyone, so the place never
+leaves the Buddy.
+
+**The space station.** Buddy announces only passes you can see: the station in sunlight, the sky dark (the sun 6° or more
+below the horizon), and climbing at least 25° up, or the height chosen in the app. Five minutes before, it gets eager:
+*"Space station in 4 min"*. During the pass it stares up at it and says where to look: *"Space station! northwest, high
+· 3 min"*. The words follow the station across the sky. Afterwards it asks *"Did you see it?"* If the live weather says
+the sky is more than 80% cloud, it is disappointed instead: *"Space station up there, behind the clouds"*.
+
+**Which way it faces.** The caption always gives the compass direction, so Buddy never needs to know. Tell it which way
+the screen faces, and its eyes also look left or right toward the pass, not only up.
+
+**The sun and the moon.** While nothing else shows, the eyes rest a little toward the sun by day and the moon by night,
+and still look around. On the evening of a full moon with a clear sky, the resting face is a little in love.
+
+**Sky events.** Buddy knows the seven big meteor showers (the Quadrantids, Lyrids, Eta Aquariids, Perseids, Orionids,
+Leonids and Geminids) and the eclipses from 2027 through 2031. It marks only those its place can see:
+- **A meteor shower:** its radiant must climb at least 20° in a dark sky.
+- **An eclipse of the sun:** the sun must be up, with at least 5% of its width covered.
+- **An eclipse of the moon:** the moon must be up for at least 10 minutes of it. The faint penumbral ones are left out.
+
+The day before, it shows a 10-minute note, such as *"Tomorrow night: the Geminid meteor shower"*. For an eclipse of the
+moon late at night, the note comes at dusk that evening instead. On the night, a shower gets half an hour at dusk:
+*"Geminid meteors tonight, best before dawn"*, or *"…, though the moon is bright"*. An eclipse plays from start to end,
+with the eyes on the moon or the sun. **An eclipse of the sun always says to look at it only through eclipse glasses,**
+under clouds too.
+
+**What wins.**
+- **A pass shows over programs' faces,** even an agent's fresh one, but never over `help` or `error`. It lasts a few
+  minutes, a few times a week, and agents send faces so often that it would otherwise never show. Your face comes back
+  when the pass ends.
+- **Notes and events wait** while a program's face is fresh: for two minutes after its last message, or until its
+  `duration_ms` ends.
+- **Focus time** refuses all of them, and nothing is caught up afterwards.
+
+**Sleep.**
+- **Idle sleep and buddy mode's night:** passes and events go by quietly while Buddy sleeps. Turn on **Wake up for
+  them** and it wakes to show them, then goes back to sleep. A long eclipse of the moon at night then keeps the screen on
+  for its whole length.
+- **Closed eyes and dozing:** never wakes, whatever the setting.
+
+The app's Sky page lists what's coming, and can play a pretend pass, meteor shower or eclipse. Programs can see the same
+with [`GET /api/sky`](api.md#sky), and agents with the `get_sky` tool. While one shows, `/api/state` has
+`"source": "happening"`.
+
 ## Checklist for your program
 
 - **Never let the display hold your program up.** Send in the background with a timeout of about 5 seconds, and carry on if it fails. Replies usually take under 50 ms but can sometimes take 1 to 3 seconds.
 - **Send when something changes,** not on a timer. The face animates by itself.
 - **Set `caller` in every message with a `state`,** so others can see who is using the display.
-- **Share the display.** The latest message wins, and there are no priorities. Before something unimportant, read `GET /api/state` and leave another caller's face alone.
+- **Share the display.** The latest message wins, and there are no priorities between programs. Only a space-station pass, if the owner turned the [sky](#sky) on, shows over your face for a few minutes. Before something unimportant, read `GET /api/state` and leave another caller's face alone.
 - **Use `duration_ms` for moments,** such as a success, so the face does not stay on it for hours.
 - **Read `warnings` in the reply** while developing. The device skips or corrects values it cannot use and tells you there.
 - **Respect focus time.** While the owner is in focus time, faces are refused with `423` and `retry_after_s`. Don't retry until then; send your state again after.

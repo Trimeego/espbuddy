@@ -60,7 +60,12 @@ first (durable decision 4).
 3. **Programs can be the source too.** `POST /api/happenings` takes a game state from anywhere: a script, Home Assistant,
    a league's own feed. The device's own fetching is a convenience, not the only way in.
 4. **Games are happenings, so they follow the layer's rules.** Programs' messages win while they show; focus time blocks
-   everything; `help` and `error` aren't covered; a doze or buddy mode's night doesn't wake for a game.
+   everything; `help` and `error` aren't covered.
+   - **Waking for the game,** decided 2026-12-08. A setting, `games_wake` (on by default once a team is picked), lets
+     the game wake Buddy from idle sleep: the screen dark beside the TV lights up for the pregame anticipation, ten
+     minutes before kick-off, and goals and the final whistle wake it as moments, as `sky_wake` does for the sky. Buddy
+     sleeps again once the game is over. Closed eyes and a doze are never woken, and buddy mode's night only for a game
+     that started before bedtime.
 5. **The TV is behind, so Buddy can wait.** Streams run 30 seconds to two minutes behind the real game. A setting,
    `games_delay` (0–180 s), holds every reaction back by that much so Buddy doesn't cheer before the TV shows the goal.
 6. **Spoiler-free mode.** For someone recording the game: Buddy shows no scores and no reactions until the owner taps
@@ -110,7 +115,7 @@ The sky plan's layer has to support these, checked before its phase 1 is merged:
 
 - `src/games.cpp`: a task like `live_weather`: the daily schedule check, polling during games, the delay queue, back-off.
 - `GET /api/games`: teams followed, next game for each, the live game's state and tension, the last problem.
-- Settings: `games_teams` (up to three of `{league, team}`), `games_delay`, `games_spoilers` (bool), validated in
+- Settings: `games_teams` (up to three of `{league, team}`), `games_delay`, `games_spoilers` and `games_wake` (bools), validated in
   `lib/settings`.
 - MCP: `get_games`, so an agent can say *"the Giants kick off in 20 minutes"* or hold its own faces during a close finish.
 - Night installs wait until a game ends.

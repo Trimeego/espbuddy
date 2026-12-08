@@ -16,7 +16,7 @@ overhead, and react the way a friend at a window would:
   disappointed instead.
 - **The sun and the moon.** At rest, Buddy's eyes drift a little toward the sun by day and the moon by night. A full moon
   leaves it slightly moonstruck. Weather characters draw the moon in its real phase.
-- **Sky events.** Meteor showers, eclipses and supermoons: Buddy looks forward to them and marks the night.
+- **Sky events.** Meteor showers and eclipses: Buddy looks forward to them and marks the night.
 
 Everything is worked out on the device. Buddy's location never leaves it: the only new request is a daily download of
 the space station's orbit, which is the same for everyone.
@@ -85,6 +85,19 @@ Phases run in order. Phase 3 can start once phase 2's API is settled.
     half a KB). Lowest free internal memory through a pass with an update check, over several runs after a restart:
     13.6 to 23.9 KB, against 16.2 to 24.4 KB for phase 3's build, and once 3.1 KB. The runs spread with the agents'
     traffic at the time; worth measuring again on a quiet day before the release (phase 5).
+- **Phase 5 docs done, 2026-12-08; not released.**
+  - **Docs:** the guide has a Sky section, including what wins over what and when it wakes. `docs/api.md` has
+    `GET /api/sky`, `POST /api/sky/rehearse`, the four settings, `happening` in the state, the night install waiting
+    for the sky, and `get_sky`. The README has a line, and decision 0008 records the layer
+    (`docs/decisions/0008-happenings.md`, decision 46 in the requirements). The eclipse and shower data are credited
+    in `THIRD_PARTY.md`.
+  - **Measured:** frame rate stays at 30.4 a second through a pretend pass, as at rest. The fetch and the search were
+    measured in phase 2. Memory isn't measured again (see phase 4).
+  - **Before a release:**
+    - the SGP4 license: `licenses/sgp4.txt` carries python-sgp4's MIT text, and Vallado's own terms for the code
+      need confirming;
+    - the two open questions in decision 0008;
+    - memory measured on a quiet day.
 
 ## Durable Decisions
 

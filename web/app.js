@@ -571,7 +571,7 @@ pages.sky = () => { const s = S.settings, k = S.sky, place = !!s.weather_place;
    <div class="compass" role="group" aria-label="Which way the screen faces">${compass.map(d => d ? `<button class="chip ${s.sky_facing === d ? 'on' : ''}" data-do="facing" data-v="${d}" aria-pressed="${s.sky_facing === d}">${d}</button>` : `<button class="chip quiet ${s.sky_facing ? '' : 'on'}" data-do="facing" data-v="" aria-pressed="${!s.sky_facing}">Not sure</button>`).join('')}</div></section>
   <section class="card">
    <label>Which passes, by how high they climb<select data-set="sky_min_height">${heights.map(([v, l]) => option(v, l, s.sky_min_height)).join('')}</select></label>
-   <label class="switch"><span>Wake up for them<small>Even at night or asleep, for passes and eclipses. Off: they go by quietly while ${esc(s.name)} sleeps.</small></span><input type="checkbox" data-set="sky_wake" ${s.sky_wake ? 'checked' : ''}></label></section>
+   <label class="switch"><span>Wake up for them<small>Even at night or asleep, for passes, meteor showers and eclipses. Off: they go by quietly while ${esc(s.name)} sleeps.</small></span><input type="checkbox" data-set="sky_wake" ${s.sky_wake ? 'checked' : ''}></label></section>
   <section class="card"><h2>Rehearse</h2><p class="mute small">A pretend pass on the display: 10 seconds of countdown, then a minute crossing the sky. Or a pretend sky event, for a minute.</p>
    <div class="row"><button data-do="rehearse">Play a pretend pass</button></div>
    <div class="row">${[['meteors', 'Meteor shower'], ['moon', 'Eclipse of the moon'], ['sun', 'Eclipse of the sun']].map(([v, l]) => `<button class="quiet" data-do="rehearse" data-v="${v}">${l}</button>`).join('')}</div>${request('skyreq')}</section>`,
