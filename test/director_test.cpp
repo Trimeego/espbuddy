@@ -890,7 +890,111 @@ void happenings() {
 
 }  // namespace
 
+// The sky at rest (plans/sky-plan.md, phase 4): the eyes lean toward the sun or the moon, a full moon's evening.
+void sky_at_rest() {
+  const auto mean_gaze = [](Device &d) {
+    double x = 0, y = 0;
+    for (int i = 0; i < 600; i++) {
+      d.now += .1;
+      const face::Pose p = d.director.step(d.now);
+      x += static_cast<double>(p.gaze_x), y += static_cast<double>(p.gaze_y);
+    }
+    return std::pair{x / 600, y / 600};
+  };
+  {  // Two Buddies alike but for the lean: resting, its eyes drift toward it; a program's face keeps them its own.
+    Device plain, leaning;
+    leaning.director.set_sky(face::Point{.2f, -.3f}, false);
+    const auto [x0, y0] = mean_gaze(plain);
+    const auto [x1, y1] = mean_gaze(leaning);
+    CHECK(x1 - x0 > .15 && y0 - y1 > .25);
+    CHECK(leaning.get("state") == "neutral" && leaning.get("source") == "idle");
+    plain.send(R"({"state":"focused","caller":"Agent"})");
+    leaning.send(R"({"state":"focused","caller":"Agent"})");
+    mean_gaze(plain), mean_gaze(leaning);  // settled
+    const auto [x2, y2] = mean_gaze(plain);
+    const auto [x3, y3] = mean_gaze(leaning);
+    CHECK(x2 == x3 && y2 == y3);
+  }
+  {  // A full moon's evening: a hint of love at rest, never over a program's face, and gone with the moon.
+    Device d;
+    d.director.set_sky(std::nullopt, true);
+    d.wait(1);
+    CHECK(d.get("state") == "love" && d.get("intensity") == "0.3" && d.get("source") == "idle");
+    d.send(R"({"state":"thinking","caller":"Agent","duration_ms":3000})");
+    CHECK(d.get("state") == "thinking");
+    d.wait(4);
+    CHECK(d.get("state") == "love");
+    d.director.set_sky(std::nullopt, false);
+    d.wait(1);
+    CHECK(d.get("state") == "neutral");
+  }
+  {  // Where to lean: the sun by day, the moon by night, a third of the way; nothing while neither is up.
+    const sky::Moon up{{40, 180}, .5, 1}, down{{-10, 0}, .5, 1};
+    CHECK(!sky_show::lean({-20, 0}, down, 0.0));
+    const auto by_day = sky_show::lean({60, 90}, up, 0.0);
+    CHECK(by_day && std::abs(by_day->y - sky_show::gaze_for({60, 90}, 0.0).y / 3) < 1e-6f && by_day->x < 0);
+    const auto by_night = sky_show::lean({-20, 0}, up, std::nullopt);
+    CHECK(by_night && by_night->x == 0 && by_night->y < 0);
+    CHECK(sky_show::moonstruck({-10, 0}, up) && !sky_show::moonstruck({5, 0}, up) && !sky_show::moonstruck({-10, 0}, down));
+    CHECK(!sky_show::moonstruck({-10, 0}, {{40, 180}, .47, .99}));
+  }
+}
+
+// Meteor showers and eclipses as happenings.
+void sky_events() {
+  const sky::Place brooklyn{40.68, -73.94};
+  sky::Event meteors;
+  meteors.name = "Perseids", meteors.meteors = "Perseid", meteors.starts = 1817947200, meteors.ends = 1817979600;
+  meteors.best_at = {60, 40};
+  const sky_show::Note note = sky_show::note_for(meteors, brooklyn);
+  CHECK(note.at == meteors.starts - 86400 && !note.tonight);
+  const happening::Happening eve = sky_show::event_note(meteors, note);
+  CHECK(eve.id == "sky:event" && eve.during.caption == "Tomorrow night: the Perseid meteor shower" && !eve.wakes && !eve.catch_up);
+  CHECK(eve.ends && *eve.ends - eve.starts == sky_show::kEventNote && !eve.over_programs && eve.priority < sky_show::kPriority);
+  const happening::Happening night = sky_show::event(meteors, {}, 0.0, false, false);
+  CHECK(night.during.caption == "Perseid meteors tonight, best before dawn" && *night.ends - night.starts == sky_show::kMeteorEvening);
+  CHECK(night.track.size() == 1 && night.track[0].y < -.5f);
+  meteors.moon_lit = .9;
+  CHECK(sky_show::event(meteors, {}, 0.0, false, false).during.caption == "Perseid meteors tonight, though the moon is bright");
+  CHECK(sky_show::event(meteors, {}, 0.0, true, false).during.state == "disappointed");
+
+  // An eclipse of the moon late in the night is announced at dusk; the whole eclipse follows the moon.
+  sky::Event moon;
+  moon.kind = sky::Event::Kind::lunar, moon.name = "eclipse of the moon", moon.seen = 'P';
+  moon.starts = 1831261504, moon.ends = 1831264864;  // 2028-01-12 03:45 to 04:41 UT, before midnight in Brooklyn
+  const sky_show::Note dusk = sky_show::note_for(moon, brooklyn);
+  CHECK(dusk.tonight && moon.starts - dusk.at > 4 * 3600 && moon.starts - dusk.at < 6 * 3600);
+  CHECK(sky_show::event_note(moon, dusk).during.caption == "Tonight, later: an eclipse of the moon");
+  const auto track = sky_show::event_track(moon, brooklyn, std::nullopt);
+  CHECK(track.size() == 7 && track.front().at == moon.starts && track.back().at == moon.ends && !track[0].words.empty());
+  const happening::Happening eclipse = sky_show::event(moon, track, std::nullopt, false, true);
+  CHECK(eclipse.lead == sky_show::kEventLead && eclipse.wakes && eclipse.during.caption == "Eclipse of the moon: {where}");
+  // An eclipse of the sun never sends anyone to look without protection.
+  sky::Event sun = moon;
+  sun.kind = sky::Event::Kind::solar, sun.seen = 'T';
+  const happening::Happening solar = sky_show::event(sun, {}, std::nullopt, false, false);
+  CHECK(solar.before.caption.find("glasses") != std::string::npos && solar.during.caption.find("glasses") != std::string::npos);
+  CHECK(sky_show::event_note(sun, sky_show::note_for(sun, brooklyn)).during.caption ==
+        "This time tomorrow: a total eclipse of the sun. Get eclipse glasses");
+  {  // Rehearsed on the display.
+    Device d;
+    d.send(R"({"state":"focused","caller":"Talaria"})");  // asked for, it shows over a program's fresh face
+    CHECK(!sky_show::rehearse_event("comet", d.now, std::nullopt));
+    d.director.happen(*sky_show::rehearse_event("moon", d.now, std::nullopt), d.now);
+    CHECK(d.director.happening_shown() == "sky:rehearsal:event" && d.get("caption") == "Rehearsal: Total eclipse of the moon in 10 s");
+    d.pass(11);
+    CHECK(d.get("state") == "curious" && d.get("caption") == "Total eclipse of the moon: east-southeast, low");
+    d.pass(80);
+    CHECK(d.director.happening_shown().empty());
+    d.director.happen(*sky_show::rehearse_event("meteors", d.now, std::nullopt), d.now);
+    d.pass(11);
+    CHECK(d.get("state") == "happy" && d.get("caption") == "Rehearsal: Perseid meteors tonight, best before dawn");
+  }
+}
+
 int main() {
+  sky_at_rest();
+  sky_events();
   happenings();
   focusing();
   buddy_day();

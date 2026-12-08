@@ -61,6 +61,30 @@ Phases run in order. Phase 3 can start once phase 2's API is settled.
   Space station card while the sky is on, and its status names a pass while one shows. `GET /api/sky` says "Working
   out the passes" until a search with the current settings ends, and the two-minute wait after a restart now applies
   only to asking CelesTrak, so a kept orbit's passes are ready in under a minute. `test/app.mjs` covers the page.
+- **Phase 4 done, 2026-12-08.**
+  - The real moon phase was already drawn (`weather::add_moon`, from before this plan), so that bullet needed nothing.
+  - **Resting gaze and full moon:** while resting, the eyes centre a third of the way toward the sun, or the moon at
+    night (`Animator::set_lean`, so they still look around), and the evening of a full moon under a clear sky is a hint
+    of love. The sky task works both out every 5 minutes; they need only the place and the clock, not an orbit.
+  - **Events** (`lib/sky/events.cpp`), checked when written:
+    - **Showers:** the seven named showers, from the IMO's 2027 calendar (table 5): the sun's longitude at each peak,
+      so Buddy finds the peak in any year (within 40 minutes of the calendar's times), and the radiant, so it skips a
+      shower whose radiant never climbs 20° in a dark sky (the Quadrantids from Sydney). The calendar's text puts the
+      Eta Aquariids at 09h, but its own 45.5° falls at 15h; the longitude is used.
+    - **Eclipses:** NASA's 2027–2031 eclipses (Espenak), less the eight penumbral eclipses of the moon, which nobody
+      notices. `tools/sky_events.py` writes them to `lib/sky/eclipses.h`. Skyfield checks the eclipses of the moon,
+      and the script adds where the moon is at each eclipse of the sun, because the moon formula's 0.3° is too coarse
+      for partial eclipses. Against Skyfield at 12 places, magnitudes agree within 0.01 and times within 2 minutes.
+  - **How events show:** a 10-minute note the day before ("Tomorrow night: the Geminid meteor shower"), or at dusk for
+    an eclipse of the moon late that night. Then the event itself: half an hour at dusk for a shower, the whole eclipse
+    for an eclipse, following the moon or sun. Its id is `sky:event`, priority 40; it waits for programs' fresh faces,
+    as games do, and never catches up. Eclipses of the sun always say to look only through eclipse glasses.
+  - **Seeing and asking:** `POST /api/sky/rehearse` takes `{"what": "meteors" | "moon" | "sun"}`. `GET /api/sky` lists
+    `events`, the app's Sky page shows them with event rehearsals, and `get_sky` names the next one.
+  - **Memory:** finding events takes about 0.3 ms on the Mac, a twentieth of a pass search, and keeps 4 events (about
+    half a KB). Lowest free internal memory through a pass with an update check, over several runs after a restart:
+    13.6 to 23.9 KB, against 16.2 to 24.4 KB for phase 3's build, and once 3.1 KB. The runs spread with the agents'
+    traffic at the time; worth measuring again on a quiet day before the release (phase 5).
 
 ## Durable Decisions
 

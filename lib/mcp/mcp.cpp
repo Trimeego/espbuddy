@@ -124,7 +124,8 @@ void list_tools(JsonObject result) {
   t["name"] = "get_sky";
   t["title"] = "See what's in the sky over Buddy";
   t["description"] = "The space-station passes Buddy will announce over the next two days (when, where from, how high, and "
-                     "whether it's cloudy), and the moon's phase. Use it when the user asks about the space station or the "
+                     "whether it's cloudy), the moon's phase, and meteor showers and eclipses seen from there in the "
+                     "next six weeks. Use it when the user asks about the space station or the "
                      "sky, or to tell them a pass is coming.";
   t["inputSchema"]["type"] = "object";
   t["annotations"]["readOnlyHint"] = true;
@@ -180,6 +181,23 @@ std::string describe_sky(JsonObjectConst sky) {
   }
   if (sky["moon"].is<JsonObjectConst>())
     out += " The moon is " + std::string(sky["moon"]["name"] | "?") + ", " + std::to_string(static_cast<int>(std::lround((sky["moon"]["lit"] | 0.0) * 100))) + "% lit.";
+  // The next meteor shower or eclipse seen from here.
+  for (JsonObjectConst e : sky["events"].as<JsonArrayConst>()) {
+    const std::string kind = e["kind"] | "", seen = e["seen"] | "partial";
+    const int64_t starts = e["starts_s"] | 0;
+    const int64_t days = starts / 86400;
+    const std::string when = starts <= 0 ? "now" : days >= 2 ? "in " + std::to_string(days) + " days" : "in " + span(starts);
+    if (kind == "meteors") {
+      out += " Next sky event: the " + std::string(e["name"] | "?") + " meteor shower, " + (starts <= 0 ? "tonight" : "starting at dusk " + when) +
+             ", up to " + std::to_string(e["per_hour"] | 0) + " an hour" + ((e["moon_lit"] | 0.0) > .5 ? ", with a bright moon" : "") + ".";
+    } else {
+      out += " Next sky event: a " + seen + " eclipse of the " + kind + ", " + when;
+      out += kind == "sun" ? ", " + std::to_string(static_cast<int>(std::lround(std::min(1.0, e["magnitude"] | 0.0) * 100))) +
+                                 "% covered; only ever look at it through eclipse glasses."
+                           : ".";
+    }
+    break;
+  }
   return out;
 }
 

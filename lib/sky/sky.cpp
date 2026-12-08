@@ -96,6 +96,38 @@ Moon moon(const Place &place, double unix) {
   return out;
 }
 
+Discs discs(const Place &place, double unix, const MoonFix &fix) {
+  Ecliptic m = moon_ecliptic(unix);
+  const Ecliptic s = sun_ecliptic(unix);
+  m.longitude += fix.elongation;
+  m.latitude += fix.latitude;
+  m.distance_km *= fix.distance;
+  Discs d;
+  double sun_km = 0, moon_km = 0;
+  d.sun = toward(fixed(inertial(s), unix), place, &sun_km);
+  d.moon = toward(fixed(inertial(m), unix), place, &moon_km);
+  const double a1 = d.sun.altitude * kRad, a2 = d.moon.altitude * kRad, dz = (d.sun.azimuth - d.moon.azimuth) * kRad;
+  d.apart = std::acos(std::clamp(std::sin(a1) * std::sin(a2) + std::cos(a1) * std::cos(a2) * std::cos(dz), -1.0, 1.0)) * kDeg;
+  d.sun_radius = std::asin(696000 / sun_km) * kDeg;
+  d.moon_radius = std::asin(1737.4 / moon_km) * kDeg;
+  return d;
+}
+
+MoonFix fix_moon(double unix, double elongation, double latitude, double distance_km) {
+  const Ecliptic m = moon_ecliptic(unix), s = sun_ecliptic(unix);
+  return {std::remainder(elongation - (m.longitude - s.longitude), 360.0), latitude - m.latitude, distance_km / m.distance_km};
+}
+
+double sun_longitude(double unix) {
+  const double centuries = (julian(unix) - 2451545.0) / 36525;
+  return turn(sun_ecliptic(unix).longitude - 1.3972 * centuries);  // precession back to J2000
+}
+
+Direction star(const Place &place, double ra, double dec, double unix) {
+  const double a = ra * kRad, d = dec * kRad, far = 1e12;
+  return toward(fixed(Vec{std::cos(d) * std::cos(a), std::cos(d) * std::sin(a), std::sin(d)} * far, unix), place);
+}
+
 std::string_view moon_name(double age) {
   static constexpr std::string_view names[] = {"new", "waxing crescent", "first quarter", "waxing gibbous",
                                                "full", "waning gibbous", "last quarter", "waning crescent"};

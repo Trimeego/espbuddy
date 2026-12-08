@@ -14,6 +14,8 @@ class Animator {
   void set_character(const Character &character);
   void set_state(State state, float intensity);
   void set_gaze(std::optional<Point> gaze) { gaze_ = gaze; }  // none: look around freely
+  // Where looking around freely centres, instead of straight ahead, such as toward the sun.
+  void set_lean(Point lean) { lean_ = lean; }
   void set_speaking(bool speaking) { speaking_ = speaking; }
   void play(Gesture gesture, double t);
   // Weather on top of the state: an effect in place of the state's, and up to two movements added to its own.
@@ -36,6 +38,7 @@ class Animator {
   Pose target_;
   Params now_;
   std::optional<Point> gaze_;
+  Point lean_ = {};
   bool speaking_ = false;
   Fx weather_fx_ = Fx::none;
   std::optional<Motion> weather_motions_[2];

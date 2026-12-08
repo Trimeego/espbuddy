@@ -372,6 +372,7 @@ void Director::show(double now) {
     n = phase == Phase::morning ? Now{State::happy, .5f} : Now{State::sleepy, .6f};  // fresh, or winding down for bed
     overlaid_ = true;
   }
+  const bool at_rest = !happening && !asleep_ && resting() && !held(now) && now >= play_.until;
   // The weather's reaction stands in for neutral. The temperature's effect replaces the sky's, its movement adds to it,
   // and its state shows only if the sky's reaction has none.
   reacting_ = !asleep_ && !happening && weather_ && n.state == State::neutral && shown_.caption.empty() && weather::has_weather(worn_.parts);
@@ -389,6 +390,11 @@ void Director::show(double now) {
     for (const Reaction *r : {heat, &sky})
       if (r && r->gazes) looks = Point{r->gaze_x, r->gaze_y};
   }
+  // A full moon's evening: a hint of love, unless the weather has a feeling of its own.
+  if (moonstruck_ && at_rest && n.state == State::neutral) {
+    n = {State::love, .3f};
+    overlaid_ = true;
+  }
   animator_.set_weather(fx, motions[0], motions[1]);
   if (n != posed_) animator_.set_state(n.state, n.intensity);
   posed_ = n;
@@ -397,6 +403,7 @@ void Director::show(double now) {
                      : happening    ? happening_gaze_
                      : shown_.gaze  ? shown_.gaze
                                     : looks);
+  animator_.set_lean(lean_ && at_rest && !finger_.gaze && !shown_.gaze && !looks ? *lean_ : Point{});
   animator_.set_speaking(!asleep_ && !happening && shown_.speaks_until && now < *shown_.speaks_until);
 }
 

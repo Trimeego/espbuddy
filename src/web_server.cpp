@@ -290,7 +290,8 @@ esp_err_t post_demo(httpd_req_t *request) {
 }
 
 // A made-up space-station pass, starting in 10 seconds, to see what Buddy does (plans/sky-plan.md). Optionally
-// {"facing": "NW"}: the way the screen faces, for left and right.
+// {"facing": "NW"}: the way the screen faces, for left and right; and {"what": "meteors"}, "moon" or "sun" for a sky
+// event instead of a pass.
 esp_err_t post_sky_rehearse(httpd_req_t *request) {
   JsonDocument options, body;
   if (request->content_len > 0 && !read_body(request, options)) return ESP_OK;
@@ -302,8 +303,13 @@ esp_err_t post_sky_rehearse(httpd_req_t *request) {
       if (asked == kPoints[i]) facing = 45.0 * i;
     if (!facing) return fail(request, "400 Bad Request", "invalid", "must be N, NE, E, SE, S, SW, W or NW", "facing");
   }
+  const std::string what = options["what"].is<const char *>() ? options["what"].as<const char *>() : "pass";
+  if (what != "pass" && !sky_show::rehearse_event(what, 0, facing))
+    return fail(request, "400 Bad Request", "invalid", "must be pass, meteors, moon or sun", "what");
   if (refused_for_focus(request)) return ESP_OK;
-  stage::with_director([&](Director &d, double now) { d.happen(sky_show::rehearsal(now, facing), now); });
+  stage::with_director([&](Director &d, double now) {
+    d.happen(what == "pass" ? sky_show::rehearsal(now, facing) : *sky_show::rehearse_event(what, now, facing), now);
+  });
   body["starts_s"] = 10;
   body["seconds"] = 60;
   return send(request, "200 OK", body);

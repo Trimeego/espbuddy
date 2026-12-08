@@ -18,6 +18,7 @@
 #include "freertos/idf_additions.h"
 #include "freertos/task.h"
 #include "live_weather.h"
+#include "events.h"
 #include "saved.h"
 #include "sky.h"
 #include "sky_show.h"
@@ -35,6 +36,9 @@ constexpr int kFirstFetch = 120;         // after starting: a restart loop must 
 constexpr double kResearch = 12 * kHour;  // the search looks 48 hours ahead; search again well before it runs out
 constexpr float kCloudy = .8f;
 constexpr size_t kMaxReply = 2048;
+constexpr double kEventDays = 45;   // how far ahead to look for events,
+constexpr size_t kEventsKept = 4;   // and how many to keep
+constexpr double kLookUp = 300;     // how often the resting gaze follows the sun or the moon
 
 std::mutex lock;
 struct Wanted {
@@ -60,6 +64,11 @@ int search_ms = -1;
 std::string problem;
 TaskHandle_t task;
 std::string kept;  // "<when fetched>\n<TLE>" from before the restart, until the task decodes it
+std::vector<sky::Event> coming;  // the next events seen from the place
+sky::Place events_for;           // the place they were found for: other settings don't change them
+double events_found = 0;
+
+bool same(const sky::Place &a, const sky::Place &b) { return a.lat == b.lat && a.lon == b.lon; }
 
 bool clock_set() { return std::time(nullptr) > 1700000000; }
 
@@ -116,11 +125,13 @@ void keep(std::string text) {
   if (xTaskCreatePinnedToCore(write, "sky_keep", 3072, copy, 1, nullptr, 0) != pdPASS) delete copy;
 }
 
-// The happening for a pass, in the director's time, which is not the clock's.
-void hand_over(const Wanted &w, const sky::Orbit &o, const sky::Pass &pass) {
-  const auto track = sky_show::track_of(o, w.place, pass);
+bool cloudy() {
   const std::optional<float> clouds = live_weather::clouds();
-  happening::Happening h = sky_show::pass(pass, track, w.facing, clouds && *clouds > kCloudy, w.wakes);
+  return clouds && *clouds > kCloudy;
+}
+
+// Hands a happening to the director, in its time, which is not the clock's.
+void give(happening::Happening h) {
   stage::with_director([&](Director &d, double now) {
     const double shift = now - static_cast<double>(std::time(nullptr));
     h.starts += shift;
@@ -130,8 +141,49 @@ void hand_over(const Wanted &w, const sky::Orbit &o, const sky::Pass &pass) {
   });
 }
 
+void hand_over(const Wanted &w, const sky::Orbit &o, const sky::Pass &pass) {
+  give(sky_show::pass(pass, sky_show::track_of(o, w.place, pass), w.facing, cloudy(), w.wakes));
+}
+
 void forget() {
   stage::with_director([](Director &d, double) { d.forget_happening("sky:iss"); });
+}
+
+void forget_event() {
+  stage::with_director([](Director &d, double) { d.forget_happening(sky_show::kEventId); });
+}
+
+// The resting gaze toward the sun or the moon, and the full moon's evening (under a clear sky).
+void look_up(const Wanted &w, double now) {
+  const sky::Direction sun = sky::sun(w.place, now);
+  const sky::Moon moon = sky::moon(w.place, now);
+  const std::optional<face::Point> lean = sky_show::lean(sun, moon, w.facing);
+  const bool struck = sky_show::moonstruck(sun, moon) && !cloudy();
+  stage::with_director([&](Director &d, double) { d.set_sky(lean, struck); });
+}
+
+// Hands over the note or the event due now, if any; returns the seconds until the next one is due.
+double hand_event(const Wanted &w, double now, const std::vector<sky::Event> &events, std::string &handed) {
+  double next = kDay;
+  for (const sky::Event &e : events) {
+    const sky_show::Note note = sky_show::note_for(e, w.place);
+    const double event_from = e.starts - sky_show::kEventLead - 60;
+    if (now >= note.at - 60 && now < note.at + sky_show::kEventNote) {
+      handed = std::to_string(static_cast<int64_t>(e.starts)) + "n";
+      give(sky_show::event_note(e, note));
+      return std::max(30.0, std::min(kLookUp, note.at + sky_show::kEventNote - now + 5));
+    }
+    const double event_until = e.kind == sky::Event::Kind::meteors ? e.starts + sky_show::kMeteorEvening : e.ends;
+    if (now >= event_from && now < event_until) {
+      handed = std::to_string(static_cast<int64_t>(e.starts)) + "e";
+      give(sky_show::event(e, sky_show::event_track(e, w.place, w.facing), w.facing, cloudy(), w.wakes));
+      return kLookUp;  // again in a while, so the clouds stay current
+    }
+    if (note.at - 60 > now) next = std::min(next, note.at - 60 - now);
+    if (event_from > now) next = std::min(next, event_from - now);
+  }
+  if (!handed.empty()) forget_event(), handed.clear();
+  return next;
 }
 
 void run(void *) {
@@ -147,6 +199,8 @@ void run(void *) {
   }
   kept = std::string();
   double handed = -1;       // the visible start of the pass last handed over
+  std::string event_handed;  // which event's note or showing was last handed over, or ""
+  bool looking = false;      // whether the director has a lean or the full moon from here
   int retry = kHour;
   for (;;) {
     Wanted w;
@@ -158,6 +212,8 @@ void run(void *) {
     }
     if (!w.on || !w.has_place) {
       if (handed >= 0) forget(), handed = -1;
+      if (!event_handed.empty()) forget_event(), event_handed.clear();
+      if (looking) stage::with_director([](Director &d, double) { d.set_sky(std::nullopt, false); }), looking = false;
       ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
       continue;
     }
@@ -166,6 +222,28 @@ void run(void *) {
       continue;
     }
     const double now = static_cast<double>(std::time(nullptr));
+    // The sun, the moon and events need only the place and the clock.
+    look_up(w, now);
+    looking = true;
+    std::vector<sky::Event> events;
+    bool find_events;
+    {
+      const std::lock_guard guard(lock);
+      find_events = !same(events_for, w.place) || events_found == 0 || now - events_found >= kResearch;
+      if (!find_events) events = coming;
+    }
+    if (find_events) {
+      vTaskPrioritySet(nullptr, tskIDLE_PRIORITY);  // like the pass search
+      events = sky::events(w.place, now, kEventDays);
+      vTaskPrioritySet(nullptr, 1);
+      if (events.size() > kEventsKept) events.resize(kEventsKept);
+      const std::lock_guard guard(lock);
+      if (!same(wanted.place, w.place)) continue;  // the place changed meanwhile
+      coming = events;
+      events_for = w.place;
+      events_found = now;
+    }
+    const double event_in = std::min(kLookUp, hand_event(w, now, events, event_handed));
     const bool may_fetch = esp_timer_get_time() / 1e6 - started >= kFirstFetch;  // a kept orbit needs no waiting
     bool fresh_orbit = false;
     if (now >= next_fetch && may_fetch) {
@@ -201,7 +279,8 @@ void run(void *) {
     }
     if (!o) {
       if (handed >= 0) forget(), handed = -1;
-      ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(static_cast<uint32_t>(may_fetch ? std::max(60.0, next_fetch - now) : 10.0) * 1000));
+      const double until_fetch = may_fetch ? std::max(60.0, next_fetch - now) : 10.0;
+      ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(static_cast<uint32_t>(std::max(10.0, std::min(until_fetch, event_in))) * 1000));
       continue;
     }
     // Search again after a new orbit or new settings, once the pass found has gone by, and before the search runs out.
@@ -245,7 +324,7 @@ void run(void *) {
       forget();
       handed = -1;
     }
-    wake_in = std::min(wake_in, std::max(30.0, next_fetch - now));
+    wake_in = std::min({wake_in, std::max(30.0, next_fetch - now), event_in});
     ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(static_cast<uint32_t>(std::max(30.0, wake_in)) * 1000));
   }
 }
@@ -320,6 +399,24 @@ void write(JsonObject out) {
     o["search_ms"] = search_ms;
   } else {
     out["orbit"] = nullptr;
+  }
+  JsonArray happenings = out["events"].to<JsonArray>();
+  for (const sky::Event &e : coming) {
+    if (!same(events_for, wanted.place) || events_found == 0 || e.ends <= now) continue;
+    JsonObject j = happenings.add<JsonObject>();
+    j["kind"] = e.kind == sky::Event::Kind::meteors ? "meteors" : e.kind == sky::Event::Kind::solar ? "sun" : "moon";
+    j["name"] = e.name;
+    j["starts_s"] = static_cast<int64_t>(e.starts - now);
+    j["ends_s"] = static_cast<int64_t>(e.ends - now);
+    j["best_s"] = static_cast<int64_t>(e.best - now);
+    j["where"] = sky_show::where_words(e.best_at);
+    if (e.kind == sky::Event::Kind::meteors) {
+      j["per_hour"] = e.zhr;
+      j["moon_lit"] = std::round(e.moon_lit * 100) / 100;
+    } else {
+      j["seen"] = e.seen == 'T' ? "total" : e.seen == 'A' ? "annular" : "partial";
+      if (e.kind == sky::Event::Kind::solar) j["magnitude"] = std::round(e.magnitude * 100) / 100;
+    }
   }
   const std::optional<float> clouds = live_weather::clouds();
   JsonArray list = out["passes"].to<JsonArray>();

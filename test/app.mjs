@@ -275,13 +275,21 @@ async function sky(page) {
   check((await get('settings')).sky_min_height === 40, 'chooses which passes');
   await page.check('[data-set=sky_wake]'); await sleep(900);
   check((await get('settings')).sky_wake === true, 'wakes for passes');
-  await page.click('[data-do=rehearse]'); await sleep(800);
+  await go(page, '#/settings/sky'); await sleep(1500);
+  check(/Meteor showers and eclipses/.test(await page.textContent('#tonight')) && /meteor shower/.test(await page.textContent('#tonight')), 'lists the coming meteor showers and eclipses');
+  await page.click('[data-do=rehearse]:not([data-v])'); await sleep(800);
   const sent = last(page, '/api/sky/rehearse').body;
   check(sent?.facing === 'NW' && (await get('state')).happening?.id === 'sky:rehearsal', 'rehearses facing the way chosen: ' + JSON.stringify(sent));
   await go(page, '#/home'); await sleep(12000);
   check((await text(page, '#status h1')) === 'The space station is passing over' && (await text(page, '#status .pill')) === 'Sky', 'Home says the station is passing: ' + await text(page, '#status h1'));
   for (let i = 0; i < 50 && (await get('state')).happening; i++) await sleep(2000);
   check(!(await get('state')).happening, 'the rehearsal ends');
+  await go(page, '#/settings/sky');
+  await page.click('[data-do=rehearse][data-v=moon]'); await sleep(800);
+  check(last(page, '/api/sky/rehearse').body?.what === 'moon' && (await get('state')).happening?.id === 'sky:rehearsal:event', 'rehearses an eclipse of the moon');
+  await go(page, '#/home'); await sleep(12000);
+  check(/^Total eclipse of the moon: /.test(await text(page, '#status h1')) && (await text(page, '#status .pill')) === 'Sky', 'Home names the eclipse: ' + await text(page, '#status h1'));
+  for (let i = 0; i < 50 && (await get('state')).happening; i++) await sleep(2000);
 }
 
 await removeMine();

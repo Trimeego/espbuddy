@@ -29,6 +29,29 @@ struct Moon {
 };
 Moon moon(const Place &place, double unix);
 
+// The sun's and the moon's discs as seen from the place, for eclipses. `fix` corrects the moon's series, which is good to
+// about 0.3°: the moon's longitude from the sun's and its latitude are moved by degrees, its distance scaled.
+struct MoonFix {
+  double elongation = 0, latitude = 0, distance = 1;
+};
+struct Discs {
+  Direction sun, moon;
+  double apart = 0;                         // degrees between their centres
+  double sun_radius = 0, moon_radius = 0;  // degrees
+  // How much of the sun's diameter the moon covers, 0 when they don't touch; 1 or more is total.
+  double magnitude() const { return (sun_radius + moon_radius - apart) / (2 * sun_radius); }
+};
+Discs discs(const Place &place, double unix, const MoonFix &fix = {});
+// The fix that puts the series' moon where a better ephemeris has it at `unix`, from the Earth's centre: its longitude
+// from the sun's and its latitude (degrees, ecliptic of date), and its distance in km.
+MoonFix fix_moon(double unix, double elongation, double latitude, double distance_km);
+
+// The sun's longitude on the ecliptic, in degrees, referred to the equinox of J2000 as meteor showers' peaks are.
+double sun_longitude(double unix);
+
+// Where a star (or a meteor shower's radiant) is, from its right ascension and declination in degrees.
+Direction star(const Place &place, double ra, double dec, double unix);
+
 // "new", "waxing crescent", "first quarter", "waxing gibbous", "full", "waning gibbous", "last quarter", "waning crescent".
 std::string_view moon_name(double age);
 

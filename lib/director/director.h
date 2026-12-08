@@ -39,6 +39,11 @@ class Director {
   // Whether the face shows a weather reaction now.
   bool reacting() const { return reacting_; }
 
+  // The sky (plans/sky-plan.md, phase 4): while resting, the eyes lean toward `lean`, such as the sun, and on the
+  // evening of a full moon the resting face is a little moonstruck. Weather reactions with a gaze or a state of their
+  // own, and buddy mode's morning and evening faces, win.
+  void set_sky(std::optional<face::Point> lean, bool moonstruck) { lean_ = lean, moonstruck_ = moonstruck; }
+
   // Buddy mode: a life of its own while nobody is sending anything (docs/decisions/0002-life-mode.md). Off unless set.
   // Times are minutes after local midnight.
   struct Rhythm {
@@ -242,6 +247,8 @@ class Director {
   JsonDocument waiting_;    // the newest message that came during the hold, or null
   std::optional<weather::Conditions> weather_;
   bool reacting_ = false;
+  std::optional<face::Point> lean_;
+  bool moonstruck_ = false;
   float lids_ = 0;  // catches up with the fingers
   struct {
     double since = -1;  // when the lids started sliding, or -1

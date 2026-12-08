@@ -1,0 +1,1370 @@
+{
+ "places": {
+  "brooklyn": [
+   40.68,
+   -73.94
+  ],
+  "paris": [
+   48.86,
+   2.35
+  ],
+  "sydney": [
+   -33.87,
+   151.21
+  ],
+  "reykjavik": [
+   64.15,
+   -21.94
+  ],
+  "quito": [
+   -0.18,
+   -78.47
+  ],
+  "luxor": [
+   25.7,
+   32.64
+  ],
+  "madrid": [
+   40.42,
+   -3.7
+  ],
+  "santiago": [
+   -33.45,
+   -70.67
+  ],
+  "perth": [
+   -31.95,
+   115.86
+  ],
+  "tokyo": [
+   35.68,
+   139.69
+  ],
+  "ushuaia": [
+   -54.8,
+   -68.3
+  ],
+  "anchorage": [
+   61.22,
+   -149.9
+  ]
+ },
+ "solar": [
+  {
+   "greatest": 1801929577.8,
+   "place": "brooklyn",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1801929577.8,
+   "place": "paris",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1801929577.8,
+   "place": "sydney",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1801929577.8,
+   "place": "reykjavik",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1801929577.8,
+   "place": "quito",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1801929577.8,
+   "place": "luxor",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1801929577.8,
+   "place": "madrid",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1801929577.8,
+   "place": "santiago",
+   "magnitude": 0.7071,
+   "best": 1801926277.816,
+   "starts": 1801920457.816,
+   "ends": 1801932517.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1801929577.8,
+   "place": "perth",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1801929577.8,
+   "place": "tokyo",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1801929577.8,
+   "place": "ushuaia",
+   "magnitude": 0.6364,
+   "best": 1801925917.816,
+   "starts": 1801921057.816,
+   "ends": 1801930957.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1801929577.8,
+   "place": "anchorage",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1817201199.8,
+   "place": "brooklyn",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1817201199.8,
+   "place": "paris",
+   "magnitude": 0.598,
+   "best": 1817197299.816,
+   "starts": 1817193699.816,
+   "ends": 1817201079.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1817201199.8,
+   "place": "sydney",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1817201199.8,
+   "place": "reykjavik",
+   "magnitude": 0.1308,
+   "best": 1817197119.816,
+   "starts": 1817195499.816,
+   "ends": 1817198859.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1817201199.8,
+   "place": "quito",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1817201199.8,
+   "place": "luxor",
+   "magnitude": 1.0335,
+   "best": 1817201139.816,
+   "starts": 1817196039.816,
+   "ends": 1817205939.816,
+   "central": true,
+   "total": true
+  },
+  {
+   "greatest": 1817201199.8,
+   "place": "madrid",
+   "magnitude": 0.8792,
+   "best": 1817196699.816,
+   "starts": 1817192739.816,
+   "ends": 1817200959.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1817201199.8,
+   "place": "santiago",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1817201199.8,
+   "place": "perth",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1817201199.8,
+   "place": "tokyo",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1817201199.8,
+   "place": "ushuaia",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1817201199.8,
+   "place": "anchorage",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1832512068.8,
+   "place": "brooklyn",
+   "magnitude": 0.0873,
+   "best": 1832511708.816,
+   "starts": 1832509068.816,
+   "ends": 1832514468.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1832512068.8,
+   "place": "paris",
+   "magnitude": 0.6145,
+   "best": 1832517048.816,
+   "starts": 1832513928.816,
+   "ends": 1832517048.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1832512068.8,
+   "place": "sydney",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1832512068.8,
+   "place": "reykjavik",
+   "magnitude": 0.2728,
+   "best": 1832516688.816,
+   "starts": 1832513328.816,
+   "ends": 1832517708.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1832512068.8,
+   "place": "quito",
+   "magnitude": 0.8555,
+   "best": 1832506908.816,
+   "starts": 1832501628.816,
+   "ends": 1832513628.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1832512068.8,
+   "place": "luxor",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1832512068.8,
+   "place": "madrid",
+   "magnitude": 0.9027,
+   "best": 1832518548.816,
+   "starts": 1832513808.816,
+   "ends": 1832519988.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1832512068.8,
+   "place": "santiago",
+   "magnitude": 0.1263,
+   "best": 1832507088.816,
+   "starts": 1832504448.816,
+   "ends": 1832509908.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1832512068.8,
+   "place": "perth",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1832512068.8,
+   "place": "tokyo",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1832512068.8,
+   "place": "ushuaia",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1832512068.8,
+   "place": "anchorage",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1847847329.8,
+   "place": "brooklyn",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1847847329.8,
+   "place": "paris",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1847847329.8,
+   "place": "sydney",
+   "magnitude": 1.0244,
+   "best": 1847851289.816,
+   "starts": 1847846489.816,
+   "ends": 1847855669.816,
+   "central": true,
+   "total": true
+  },
+  {
+   "greatest": 1847847329.8,
+   "place": "reykjavik",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1847847329.8,
+   "place": "quito",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1847847329.8,
+   "place": "luxor",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1847847329.8,
+   "place": "madrid",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1847847329.8,
+   "place": "santiago",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1847847329.8,
+   "place": "perth",
+   "magnitude": 0.5914,
+   "best": 1847846849.816,
+   "starts": 1847842289.816,
+   "ends": 1847851709.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1847847329.8,
+   "place": "tokyo",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1847847329.8,
+   "place": "ushuaia",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1847847329.8,
+   "place": "anchorage",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1863105157.8,
+   "place": "brooklyn",
+   "magnitude": 0.5194,
+   "best": 1863107437.816,
+   "starts": 1863102337.816,
+   "ends": 1863112237.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1863105157.8,
+   "place": "paris",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1863105157.8,
+   "place": "sydney",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1863105157.8,
+   "place": "reykjavik",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1863105157.8,
+   "place": "quito",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1863105157.8,
+   "place": "luxor",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1863105157.8,
+   "place": "madrid",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1863105157.8,
+   "place": "santiago",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1863105157.8,
+   "place": "perth",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1863105157.8,
+   "place": "tokyo",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1863105157.8,
+   "place": "ushuaia",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1863105157.8,
+   "place": "anchorage",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1875931503.8,
+   "place": "brooklyn",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1875931503.8,
+   "place": "paris",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1875931503.8,
+   "place": "sydney",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1875931503.8,
+   "place": "reykjavik",
+   "magnitude": 0.3959,
+   "best": 1875929643.816,
+   "starts": 1875928803.816,
+   "ends": 1875932163.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1875931503.8,
+   "place": "quito",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1875931503.8,
+   "place": "luxor",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1875931503.8,
+   "place": "madrid",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1875931503.8,
+   "place": "santiago",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1875931503.8,
+   "place": "perth",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1875931503.8,
+   "place": "tokyo",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1875931503.8,
+   "place": "ushuaia",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1875931503.8,
+   "place": "anchorage",
+   "magnitude": 0.2238,
+   "best": 1875934743.816,
+   "starts": 1875932463.816,
+   "ends": 1875936963.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1878478568.8,
+   "place": "brooklyn",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1878478568.8,
+   "place": "paris",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1878478568.8,
+   "place": "sydney",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1878478568.8,
+   "place": "reykjavik",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1878478568.8,
+   "place": "quito",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1878478568.8,
+   "place": "luxor",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1878478568.8,
+   "place": "madrid",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1878478568.8,
+   "place": "santiago",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1878478568.8,
+   "place": "perth",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1878478568.8,
+   "place": "tokyo",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1878478568.8,
+   "place": "ushuaia",
+   "magnitude": 0.1774,
+   "best": 1878479048.816,
+   "starts": 1878476288.816,
+   "ends": 1878481808.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1878478568.8,
+   "place": "anchorage",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1891177367.8,
+   "place": "brooklyn",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1891177367.8,
+   "place": "paris",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1891177367.8,
+   "place": "sydney",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1891177367.8,
+   "place": "reykjavik",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1891177367.8,
+   "place": "quito",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1891177367.8,
+   "place": "luxor",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1891177367.8,
+   "place": "madrid",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1891177367.8,
+   "place": "santiago",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1891177367.8,
+   "place": "perth",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1891177367.8,
+   "place": "tokyo",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1891177367.8,
+   "place": "ushuaia",
+   "magnitude": 0.0721,
+   "best": 1891175567.816,
+   "starts": 1891173947.816,
+   "ends": 1891177187.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1891177367.8,
+   "place": "anchorage",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1906525683.8,
+   "place": "brooklyn",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1906525683.8,
+   "place": "paris",
+   "magnitude": 0.636,
+   "best": 1906521423.816,
+   "starts": 1906518003.816,
+   "ends": 1906525143.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1906525683.8,
+   "place": "sydney",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1906525683.8,
+   "place": "reykjavik",
+   "magnitude": 0.3644,
+   "best": 1906523283.816,
+   "starts": 1906520463.816,
+   "ends": 1906526163.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1906525683.8,
+   "place": "quito",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1906525683.8,
+   "place": "luxor",
+   "magnitude": 0.6096,
+   "best": 1906519263.816,
+   "starts": 1906515483.816,
+   "ends": 1906523583.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1906525683.8,
+   "place": "madrid",
+   "magnitude": 0.7153,
+   "best": 1906520823.816,
+   "starts": 1906519923.816,
+   "ends": 1906524423.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1906525683.8,
+   "place": "santiago",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1906525683.8,
+   "place": "perth",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1906525683.8,
+   "place": "tokyo",
+   "magnitude": 0.795,
+   "best": 1906531683.816,
+   "starts": 1906527243.816,
+   "ends": 1906535583.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1906525683.8,
+   "place": "ushuaia",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1906525683.8,
+   "place": "anchorage",
+   "magnitude": 0.3392,
+   "best": 1906528023.816,
+   "starts": 1906525503.816,
+   "ends": 1906528023.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1921819827.8,
+   "place": "brooklyn",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1921819827.8,
+   "place": "paris",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1921819827.8,
+   "place": "sydney",
+   "magnitude": 0.8279,
+   "best": 1921825107.816,
+   "starts": 1921821927.816,
+   "ends": 1921826427.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1921819827.8,
+   "place": "reykjavik",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1921819827.8,
+   "place": "quito",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1921819827.8,
+   "place": "luxor",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1921819827.8,
+   "place": "madrid",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1921819827.8,
+   "place": "santiago",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1921819827.8,
+   "place": "perth",
+   "magnitude": 0.8137,
+   "best": 1921824747.816,
+   "starts": 1921820547.816,
+   "ends": 1921828467.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1921819827.8,
+   "place": "tokyo",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1921819827.8,
+   "place": "ushuaia",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1921819827.8,
+   "place": "anchorage",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1937114094.8,
+   "place": "brooklyn",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1937114094.8,
+   "place": "paris",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1937114094.8,
+   "place": "sydney",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1937114094.8,
+   "place": "reykjavik",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1937114094.8,
+   "place": "quito",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1937114094.8,
+   "place": "luxor",
+   "magnitude": 0.071,
+   "best": 1937109834.816,
+   "starts": 1937108034.816,
+   "ends": 1937111814.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1937114094.8,
+   "place": "madrid",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1937114094.8,
+   "place": "santiago",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1937114094.8,
+   "place": "perth",
+   "magnitude": 0.1168,
+   "best": 1937119614.816,
+   "starts": 1937117274.816,
+   "ends": 1937121594.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1937114094.8,
+   "place": "tokyo",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1937114094.8,
+   "place": "ushuaia",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1937114094.8,
+   "place": "anchorage",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1952456780.8,
+   "place": "brooklyn",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1952456780.8,
+   "place": "paris",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1952456780.8,
+   "place": "sydney",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1952456780.8,
+   "place": "reykjavik",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1952456780.8,
+   "place": "quito",
+   "magnitude": 0.7392,
+   "best": 1952463020.816,
+   "starts": 1952459300.816,
+   "ends": 1952463500.816,
+   "central": false,
+   "total": false
+  },
+  {
+   "greatest": 1952456780.8,
+   "place": "luxor",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1952456780.8,
+   "place": "madrid",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1952456780.8,
+   "place": "santiago",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1952456780.8,
+   "place": "perth",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1952456780.8,
+   "place": "tokyo",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1952456780.8,
+   "place": "ushuaia",
+   "magnitude": 0
+  },
+  {
+   "greatest": 1952456780.8,
+   "place": "anchorage",
+   "magnitude": 0
+  }
+ ],
+ "lunar": [
+  {
+   "greatest": 1831263183.8,
+   "place": "brooklyn",
+   "seen": true,
+   "starts": 1831261503.816,
+   "ends": 1831264863.816
+  },
+  {
+   "greatest": 1831263183.8,
+   "place": "paris",
+   "seen": true,
+   "starts": 1831261503.816,
+   "ends": 1831264863.816
+  },
+  {
+   "greatest": 1831263183.8,
+   "place": "sydney",
+   "seen": false
+  },
+  {
+   "greatest": 1831263183.8,
+   "place": "reykjavik",
+   "seen": true,
+   "starts": 1831261503.816,
+   "ends": 1831264863.816
+  },
+  {
+   "greatest": 1831263183.8,
+   "place": "quito",
+   "seen": true,
+   "starts": 1831261503.816,
+   "ends": 1831264863.816
+  },
+  {
+   "greatest": 1831263183.8,
+   "place": "luxor",
+   "seen": true,
+   "starts": 1831261503.816,
+   "ends": 1831264803.816
+  },
+  {
+   "greatest": 1831263183.8,
+   "place": "madrid",
+   "seen": true,
+   "starts": 1831261503.816,
+   "ends": 1831264863.816
+  },
+  {
+   "greatest": 1831263183.8,
+   "place": "santiago",
+   "seen": true,
+   "starts": 1831261503.816,
+   "ends": 1831264863.816
+  },
+  {
+   "greatest": 1831263183.8,
+   "place": "perth",
+   "seen": false
+  },
+  {
+   "greatest": 1831263183.8,
+   "place": "tokyo",
+   "seen": false
+  },
+  {
+   "greatest": 1831263183.8,
+   "place": "ushuaia",
+   "seen": true,
+   "starts": 1831261503.816,
+   "ends": 1831264863.816
+  },
+  {
+   "greatest": 1831263183.8,
+   "place": "anchorage",
+   "seen": true,
+   "starts": 1831261503.816,
+   "ends": 1831264863.816
+  },
+  {
+   "greatest": 1846520387.8,
+   "place": "brooklyn",
+   "seen": false
+  },
+  {
+   "greatest": 1846520387.8,
+   "place": "paris",
+   "seen": false
+  },
+  {
+   "greatest": 1846520387.8,
+   "place": "sydney",
+   "seen": true,
+   "starts": 1846516127.816,
+   "ends": 1846524587.816
+  },
+  {
+   "greatest": 1846520387.8,
+   "place": "reykjavik",
+   "seen": false
+  },
+  {
+   "greatest": 1846520387.8,
+   "place": "quito",
+   "seen": false
+  },
+  {
+   "greatest": 1846520387.8,
+   "place": "luxor",
+   "seen": true,
+   "starts": 1846516127.816,
+   "ends": 1846524587.816
+  },
+  {
+   "greatest": 1846520387.8,
+   "place": "madrid",
+   "seen": false
+  },
+  {
+   "greatest": 1846520387.8,
+   "place": "santiago",
+   "seen": false
+  },
+  {
+   "greatest": 1846520387.8,
+   "place": "perth",
+   "seen": true,
+   "starts": 1846516127.816,
+   "ends": 1846524587.816
+  },
+  {
+   "greatest": 1846520387.8,
+   "place": "tokyo",
+   "seen": true,
+   "starts": 1846516127.816,
+   "ends": 1846524587.816
+  },
+  {
+   "greatest": 1846520387.8,
+   "place": "ushuaia",
+   "seen": false
+  },
+  {
+   "greatest": 1846520387.8,
+   "place": "anchorage",
+   "seen": false
+  },
+  {
+   "greatest": 1861894325.8,
+   "place": "brooklyn",
+   "seen": false
+  },
+  {
+   "greatest": 1861894325.8,
+   "place": "paris",
+   "seen": true,
+   "starts": 1861891265.816,
+   "ends": 1861900565.816
+  },
+  {
+   "greatest": 1861894325.8,
+   "place": "sydney",
+   "seen": true,
+   "starts": 1861888025.816,
+   "ends": 1861900565.816
+  },
+  {
+   "greatest": 1861894325.8,
+   "place": "reykjavik",
+   "seen": true,
+   "starts": 1861889645.816,
+   "ends": 1861900565.816
+  },
+  {
+   "greatest": 1861894325.8,
+   "place": "quito",
+   "seen": false
+  },
+  {
+   "greatest": 1861894325.8,
+   "place": "luxor",
+   "seen": true,
+   "starts": 1861888025.816,
+   "ends": 1861900565.816
+  },
+  {
+   "greatest": 1861894325.8,
+   "place": "madrid",
+   "seen": true,
+   "starts": 1861894745.816,
+   "ends": 1861900565.816
+  },
+  {
+   "greatest": 1861894325.8,
+   "place": "santiago",
+   "seen": false
+  },
+  {
+   "greatest": 1861894325.8,
+   "place": "perth",
+   "seen": true,
+   "starts": 1861888025.816,
+   "ends": 1861900565.816
+  },
+  {
+   "greatest": 1861894325.8,
+   "place": "tokyo",
+   "seen": true,
+   "starts": 1861888025.816,
+   "ends": 1861900565.816
+  },
+  {
+   "greatest": 1861894325.8,
+   "place": "ushuaia",
+   "seen": false
+  },
+  {
+   "greatest": 1861894325.8,
+   "place": "anchorage",
+   "seen": true,
+   "starts": 1861888025.816,
+   "ends": 1861900565.816
+  },
+  {
+   "greatest": 1877138532.8,
+   "place": "brooklyn",
+   "seen": true,
+   "starts": 1877131932.816,
+   "ends": 1877145132.816
+  },
+  {
+   "greatest": 1877138532.8,
+   "place": "paris",
+   "seen": true,
+   "starts": 1877131932.816,
+   "ends": 1877140092.816
+  },
+  {
+   "greatest": 1877138532.8,
+   "place": "sydney",
+   "seen": false
+  },
+  {
+   "greatest": 1877138532.8,
+   "place": "reykjavik",
+   "seen": true,
+   "starts": 1877131932.816,
+   "ends": 1877136732.816
+  },
+  {
+   "greatest": 1877138532.8,
+   "place": "quito",
+   "seen": true,
+   "starts": 1877131932.816,
+   "ends": 1877145132.816
+  },
+  {
+   "greatest": 1877138532.8,
+   "place": "luxor",
+   "seen": true,
+   "starts": 1877131932.816,
+   "ends": 1877137092.816
+  },
+  {
+   "greatest": 1877138532.8,
+   "place": "madrid",
+   "seen": true,
+   "starts": 1877131932.816,
+   "ends": 1877143752.816
+  },
+  {
+   "greatest": 1877138532.8,
+   "place": "santiago",
+   "seen": true,
+   "starts": 1877131932.816,
+   "ends": 1877145132.816
+  },
+  {
+   "greatest": 1877138532.8,
+   "place": "perth",
+   "seen": false
+  },
+  {
+   "greatest": 1877138532.8,
+   "place": "tokyo",
+   "seen": false
+  },
+  {
+   "greatest": 1877138532.8,
+   "place": "ushuaia",
+   "seen": true,
+   "starts": 1877131932.816,
+   "ends": 1877145132.816
+  },
+  {
+   "greatest": 1877138532.8,
+   "place": "anchorage",
+   "seen": false
+  },
+  {
+   "greatest": 1892500922.8,
+   "place": "brooklyn",
+   "seen": true,
+   "starts": 1892496662.816,
+   "ends": 1892507282.816
+  },
+  {
+   "greatest": 1892500922.8,
+   "place": "paris",
+   "seen": true,
+   "starts": 1892494502.816,
+   "ends": 1892507282.816
+  },
+  {
+   "greatest": 1892500922.8,
+   "place": "sydney",
+   "seen": false
+  },
+  {
+   "greatest": 1892500922.8,
+   "place": "reykjavik",
+   "seen": true,
+   "starts": 1892494502.816,
+   "ends": 1892507282.816
+  },
+  {
+   "greatest": 1892500922.8,
+   "place": "quito",
+   "seen": true,
+   "starts": 1892503082.816,
+   "ends": 1892507282.816
+  },
+  {
+   "greatest": 1892500922.8,
+   "place": "luxor",
+   "seen": true,
+   "starts": 1892494502.816,
+   "ends": 1892507282.816
+  },
+  {
+   "greatest": 1892500922.8,
+   "place": "madrid",
+   "seen": true,
+   "starts": 1892494502.816,
+   "ends": 1892507282.816
+  },
+  {
+   "greatest": 1892500922.8,
+   "place": "santiago",
+   "seen": true,
+   "starts": 1892505242.816,
+   "ends": 1892507282.816
+  },
+  {
+   "greatest": 1892500922.8,
+   "place": "perth",
+   "seen": true,
+   "starts": 1892494502.816,
+   "ends": 1892495042.816
+  },
+  {
+   "greatest": 1892500922.8,
+   "place": "tokyo",
+   "seen": true,
+   "starts": 1892494502.816,
+   "ends": 1892497382.816
+  },
+  {
+   "greatest": 1892500922.8,
+   "place": "ushuaia",
+   "seen": false
+  },
+  {
+   "greatest": 1892500922.8,
+   "place": "anchorage",
+   "seen": false
+  },
+  {
+   "greatest": 1907778804.8,
+   "place": "brooklyn",
+   "seen": false
+  },
+  {
+   "greatest": 1907778804.8,
+   "place": "paris",
+   "seen": false
+  },
+  {
+   "greatest": 1907778804.8,
+   "place": "sydney",
+   "seen": true,
+   "starts": 1907774484.816,
+   "ends": 1907783124.816
+  },
+  {
+   "greatest": 1907778804.8,
+   "place": "reykjavik",
+   "seen": false
+  },
+  {
+   "greatest": 1907778804.8,
+   "place": "quito",
+   "seen": false
+  },
+  {
+   "greatest": 1907778804.8,
+   "place": "luxor",
+   "seen": true,
+   "starts": 1907774484.816,
+   "ends": 1907783124.816
+  },
+  {
+   "greatest": 1907778804.8,
+   "place": "madrid",
+   "seen": false
+  },
+  {
+   "greatest": 1907778804.8,
+   "place": "santiago",
+   "seen": false
+  },
+  {
+   "greatest": 1907778804.8,
+   "place": "perth",
+   "seen": true,
+   "starts": 1907774484.816,
+   "ends": 1907783124.816
+  },
+  {
+   "greatest": 1907778804.8,
+   "place": "tokyo",
+   "seen": true,
+   "starts": 1907774484.816,
+   "ends": 1907782104.816
+  },
+  {
+   "greatest": 1907778804.8,
+   "place": "ushuaia",
+   "seen": false
+  },
+  {
+   "greatest": 1907778804.8,
+   "place": "anchorage",
+   "seen": false
+  }
+ ]
+}

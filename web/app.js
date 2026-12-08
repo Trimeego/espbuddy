@@ -84,8 +84,9 @@ function who() {
   if (s.eyes_closed) return {...base, kind: 'asleep', title: `${name} has its eyes closed`, detail: 'Put to sleep from here or with a two-finger swipe down. Tap the screen, or Wake up, to open them.'};
   if (s.asleep) return {...base, kind: 'asleep', title: `${name} is asleep`, detail: s.buddy === 'night' ? `It's night in buddy mode. It wakes at ${clock(S.settings.wake_time)}, or for a minute when touched or sent a feeling.` : 'Pick a feeling to wake it.'};
   if (source === 'happening') {
-    const h = s.happening, pass = h?.id?.startsWith('sky:'), pretend = h?.id === 'sky:rehearsal' ? ' A rehearsal: a pretend pass.' : '';
-    const title = pass ? {before: 'The space station is coming', during: 'The space station is passing over', after: 'The space station has passed'}[h.phase] : null;
+    const h = s.happening, pass = h?.id?.startsWith('sky:'), station = h?.id === 'sky:iss' || h?.id === 'sky:rehearsal';
+    const pretend = h?.id?.startsWith('sky:rehearsal') ? ` A rehearsal: a pretend ${station ? 'pass' : 'sky event'}.` : '';
+    const title = station ? {before: 'The space station is coming', during: 'The space station is passing over', after: 'The space station has passed'}[h.phase] : null;
     return {...base, kind: 'happening', pill: h?.caller || s.caller || 'Happening', title: title ?? s.caption ?? `${s.caller} is on the display`,
       detail: (pass ? `${s.caption}.${pretend}` : `${s.caller ?? 'Something'} is on the display for a moment.`) + ' Programs\' faces come back when it ends.'};
   }
@@ -531,6 +532,25 @@ function passWhen(p) {
   return `${day === 0 ? 'Today' : day === 1 ? 'Tomorrow' : at.toLocaleDateString([], {weekday: 'long', ...z})} at ${time}`;
 }
 const skyLine = p => p && `${passWhen(p)} · from the ${POINTS[p.from] ?? p.from}, up to ${p.highest}°`;
+// Meteor showers and eclipses, further off than passes: the day, and the time for an eclipse.
+function eventWhen(e) {
+  if (e.starts_s <= 0 && e.ends_s > 0) return 'Now';
+  const at = new Date(S.skyAt + e.starts_s * 1000), z = zoneOpt(), key = d => d.toLocaleDateString('en-CA', z);
+  const days = Math.round((Date.parse(key(at)) - Date.parse(key(new Date()))) / 864e5);
+  const day = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days < 6 ? at.toLocaleDateString([], {weekday: 'long', ...z}) : at.toLocaleDateString([], {weekday: 'long', month: 'long', day: 'numeric', ...z});
+  if (e.kind === 'meteors') return days === 0 ? 'Tonight' : days === 1 ? 'Tomorrow night' : `The night of ${day}`;
+  return `${day[0].toUpperCase()}${day.slice(1)} at ${at.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', ...z})}`;
+}
+function eventTitle(e) {
+  if (e.kind === 'meteors') return `The ${e.name.replace(/s$/, '')} meteor shower`;
+  const how = {total: 'Total eclipse', annular: 'Ring eclipse', partial: 'Partial eclipse'}[e.seen] ?? 'Eclipse';
+  return `${how} of the ${e.kind}`;
+}
+function eventDetail(e) {
+  if (e.kind === 'meteors') return `Best before dawn, toward the ${e.where.split(',')[0]} · up to ${e.per_hour} an hour under a dark sky${e.moon_lit > .5 ? ' · the moon is bright' : ''}`;
+  if (e.kind === 'sun') return `${Math.round(Math.min(1, e.magnitude) * 100)}% of the sun covered · look only through eclipse glasses, never straight at the sun`;
+  return `Lasts ${Math.round((e.ends_s - e.starts_s) / 60)} min while the moon is up · ${e.where}`;
+}
 const HEIGHTS = [[10, 'Low ones too: 10° up'], [25, 'Most: 25° up'], [40, 'High ones: 40° up'], [60, 'Nearly overhead: 60° up']];
 pages.sky = () => { const s = S.settings, k = S.sky, place = !!s.weather_place;
   const heights = HEIGHTS.some(([v]) => v === s.sky_min_height) ? HEIGHTS : [...HEIGHTS, [s.sky_min_height, `From ${s.sky_min_height}°`]];
@@ -543,15 +563,18 @@ pages.sky = () => { const s = S.settings, k = S.sky, place = !!s.weather_place;
    ${k?.passes?.length ? `<ul class="passes">${k.passes.map(p => `<li><b>${esc(passWhen(p))}</b><span class="mute small">From the ${esc(POINTS[p.from] ?? p.from)} to the ${esc(POINTS[p.to] ?? p.to)}, up to ${p.highest}° · ${Math.max(1, Math.round(p.seconds / 60))} min${p.cloudy ? ' · <span class="pill warn">Cloudy</span>' : ''}</span></li>`).join('')}</ul>`
      : `<p class="mute">${esc(k?.problem || 'No passes worth going out for in the next two days.')}</p>`}
    ${k?.moon ? `<p class="mute small">The moon is ${esc(k.moon.name)}, ${Math.round(k.moon.lit * 100)}% lit.</p>` : ''}
-   <p class="mute small">Only passes you can see: the station in sunlight, the sky dark, and high enough. Each shows on ${esc(s.name)} for its few minutes, even over an agent's face, but never in focus time.</p></section>` : ''}
+   <p class="mute small">Only passes you can see: the station in sunlight, the sky dark, and high enough. Each shows on ${esc(s.name)} for its few minutes, even over an agent's face, but never in focus time.</p>
+   ${k?.events?.length ? `<h3>Meteor showers and eclipses</h3><ul class="passes">${k.events.map(e => `<li><b>${esc(eventTitle(e))}</b><span class="mute small">${esc(eventWhen(e))} · ${esc(eventDetail(e))}</span></li>`).join('')}</ul>
+   <p class="mute small">Only ones you can see from here. ${esc(s.name)} mentions each the day before, and marks it when it comes.</p>` : ''}</section>` : ''}
   <section class="card"><h2>Which way the screen faces</h2><p class="mute small">So its eyes look toward the station. The words under the face always say where, whichever way it faces.</p>
    <div class="compass" role="group" aria-label="Which way the screen faces">${compass.map(d => d ? `<button class="chip ${s.sky_facing === d ? 'on' : ''}" data-do="facing" data-v="${d}" aria-pressed="${s.sky_facing === d}">${d}</button>` : `<button class="chip quiet ${s.sky_facing ? '' : 'on'}" data-do="facing" data-v="" aria-pressed="${!s.sky_facing}">Not sure</button>`).join('')}</div></section>
   <section class="card">
    <label>Which passes, by how high they climb<select data-set="sky_min_height">${heights.map(([v, l]) => option(v, l, s.sky_min_height)).join('')}</select></label>
    <label class="switch"><span>Wake up for them<small>Even at night or asleep. Off: a pass while ${esc(s.name)} sleeps goes by quietly.</small></span><input type="checkbox" data-set="sky_wake" ${s.sky_wake ? 'checked' : ''}></label></section>
-  <section class="card"><h2>Rehearse</h2><p class="mute small">A pretend pass on the display: 10 seconds of countdown, then a minute crossing the sky.</p>
-   <div class="row"><button data-do="rehearse">Play a pretend pass</button></div>${request('skyreq')}</section>`,
-  `${esc(s.name)} tells you when the space station passes over, and looks up at it.`); };
+  <section class="card"><h2>Rehearse</h2><p class="mute small">A pretend pass on the display: 10 seconds of countdown, then a minute crossing the sky. Or a pretend sky event, for a minute.</p>
+   <div class="row"><button data-do="rehearse">Play a pretend pass</button></div>
+   <div class="row">${[['meteors', 'Meteor shower'], ['moon', 'Eclipse of the moon'], ['sun', 'Eclipse of the sun']].map(([v, l]) => `<button class="quiet" data-do="rehearse" data-v="${v}">${l}</button>`).join('')}</div>${request('skyreq')}</section>`,
+  `${esc(s.name)} tells you when the space station passes over, and looks up at it. Meteor showers and eclipses too.`); };
 pages.safety = () => sub('Wi-Fi and safety', `
   <section class="card"><label>Device password<input type="password" id="pw" autocomplete="current-password" placeholder="Needed for everything on this page"></label>
    <p class="mute small">${S.wifi.password_set ? 'You chose it during setup.' : 'This device has no password yet. Type "setup" over USB, then join its Wi-Fi to set one.'}</p></section>
@@ -669,7 +692,7 @@ const DO = {
   updseen: v => { store.set('updated_seen', v); render(); },
   upddismiss: v => { store.set('update_dismissed', v); render(); },
   facing: v => patch({sky_facing: v}, v ? `Facing ${POINTS[v]}.` : 'Saved.'),
-  rehearse: () => act(async () => { await api('sky/rehearse', S.settings.sky_facing ? {facing: S.settings.sky_facing} : {}); }, 'Watch the display.'),
+  rehearse: v => act(async () => { await api('sky/rehearse', {...(S.settings.sky_facing ? {facing: S.settings.sky_facing} : {}), ...(v ? {what: v} : {})}); }, 'Watch the display.'),
   manifest: () => patch({update_manifest: $('#manifest').value.trim()}, 'Saved. It checks there now.'),
   wipe: () => act(async () => { await guarded('factory-reset', {}, 'POST'); return 'Erased. It restarts as a new device.'; }),
   feel: v => express({state: v, intensity: +ui.intensity, ...(+ui.hold && {duration_ms: +ui.hold})}).then(render),
