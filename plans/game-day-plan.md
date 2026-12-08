@@ -3,7 +3,7 @@ title: "Implementation Plan: Game day"
 version: 0.1
 date: 2026-12-07
 source_trd: docs/espbuddy-trd.md
-status: proposed
+status: in progress
 ---
 
 # Implementation Plan: Game day
@@ -24,6 +24,47 @@ designed together.
 | 3. The app | Pick teams from a phone, set the TV delay, choose spoiler-free | S–M |
 | 4. Team colors and catch-up | See Buddy in team colors, and hear the result after focus time | S |
 | 5. Docs and release | Read about it in the guide; ship it | S |
+
+## Progress
+
+- **Phase 0 done, 2026-12-08.** `lib/games`, host-tested in `test/games_test.cpp`.
+  - **Reading ESPN** (`game.h`):
+    - Fifteen leagues across five sports, `read_scoreboard` through an ArduinoJson filter, and `parse_scoreboard`.
+    - The phase comes from `status.type.state` and `completed`, not from the status names, which differ by sport
+      (`STATUS_FULL_TIME`, `Final/SO`). Halftime is the one name read, and postponed, cancelled and unfinished games
+      are `off`.
+    - The regulation periods come from the game's `format`: NCAA basketball plays 2 halves, the NHL 3 periods.
+    - A start time ESPN marks as not decided (`timeValid` false, "TBD") isn't counted down to.
+  - **Changes** (`changes.h`):
+    - Kinds: start, score (ours or theirs, with points), taken back, tie, lead change, halftime, overtime, and the
+      final with its result.
+    - A game first seen under way or over says nothing.
+    - Missed polls merge their scores into one change.
+    - At the final, the last score folds into the final: a walk-off, or a shootout's winner, which only then counts
+      on the scoreboard.
+  - **Tension:** a model of the scores the trailing side needs against the scoring chances left, times how late it
+    is. Tested by its properties:
+    - closer and later is tenser;
+    - level in overtime is 1;
+    - a blowout at the end is under 0.05.
+  - **Fixtures:** `tools/games_fixtures.py` rebuilds five real games from ESPN's game summaries into poll timelines:
+    - Houston's overtime comeback against Baltimore;
+    - Colorado's shootout win at the Islanders;
+    - Indiana by 28 over Miami;
+    - Everton 2–2 Fulham;
+    - Tampa Bay's walk-off home run against the Athletics.
+
+    Each is replayed from both sides and with polls missed, and one stripped event per sport tests the reader.
+    Corrections are tested with made-up polls: no real one was found.
+  - **Found on the way:**
+    - **Nesting:** ESPN's scoreboards nest 15 deep, past ArduinoJson's default limit of 10 (`kNesting` is 24).
+    - **Baseball summaries:** the play list repeats a score from before a scoring play, so the fixture tool keeps
+      baseball scores rising.
+    - **Hockey summaries:** shootout plays count shootout goals, not the game's score.
+  - **Memory:** filtered, a whole scoreboard's document takes at most 24 KB (MLB, 16 games), 19 KB for the NFL's
+    244 KB. On the device it must come from PSRAM: allocations under 4 KB would otherwise use internal RAM.
+  - **Still to check:** live scoreboards (`in`, halftime, between periods, overtime) were being recorded on
+    2026-12-08 to check the reader against before phase 2.
 
 ## What Buddy does
 

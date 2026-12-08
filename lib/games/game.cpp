@@ -1,0 +1,158 @@
+#include "game.h"
+
+#include <cstdlib>
+
+namespace games {
+
+// The leagues ESPN's site API serves in one shape, with their period lengths. College football and the NFL share
+// rules; NFL regular-season overtime is 10 minutes, college overtime untimed.
+const League kLeagues[] = {
+    {"football/nfl", "NFL", Sport::football, 900, 600},
+    {"football/college-football", "College football", Sport::football, 900, 0},
+    {"basketball/nba", "NBA", Sport::basketball, 720, 300},
+    {"basketball/wnba", "WNBA", Sport::basketball, 600, 300},
+    {"basketball/mens-college-basketball", "Men's college basketball", Sport::basketball, 1200, 300},
+    {"basketball/womens-college-basketball", "Women's college basketball", Sport::basketball, 600, 300},
+    {"hockey/nhl", "NHL", Sport::hockey, 1200, 300},
+    {"baseball/mlb", "MLB", Sport::baseball, 0, 0},
+    {"soccer/eng.1", "Premier League", Sport::soccer, 2700, 900},
+    {"soccer/usa.1", "MLS", Sport::soccer, 2700, 900},
+    {"soccer/esp.1", "LaLiga", Sport::soccer, 2700, 900},
+    {"soccer/ger.1", "Bundesliga", Sport::soccer, 2700, 900},
+    {"soccer/ita.1", "Serie A", Sport::soccer, 2700, 900},
+    {"soccer/fra.1", "Ligue 1", Sport::soccer, 2700, 900},
+    {"soccer/uefa.champions", "Champions League", Sport::soccer, 2700, 900},
+};
+const int kLeagueCount = sizeof(kLeagues) / sizeof(kLeagues[0]);
+
+const League *find_league(std::string_view path) {
+  for (const League &l : kLeagues)
+    if (l.path == path) return &l;
+  return nullptr;
+}
+
+std::optional<bool> Game::home_side(std::string_view team_id) const {
+  if (home.id == team_id) return true;
+  if (away.id == team_id) return false;
+  return std::nullopt;
+}
+
+namespace {
+
+uint32_t color(std::string_view hex) {
+  if (hex.size() != 6) return 0;
+  char text[7] = {};
+  hex.copy(text, 6);
+  char *end = nullptr;
+  const unsigned long value = std::strtoul(text, &end, 16);
+  return end == text + 6 ? static_cast<uint32_t>(value) : 0;
+}
+
+int number(JsonVariantConst v) {
+  if (v.is<int>()) return v.as<int>();
+  const char *text = v.as<const char *>();  // scores come as strings
+  return text ? std::atoi(text) : 0;
+}
+
+int64_t days_from_civil(int y, unsigned m, unsigned d) {
+  y -= m <= 2;
+  const int era = (y >= 0 ? y : y - 399) / 400;
+  const unsigned yoe = static_cast<unsigned>(y - era * 400);
+  const unsigned doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  return static_cast<int64_t>(era) * 146097 + static_cast<int64_t>(doe) - 719468;
+}
+
+}  // namespace
+
+std::optional<double> parse_time(std::string_view s) {
+  // YYYY-MM-DDTHH:MM[:SS]Z
+  if (s.size() < 17 || s[4] != '-' || s[7] != '-' || s[10] != 'T' || s[13] != ':' || s.back() != 'Z') return std::nullopt;
+  auto field = [&](size_t at, size_t n) {
+    int v = 0;
+    for (size_t i = at; i < at + n; i++) {
+      if (s[i] < '0' || s[i] > '9') return -1;
+      v = v * 10 + (s[i] - '0');
+    }
+    return v;
+  };
+  const int y = field(0, 4), mo = field(5, 2), d = field(8, 2), h = field(11, 2), mi = field(14, 2);
+  const int sec = s.size() >= 20 && s[16] == ':' ? field(17, 2) : 0;
+  if (y < 0 || mo < 1 || mo > 12 || d < 1 || d > 31 || h < 0 || h > 23 || mi < 0 || mi > 59 || sec < 0) return std::nullopt;
+  return static_cast<double>(days_from_civil(y, static_cast<unsigned>(mo), static_cast<unsigned>(d)) * 86400 + h * 3600 + mi * 60 + sec);
+}
+
+void scoreboard_filter(JsonDocument &filter) {
+  filter.clear();
+  JsonObject e = filter["events"].add<JsonObject>();
+  e["id"] = true;
+  e["date"] = true;
+  JsonObject s = e["status"].to<JsonObject>();
+  s["clock"] = true;
+  s["displayClock"] = true;
+  s["period"] = true;
+  JsonObject type = s["type"].to<JsonObject>();
+  type["name"] = true;
+  type["state"] = true;
+  type["completed"] = true;
+  type["shortDetail"] = true;
+  JsonObject c = e["competitions"].add<JsonObject>();
+  c["timeValid"] = true;
+  c["format"]["regulation"]["periods"] = true;
+  JsonObject who = c["competitors"].add<JsonObject>();
+  who["homeAway"] = true;
+  who["score"] = true;
+  JsonObject t = who["team"].to<JsonObject>();
+  t["id"] = true;
+  t["abbreviation"] = true;
+  t["shortDisplayName"] = true;
+  t["color"] = true;
+  t["alternateColor"] = true;
+}
+
+std::vector<Game> read_scoreboard(JsonVariantConst scoreboard, const League &league) {
+  std::vector<Game> out;
+  for (JsonObjectConst e : scoreboard["events"].as<JsonArrayConst>()) {
+    JsonObjectConst c = e["competitions"][0];
+    Game g;
+    g.id = e["id"] | "";
+    g.league = &league;
+    bool home = false, away = false;
+    for (JsonObjectConst who : c["competitors"].as<JsonArrayConst>()) {
+      const std::string_view side = who["homeAway"] | "";
+      Team t;
+      t.id = who["team"]["id"] | "";
+      t.abbr = who["team"]["abbreviation"] | "";
+      t.name = who["team"]["shortDisplayName"] | t.abbr.c_str();
+      t.color = color(who["team"]["color"] | "");
+      t.alt = color(who["team"]["alternateColor"] | "");
+      if (side == "home") g.home = std::move(t), g.home_score = number(who["score"]), home = true;
+      else if (side == "away") g.away = std::move(t), g.away_score = number(who["score"]), away = true;
+    }
+    if (g.id.empty() || !home || !away || g.home.id.empty() || g.away.id.empty()) continue;
+    JsonObjectConst status = e["status"];
+    const std::string_view name = status["type"]["name"] | "", state = status["type"]["state"] | "";
+    const bool completed = status["type"]["completed"] | false;
+    g.detail = status["type"]["shortDetail"] | "";
+    g.clock_text = status["displayClock"] | "";
+    g.clock = status["clock"] | 0.0;
+    g.period = status["period"] | 0;
+    g.regulation = c["format"]["regulation"]["periods"] | (league.sport == Sport::baseball ? 9 : league.sport == Sport::soccer ? 2 : 4);
+    if (name == "STATUS_POSTPONED" || name == "STATUS_CANCELED" || name == "STATUS_SUSPENDED" || name == "STATUS_DELAYED") g.phase = Phase::off;
+    else if (state == "pre") g.phase = Phase::pre;
+    else if (state == "in") g.phase = name == "STATUS_HALFTIME" ? Phase::half : Phase::live;
+    else if (state == "post") g.phase = completed ? Phase::final : Phase::off;
+    else continue;
+    if (league.sport == Sport::baseball) {
+      const std::string_view d = g.detail;
+      g.half = d.starts_with("Mid") ? Half::middle : d.starts_with("Bot") ? Half::bottom : d.starts_with("End") ? Half::end : Half::top;
+    }
+    const std::optional<double> start = parse_time(e["date"] | "");
+    g.start = start.value_or(0);
+    g.start_known = start && (c["timeValid"] | true) && g.detail != "TBD";
+    out.push_back(std::move(g));
+  }
+  return out;
+}
+
+}  // namespace games
