@@ -31,8 +31,8 @@ struct Change {
 // taken back, their scores, ours, a tie or lead change, halftime, overtime, the final.
 // - Nothing happens on first sight (no `before`), so a game found under way or over says nothing.
 // - Several scores between two polls are one change, with all their points.
-// - At the final, a last change of score is part of the final, not a change of its own (a walk-off, a shootout's
-//   winner, which only then counts on the scoreboard).
+// - At the final, a last change of score is part of the final, not a change of its own: a walk-off, or a shootout's
+//   winner, which ESPN's summaries count only in the final score.
 // - A game that goes off (postponed, suspended) says nothing.
 std::vector<Change> changes(const Game *before, const Game &after, bool home);
 

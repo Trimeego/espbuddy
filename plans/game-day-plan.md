@@ -40,8 +40,8 @@ designed together.
       final with its result.
     - A game first seen under way or over says nothing.
     - Missed polls merge their scores into one change.
-    - At the final, the last score folds into the final: a walk-off, or a shootout's winner, which only then counts
-      on the scoreboard.
+    - At the final, the last score folds into the final: a walk-off, or a shootout's winner, which ESPN's summaries
+      count only in the final score.
   - **Tension:** a model of the scores the trailing side needs against the scoring chances left, times how late it
     is. Tested by its properties:
     - closer and later is tenser;
@@ -63,8 +63,17 @@ designed together.
     - **Hockey summaries:** shootout plays count shootout goals, not the game's score.
   - **Memory:** filtered, a whole scoreboard's document takes at most 24 KB (MLB, 16 games), 19 KB for the NFL's
     244 KB. On the device it must come from PSRAM: allocations under 4 KB would otherwise use internal RAM.
-  - **Still to check:** live scoreboards (`in`, halftime, between periods, overtime) were being recorded on
-    2026-12-08 to check the reader against before phase 2.
+  - **Still to check before phase 2:** no live scoreboard has gone through the reader yet. Recordings of 2026-12-08's
+    games (NBA, NHL, college basketball, Champions League and Premier League soccer) are to go through
+    `parse_scoreboard`, `changes` and `tension`, to settle:
+    - the live clock's direction in hockey;
+    - soccer's live clock and halftime name;
+    - when a shootout's score moves;
+    - the status between periods.
+
+    The NFL needs a game night recorded. Baseball is out of season until February, so its live shape stays unchecked:
+    the Top, Mid, Bot and End details, and extra innings. The postponed and cancelled status names haven't been seen
+    either. All fifteen league paths answer.
 
 ## What Buddy does
 

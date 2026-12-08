@@ -33,7 +33,8 @@ struct Team {
 // off: postponed, cancelled, suspended, or over without a result.
 enum class Phase { pre, live, half, final, off };
 
-// Baseball: where in the inning, as the scoreboard's short detail says ("Top 7th", "Mid 7th", "Bot 7th", "End 7th").
+// Baseball: where in the inning, from the scoreboard's short detail ("Top 7th", "Mid 7th", "Bot 7th", "End 7th"), as
+// ESPN is believed to write it; no live baseball scoreboard has been seen yet (it is out of season).
 enum class Half { top, middle, bottom, end };
 
 struct Game {
@@ -44,7 +45,8 @@ struct Game {
   Phase phase = Phase::pre;
   int period = 0;  // the inning in baseball
   int regulation = 4;
-  double clock = 0;  // seconds left in the period; soccer's counts up through the match
+  double clock = 0;  // seconds left in the period; soccer's counts up through the match. Hockey's live direction is
+                     // still to be checked: its summaries' plays count up
   Half half = Half::top;
   std::string clock_text, detail;  // as the scoreboard shows them ("1:48", "Q4 1:48"), for captions
   double start = 0;                // Unix seconds

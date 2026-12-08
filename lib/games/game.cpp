@@ -138,6 +138,7 @@ std::vector<Game> read_scoreboard(JsonVariantConst scoreboard, const League &lea
     g.clock = status["clock"] | 0.0;
     g.period = status["period"] | 0;
     g.regulation = c["format"]["regulation"]["periods"] | (league.sport == Sport::baseball ? 9 : league.sport == Sport::soccer ? 2 : 4);
+    // These four names are ESPN's as far as known; none has been seen in a scoreboard yet.
     if (name == "STATUS_POSTPONED" || name == "STATUS_CANCELED" || name == "STATUS_SUSPENDED" || name == "STATUS_DELAYED") g.phase = Phase::off;
     else if (state == "pre") g.phase = Phase::pre;
     else if (state == "in") g.phase = name == "STATUS_HALFTIME" ? Phase::half : Phase::live;
