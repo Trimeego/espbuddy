@@ -94,8 +94,6 @@ Phases run in order. Phase 3 can start once phase 2's API is settled.
   - **Measured:** frame rate stays at 30.4 a second through a pretend pass, as at rest. The fetch and the search were
     measured in phase 2. Memory isn't measured again (see phase 4).
   - **Before a release:**
-    - the SGP4 license: `licenses/sgp4.txt` carries python-sgp4's MIT text, and Vallado's own terms for the code
-      need confirming;
     - the two open questions in decision 0008;
     - memory measured on a quiet day.
 
