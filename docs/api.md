@@ -70,11 +70,12 @@ curl http://espbuddy.local/api/state
   "intensity": 0.7, "caption": "Hello there", "caller": "CI", "source": "message",
   "state_ms": 1250, "last_message_ms": 1250, "asleep": false, "eyes_closed": false, "demo": false,
   "held_by": null, "waiting": null, "buddy": null, "playing": false, "focus": null,
+  "happening": null, "moments_waiting": 0,
   "weather": {"conditions": ["rain", "cold"], "reacting": false}
 }
 ```
 
-`source` says what is driving the face: `message` while a caller's face or words show, `show` during the demo reel, `weather` while a weather reaction is the resting face, and `idle` otherwise. `caller` stays after a timed face ends, so `source` is the way to tell whether a caller is still using the display.
+`source` says what is driving the face: `message` while a caller's face or words show, `show` during the demo reel, `happening` while something in the [sky](#sky) shows, `weather` while a weather reaction is the resting face, and `idle` otherwise. `caller` stays after a timed face ends, so `source` is the way to tell whether a caller is still using the display.
 
 `buddy` is buddy mode's part of the day: `morning`, `day`, `afternoon`, `evening` or `night`, and `null` while buddy mode is off or the local time is unknown. While it is on, `state` can be its own: `happy` in the morning and `sleepy` before bed while nobody is using the display, and its reactions to touch while `playing` is true. `requested_state` stays what a program asked for.
 
@@ -83,6 +84,8 @@ curl http://espbuddy.local/api/state
 `asleep` is true while the face sleeps, either after `idle_minutes` or because someone closed its eyes with a two-finger swipe down; `eyes_closed` is true only for the second, and a tap on the screen opens them.
 
 `focus` is `null` unless [focus time](#focus-time) is on.
+
+`happening` is the one showing, or else the next one the device knows of, and `null` when there is none: `{"id": "sky:iss", "caller": "Sky", "phase": "before", "showing": true, "starts_s": 212, "ends_s": 458}`. `phase` is `waiting` until its lead-in, `before` during it, `during`, then `after` while it lingers. `showing` says whether it is on the display, as it isn't while a program's face is fresh or Buddy sleeps. `starts_s` and `ends_s` count from now, negative once passed; `ends_s` is `null` if no end is known. `moments_waiting` counts short moments queued to show next.
 
 `weather` is `null` until the weather is known. While `reacting`, `state` is the character's weather reaction and `requested_state` is still what was asked for.
 
@@ -115,6 +118,47 @@ curl -X DELETE http://espbuddy.local/api/weather   # back to the live weather
 ```
 
 `condition` is `storm`, `snow`, `rain`, `fog`, `wind`, `sunny`, `cloudy` or `night`. `temperature` is in the settings' units, 70°F or 21°C by default. `duration_ms` is from 1 second to 24 hours, 10 minutes by default.
+
+## Sky
+
+With the `sky` setting on and a weather place chosen, Buddy watches the sky over that place: space-station passes you can see, the sun and the moon, meteor showers and eclipses. The [guide](guide.md#sky) says what it shows and when.
+
+```sh
+curl http://espbuddy.local/api/sky
+```
+
+```json
+{
+  "enabled": true, "problem": "",
+  "sun": {"altitude": -18.4, "azimuth": 291.7},
+  "moon": {"altitude": 32.1, "azimuth": 140.2, "age": 0.512, "lit": 1, "name": "full"},
+  "orbit": {"age_hours": 14, "fetched_minutes": 380, "search_ms": 9120},
+  "passes": [{"starts_s": 3720, "seconds": 290, "highest": 54, "from": "NW", "to": "SE", "cloudy": false}],
+  "events": [
+    {"kind": "meteors", "name": "Geminids", "starts_s": 431000, "ends_s": 478000, "best_s": 468000, "where": "south, high", "per_hour": 150, "moon_lit": 0},
+    {"kind": "moon", "name": "eclipse of the moon", "starts_s": 1900000, "ends_s": 1912000, "best_s": 1906000, "where": "southeast, high", "seen": "total"}
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `problem` | Why it isn't working, such as "The sky is off", "Waiting for the space station's orbit" or "Working out the passes" (for up to half a minute after a setting changes); `""` when all is well. Without a place or the time, nothing else follows it |
+| `sun`, `moon` | Where they are now, in degrees: `altitude` above the horizon, `azimuth` from north through east. The moon's `age` goes from 0 (new) through 0.5 (full) to 1, `lit` is the lit fraction, and `name` is its phase in words |
+| `orbit` | The space station's orbit: hours since it was measured, minutes since it was downloaded, and how long the last search for passes took. `null` until one is downloaded. Orbits over 3 days old aren't used |
+| `passes` | The passes worth going out for in the next 48 hours: when the visible part starts, in seconds from now, how long it lasts, its highest point in degrees, the compass points where it appears and sets, and whether the sky is too cloudy to see it |
+| `events` | Meteor showers and eclipses the place can see in the next 45 days, in order. `kind` is `meteors`, `sun` or `moon`. `starts_s`, `ends_s` and `best_s` count from now: for a shower, the dark night around its peak and when its radiant is highest; for an eclipse, the part with the sun or moon up and its greatest moment. `where` is the radiant, sun or moon at its best, in words. A shower adds `per_hour`, its meteors an hour at the peak under a perfect sky, and `moon_lit`, how lit the moon is if it is up then. An eclipse adds `seen`: `total`, `annular` or `partial`, as seen from the place. An eclipse of the sun adds `magnitude`, the share of the sun's width the moon covers |
+
+Eclipses are known from 2027 through 2031.
+
+To see what Buddy does, play a pretend pass: 10 seconds of countdown, then a minute crossing the sky. It shows over programs' faces and wakes Buddy, as a real pass would with `sky_wake` on, and needs no place or orbit. `what` plays a pretend sky event instead, for a minute: `meteors`, `moon` for an eclipse of the moon, or `sun` for an eclipse of the sun. `facing` is the way the screen faces, for this one rehearsal.
+
+```sh
+curl -X POST http://espbuddy.local/api/sky/rehearse
+curl -X POST --json '{"what":"sun","facing":"NW"}' http://espbuddy.local/api/sky/rehearse
+```
+
+It answers `{"starts_s": 10, "seconds": 60}`, `400` for a wrong `what` or `facing`, and `423` during focus time.
 
 ## Put it to sleep
 
@@ -245,6 +289,10 @@ curl -X PATCH --json '{"brightness":60,"default_character":"alley_cat"}' http://
 | `buddy_mode` | `true` for buddy mode: Buddy keeps its own day and plays when touched while no program is using the display. Off by default. Its day needs `time_zone`; until one is set, idle sleep works as usual |
 | `wake_time`, `bedtime` | Buddy mode's day, in minutes after local midnight: 420 (7:00) and 1290 (21:30) by default. They must differ; a bedtime after midnight works |
 | `time_zone` | The place's time zone, such as `"America/Chicago"`, for local time. `""`, the default, is UTC. The app sets it with the place. The device sets its clock from the internet whenever it is online |
+| `sky` | `true` to watch the [sky](#sky) over the weather place. Off by default |
+| `sky_facing` | The way the screen faces: `N`, `NE`, `E`, `SE`, `S`, `SW`, `W` or `NW`, so the eyes can look left or right toward a pass. `""`, the default, if not known; the caption still gives the compass direction |
+| `sky_min_height` | Only passes climbing at least this many degrees above the horizon are shown: 10 to 80, 25 by default |
+| `sky_wake` | `true` to wake Buddy from idle sleep or buddy mode's night for passes and sky events. Off by default. Closed eyes and dozing are never woken |
 | `auto_update` | `false` to stop installing new releases by itself at night. On by default. It still checks, and [`/api/update/install`](#updates) installs |
 | `update_manifest` | Another release manifest to check, `http` or `https`, for trying a pre-release. `""`, the default, follows the latest release. What it points to must still be signed |
 
@@ -315,8 +363,8 @@ spread out. A failed check tries again in an hour. It asks for
 `User-Agent: ESPBuddy/1.1.0`.
 
 **When it installs by itself:** between 02:00 and 05:00 local time (UTC without a `time_zone`), or during buddy mode's
-night, once nobody has used the display for 30 minutes. Never during setup, a doze, focus time, or while something
-holds the display or a program's face shows.
+night, once nobody has used the display for 30 minutes. Never during setup, a doze, focus time, while something
+holds the display or a program's face shows, or while something in the sky shows or a pass is due within 20 minutes.
 
 **Installing:** `install` answers at once with the state, then downloads with the face showing its progress, checks the
 signature and restarts, about a minute later. It answers `409` with `cannot_install` and the reason when it can't: it is
@@ -368,6 +416,7 @@ On a Mac, Claude Desktop then needs the Local Network permission: see [If your p
 | `get_state` | What shows, as `/api/state` |
 | `get_catalog` | Every state by group, with its aliases and their own intensities, and every gesture with its length |
 | `list_characters` | Each character's `id`, `name` and `blurb` |
+| `get_sky` | What's in the sky over Buddy, in words: the next space-station passes, the next meteor shower or eclipse, the moon, or why the sky is off |
 | `check_for_updates` | Whether a newer release is out, and whether it installs by itself at night |
 | `install_update` | Installs the latest release now, only when the user asks |
 

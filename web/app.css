@@ -145,3 +145,7 @@ dialog .in{padding:20px 16px calc(20px + env(safe-area-inset-bottom));display:gr
 details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:6px}
 .checks a,.head a{display:inline-flex;align-items:center;min-height:44px}
 main:focus-visible{outline:none}
+.compass{display:grid;grid-template-columns:repeat(3,minmax(0,96px));gap:8px;justify-content:center}
+.compass .chip{padding:0 8px}
+.passes{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.passes li{display:grid;gap:2px;padding-bottom:10px;border-bottom:1px solid var(--line)}.passes li:last-child{border-bottom:0;padding-bottom:0}

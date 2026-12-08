@@ -61,6 +61,7 @@ Pose Animator::step(double t) {
   last_ = t;
   Params goal = target_;
   if (gaze_) goal.gaze_x = gaze_->x, goal.gaze_y = gaze_->y;
+  else goal.gaze_x += lean_.x, goal.gaze_y += lean_.y;
   const float rate = 1 - std::exp(-dt * (3 + character_.personality.snappiness * 16));
   for (const auto &f : kParamsFields) now_.*f.field += (goal.*f.field - now_.*f.field) * rate;
 

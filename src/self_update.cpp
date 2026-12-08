@@ -15,6 +15,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "saved.h"
+#include "sky_watch.h"
 #include "stage.h"
 #include "updater.h"
 #include "updates.h"
@@ -112,6 +113,7 @@ void finish_check(std::optional<updates::Release> release, const std::string &pr
 }
 
 void run_check() {
+  const std::lock_guard turn(wifi::download_turn());
   {
     const std::lock_guard guard(lock);
     s.status = "checking";
@@ -141,6 +143,7 @@ void fail_install(const std::string &problem, bool on_face) {
 }
 
 void run_install() {
+  const std::lock_guard turn(wifi::download_turn());
   updates::Release release;
   {
     const std::lock_guard guard(lock);
@@ -224,7 +227,8 @@ updates::Moment moment() {
   m.buddy_night = st["buddy"] == "night";
   m.idle_seconds = (st["last_message_ms"] | 0.0) / 1000;
   m.busy = stage::first_run() || doze::dozing() || !st["held_by"].isNull() || st["demo"] == true || st["playing"] == true ||
-           source == "message" || source == "show" || !st["focus"].isNull();
+           source == "message" || source == "show" || source == "happening" || !st["focus"].isNull() ||
+           sky_watch::pass_soon(20 * 60);  // installing restarts Buddy, which would lose the pass
   return m;
 }
 

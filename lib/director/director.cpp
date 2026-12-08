@@ -204,6 +204,7 @@ Director::Now Director::current(double now) const {
 }
 
 void Director::wear(const Character &look) {
+  lent_.clear();
   worn_ = look;
   if (reel_.scenes.empty()) animator_.set_character(look);
 }
@@ -326,12 +327,12 @@ void Director::show(double now) {
       animator_.set_weather(Fx::none, std::nullopt, std::nullopt);
       last_active_ = now;
       animator_.set_gaze(finger_.gaze);
+      animator_.set_lean({});
       return animator_.set_speaking(reel_.speak);
     }
     stop_demo();
   }
   const Phase phase = this->phase();
-  const auto resting = [&] { return shown_.word->state == State::neutral && shown_.caption.empty() && shown_.steps.empty(); };
   if (phase == Phase::off) {
     asleep_ = shut_ || (idle_ > 0 && !shown_.stay_awake && now - last_active_ >= idle_);
   } else {
@@ -358,18 +359,24 @@ void Director::show(double now) {
     }
   }
   was_ = phase;
+  const bool happening = show_happening(now);  // wakes Buddy for one that may
   Now n = asleep_ ? Now{State::sleeping, 1} : current(now);
   overlaid_ = false;
+  if (happening) {
+    n = happening_now_;
+    overlaid_ = true;
+  }
   if (!asleep_ && !urgent() && now < play_.until) {
     n = {play_.state, play_.intensity};
     overlaid_ = true;
-  } else if (!asleep_ && resting() && !held(now) && (phase == Phase::morning || phase == Phase::evening)) {
+  } else if (!happening && !asleep_ && resting() && !held(now) && (phase == Phase::morning || phase == Phase::evening)) {
     n = phase == Phase::morning ? Now{State::happy, .5f} : Now{State::sleepy, .6f};  // fresh, or winding down for bed
     overlaid_ = true;
   }
+  const bool at_rest = !happening && !asleep_ && resting() && !held(now) && now >= play_.until;
   // The weather's reaction stands in for neutral. The temperature's effect replaces the sky's, its movement adds to it,
   // and its state shows only if the sky's reaction has none.
-  reacting_ = !asleep_ && weather_ && n.state == State::neutral && shown_.caption.empty() && weather::has_weather(worn_.parts);
+  reacting_ = !asleep_ && !happening && weather_ && n.state == State::neutral && shown_.caption.empty() && weather::has_weather(worn_.parts);
   Fx fx = Fx::none;
   std::optional<Motion> motions[2];
   std::optional<Point> looks;
@@ -384,11 +391,197 @@ void Director::show(double now) {
     for (const Reaction *r : {heat, &sky})
       if (r && r->gazes) looks = Point{r->gaze_x, r->gaze_y};
   }
+  // A full moon's evening: a hint of love, unless the weather has a feeling of its own.
+  if (moonstruck_ && at_rest && n.state == State::neutral) {
+    n = {State::love, .3f};
+    overlaid_ = true;
+  }
   animator_.set_weather(fx, motions[0], motions[1]);
   if (n != posed_) animator_.set_state(n.state, n.intensity);
   posed_ = n;
-  animator_.set_gaze(asleep_ ? std::nullopt : finger_.gaze ? finger_.gaze : shown_.gaze ? shown_.gaze : looks);
-  animator_.set_speaking(!asleep_ && shown_.speaks_until && now < *shown_.speaks_until);
+  animator_.set_gaze(asleep_       ? std::nullopt
+                     : finger_.gaze ? finger_.gaze
+                     : happening    ? happening_gaze_
+                     : shown_.gaze  ? shown_.gaze
+                                    : looks);
+  animator_.set_lean(lean_ && at_rest && !finger_.gaze && !shown_.gaze && !looks ? *lean_ : Point{});
+  animator_.set_speaking(!asleep_ && !happening && shown_.speaks_until && now < *shown_.speaks_until);
+}
+
+namespace {
+
+std::string span(double seconds) {
+  const int s = std::max(0, static_cast<int>(std::ceil(seconds - 1e-9)));
+  return s >= 60 ? std::to_string((s + 59) / 60) + " min" : std::to_string(s) + " s";
+}
+
+// The track's point showing at a time, and where to look then, between the points either side.
+std::optional<Point> track_gaze(const std::vector<happening::Point> &track, double now, std::string *words) {
+  if (track.empty()) return std::nullopt;
+  size_t i = 0;
+  while (i + 1 < track.size() && track[i + 1].at <= now) i++;
+  if (words) *words = track[i].words;
+  if (i + 1 == track.size() || now <= track[i].at) return Point{track[i].x, track[i].y};
+  const happening::Point &a = track[i], &b = track[i + 1];
+  const float k = static_cast<float>((now - a.at) / (b.at - a.at));
+  return Point{a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k};
+}
+
+std::string caption_for(const std::string &text, const happening::Happening *h, double now) {
+  std::string where;
+  if (h) track_gaze(h->track, now, &where);
+  std::string out;
+  for (size_t i = 0; i < text.size(); i++) {
+    if (text[i] == '{') {
+      const size_t end = text.find('}', i);
+      const std::string_view token = end == std::string::npos ? "" : std::string_view(text).substr(i + 1, end - i - 1);
+      if (token == "until" && h) {
+        out += span(h->starts - now);
+      } else if (token == "left" && h && h->ends) {
+        out += span(*h->ends - now);
+      } else if (token == "where") {
+        out += where;
+      } else if (token == "until" || token == "left") {
+      } else {
+        out += text[i];
+        continue;
+      }
+      i = end;
+      continue;
+    }
+    out += text[i];
+  }
+  return out;
+}
+
+State state_for(const happening::Face &face) {
+  const StateWord *word = find_state(face.state);
+  return word ? word->state : State::neutral;
+}
+
+}  // namespace
+
+bool Director::program_fresh(double now) const {
+  if (resting() || shown_.caller == "Focus time") return false;  // focus time keeps programs away by itself
+  if (shown_.ends) return now < *shown_.ends;
+  return now - last_message_ < kMessageFresh;
+}
+
+void Director::lend(const JsonDocument &look, const std::string &id) {
+  if (lent_ == id) return;
+  const Character mine = lent_.empty() ? worn_ : unlent_;
+  Character borrowed = mine;
+  std::vector<Problem> ignored;
+  read_recipe(look.as<JsonObjectConst>(), borrowed, ignored);
+  wear(borrowed);
+  unlent_ = mine;
+  lent_ = id;
+}
+
+void Director::unlend() {
+  if (lent_.empty()) return;
+  wear(unlent_);
+}
+
+bool Director::show_happening(double now) {
+  using happening::Phase;
+  // What is over goes; an `after` nobody saw waits as catch-up.
+  for (auto it = happenings_.begin(); it != happenings_.end();) {
+    if (happening::phase_of(it->h, now) != Phase::over) {
+      ++it;
+      continue;
+    }
+    if (it->h.catch_up && !it->after_seen && it->h.linger > 0 && !it->h.after.caption.empty()) {
+      happening::Face face = it->h.after;
+      face.caption = caption_for(face.caption, &it->h, now);
+      moments_.push_back({std::move(face), std::min(it->h.linger, 8.0), it->h.wakes, it->h.caller});
+      while (moments_.size() > kMoments) moments_.erase(moments_.begin() + (moments_.front().since >= 0 ? 1 : 0));
+    }
+    it = happenings_.erase(it);
+  }
+  const bool may = reel_.scenes.empty() && !focus_blocks(now) && !shut_ && !urgent();
+  const bool programs = held(now) || program_fresh(now);
+  showing_.clear();
+  happening_gaze_.reset();
+  // Moments first: they are short.
+  while (may && !moments_.empty() && (!asleep_ || moments_.front().wakes)) {
+    Moment &m = moments_.front();
+    if (m.since < 0) {
+      m.since = now;
+      if (m.face.gesture) animator_.play(*m.face.gesture, now);
+    }
+    if (now - m.since >= m.seconds) {
+      moments_.erase(moments_.begin());
+      continue;
+    }
+    asleep_ = false;
+    happening_now_ = {state_for(m.face), m.face.intensity};
+    happening_caption_ = m.face.caption;
+    showing_ = "moment";
+    return true;
+  }
+  Followed *best = nullptr;
+  for (Followed &f : happenings_) {
+    const Phase p = happening::phase_of(f.h, now);
+    if (p == Phase::waiting || (asleep_ && !f.h.wakes) || (programs && !f.h.over_programs)) continue;
+    if (!best || f.h.priority > best->h.priority || (f.h.priority == best->h.priority && f.h.starts < best->h.starts)) best = &f;
+  }
+  for (Followed &f : happenings_) {
+    const Phase p = happening::phase_of(f.h, now);
+    if (p == f.phase) continue;
+    f.phase = p;
+    const happening::Face &face = p == Phase::before ? f.h.before : p == Phase::during ? f.h.during : f.h.after;
+    if (&f == best && may && face.gesture && p != Phase::waiting) animator_.play(*face.gesture, now);
+  }
+  if (!best || !may) {
+    unlend();
+    return false;
+  }
+  const Phase p = best->phase;
+  const happening::Face &face = p == Phase::before ? best->h.before : p == Phase::during ? best->h.during : best->h.after;
+  asleep_ = false;
+  happening_now_ = {state_for(face), face.intensity};
+  happening_caption_ = caption_for(face.caption, &best->h, now);
+  if (p == Phase::during) happening_gaze_ = track_gaze(best->h.track, now, nullptr);
+  if (p == Phase::after) best->after_seen = true;
+  if (best->h.look.isNull()) unlend();
+  else lend(best->h.look, best->h.id);
+  showing_ = best->h.id;
+  return true;
+}
+
+void Director::happen(happening::Happening h, double now) {
+  for (Followed &f : happenings_) {
+    if (f.h.id != h.id) continue;
+    f.h = std::move(h);
+    show(now);
+    return;
+  }
+  happenings_.push_back({std::move(h)});
+  show(now);
+}
+
+void Director::end_happening(std::string_view id, double now) {
+  for (Followed &f : happenings_) {
+    if (f.h.id != id) continue;
+    f.h.starts = std::min(f.h.starts, now);
+    if (!f.h.ends || *f.h.ends > now) f.h.ends = now;
+  }
+  show(now);
+}
+
+void Director::forget_happening(std::string_view id) {
+  std::erase_if(happenings_, [&](const Followed &f) { return f.h.id == id; });
+}
+
+void Director::moment(std::string_view id, happening::Face face, double seconds, double now) {
+  bool wakes = false;
+  std::string caller;
+  for (const Followed &f : happenings_)
+    if (f.h.id == id) wakes = f.h.wakes, caller = f.h.caller;
+  moments_.push_back({std::move(face), seconds, wakes, std::move(caller)});
+  while (moments_.size() > kMoments) moments_.erase(moments_.begin() + (moments_.front().since >= 0 ? 1 : 0));
+  show(now);
 }
 
 void Director::move_lids(float height, double now) {
@@ -685,8 +878,11 @@ void Director::write_state(JsonObject out, double now) const {
   out["state"] = kStateNames[static_cast<int>(n.state)];
   out["requested_state"] = shown_.word->name;
   out["intensity"] = n.intensity;
-  out["caption"] = shown_.caption;
+  out["caption"] = showing_.empty() ? shown_.caption : happening_caption_;
   out["caller"] = shown_.caller;
+  for (const Followed &f : happenings_)
+    if (f.h.id == showing_) out["caller"] = f.h.caller;
+  if (showing_ == "moment") out["caller"] = moments_.front().caller;
   out["state_ms"] = ms(shown_.started);
   out["last_message_ms"] = ms(last_message_);
   // Who holds the display for live follow, and who waits for it.
@@ -698,7 +894,7 @@ void Director::write_state(JsonObject out, double now) const {
   out["eyes_closed"] = shut_;  // with a two-finger swipe, apart from idle sleep
   out["demo"] = !reel_.scenes.empty();
   // What is driving the face: the demo reel, a weather reaction, a caller's face or words, or nothing.
-  out["source"] = !reel_.scenes.empty() ? "show" : reacting_ ? "weather" : asked.state == State::neutral && shown_.caption.empty() ? "idle" : "message";
+  out["source"] = !reel_.scenes.empty() ? "show" : !showing_.empty() ? "happening" : reacting_ ? "weather" : asked.state == State::neutral && shown_.caption.empty() ? "idle" : "message";
   // Buddy mode's part of the day, null while it is off or the clock is unknown, and whether a touch toy is playing.
   constexpr const char *kPhases[] = {nullptr, "day", "morning", "afternoon", "evening", "night"};
   if (const Phase p = phase(); p != Phase::off) out["buddy"] = kPhases[static_cast<int>(p)];
@@ -718,6 +914,27 @@ void Director::write_state(JsonObject out, double now) const {
     const std::optional<double> blocks = focus_blocks(now);
     f["blocks_s"] = blocks ? static_cast<int64_t>(std::ceil(*blocks)) : 0;
   }
+  // The happening showing, or the next one, and any moments waiting.
+  const Followed *next = nullptr;
+  for (const Followed &f : happenings_)
+    if (f.h.id == showing_ || (!next && showing_.empty())) next = &f;
+  for (const Followed &f : happenings_)
+    if (showing_.empty() && f.h.starts < next->h.starts) next = &f;
+  if (!next) {
+    out["happening"] = nullptr;
+  } else {
+    constexpr const char *kPhases2[] = {"waiting", "before", "during", "after", "over"};
+    JsonObject h = out["happening"].to<JsonObject>();
+    const happening::Phase p = happening::phase_of(next->h, now);
+    h["id"] = next->h.id;
+    h["caller"] = next->h.caller;
+    h["phase"] = kPhases2[static_cast<int>(p)];
+    h["showing"] = next->h.id == showing_;
+    h["starts_s"] = static_cast<int64_t>(std::ceil(next->h.starts - now));
+    if (next->h.ends) h["ends_s"] = static_cast<int64_t>(std::ceil(*next->h.ends - now));
+    else h["ends_s"] = nullptr;
+  }
+  out["moments_waiting"] = static_cast<int>(moments_.size()) - (showing_ == "moment" ? 1 : 0);
   if (!weather_) {
     out["weather"] = nullptr;
     return;

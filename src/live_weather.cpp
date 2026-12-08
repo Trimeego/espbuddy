@@ -53,6 +53,7 @@ std::optional<weather::Reading> fetch(const Place &place, std::string &error) {
   config.timeout_ms = 15000;
   config.event_handler = collect;
   config.user_data = &body;
+  const std::lock_guard turn(wifi::download_turn());
   esp_http_client_handle_t client = esp_http_client_init(&config);
   if (!client) {
     error = "there was no memory to ask Open-Meteo";
@@ -129,6 +130,12 @@ void configure(const Settings &s) {
   }
   stage::set_weather(std::nullopt);
   if (task) xTaskNotifyGive(task);
+}
+
+std::optional<float> clouds() {
+  const std::lock_guard guard(lock);
+  if (!last || std::time(nullptr) - last->time > 3600) return std::nullopt;
+  return last->clouds;
 }
 
 void write(JsonObject out) {

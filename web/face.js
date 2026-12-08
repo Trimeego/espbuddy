@@ -307,13 +307,20 @@ function applyGesture(P,g,p){const e=env(p),bell=Math.sin(p*Math.PI);
 
 /* ---------- caption ---------- */
 // Call after drawFace, on the same canvas.
-function drawCaption(c,S,R,text){if(!text)return;const size=24,most=420,n=parseInt(R.palette.bg.slice(1),16);
+function drawCaption(c,S,R,text){if(!text)return;const size=24,most=420,line=30,n=parseInt(R.palette.bg.slice(1),16);
  c.save();c.setTransform(S/480,0,0,S/480,0,0);c.font=`700 ${size}px "Chakra Petch",sans-serif`;c.fontKerning='none';c.textAlign='left';
  // One letter at a time, as the device does: browsers join pairs such as "fi".
- const wide=t=>t.reduce((sum,ch)=>sum+c.measureText(ch).width,0);let t=[...text];
- if(wide(t)>most){while(t.length&&wide([...t,'…'])>most)t.pop();t.push('…')}
- const w=wide(t);
- c.fillStyle=R.palette.bg;rr(c,240-w/2-18,424,w+36,40,20);c.fill();
- c.fillStyle=(n>>16)*299+(n>>8&255)*587+(n&255)*114>140000?'#000000':'#ffffff';let x=240-w/2;for(const ch of t){c.fillText(ch,x,452);x+=c.measureText(ch).width}c.restore()}
+ const wide=t=>t.reduce((sum,ch)=>sum+c.measureText(ch).width,0);const all=[...text];
+ // One line if it fits; otherwise whole words on the first while they fit (letters if the first word doesn't), the rest
+ // on the second, cut short with an ellipsis if it is still too long. As face.cpp's draw_caption.
+ let lines=[all,[]];
+ if(wide(all)>most){let end=0;for(let i=0;i<all.length;i++)if(all[i]===' '){if(wide(all.slice(0,i))>most)break;end=i}
+  let first=all.slice(0,end);while(!first.length||wide(first)>most){if(!first.length)first=[...all];first.pop()}
+  let rest=all.slice(first.length);while(rest.length&&rest[0]===' ')rest.shift();lines=[first,rest]}
+ const dots=wide(['…']),cut=wide(lines[1])>most;while(cut&&lines[1].length&&wide(lines[1])+dots>most)lines[1].pop();
+ const count=!lines[1].length&&!cut?1:2,w=[wide(lines[0]),wide(lines[1])+(cut?dots:0)],most2=Math.max(w[0],count===2?w[1]:0),top=424-line*(count-1);
+ c.fillStyle=R.palette.bg;rr(c,240-most2/2-18,top,most2+36,40+line*(count-1),20);c.fill();
+ c.fillStyle=(n>>16)*299+(n>>8&255)*587+(n&255)*114>140000?'#000000':'#ffffff';
+ for(let i=0;i<count;i++){const t=i===1&&cut?[...lines[1],'…']:lines[i];let x=240-w[i]/2;for(const ch of t){c.fillText(ch,x,top+28+line*i);x+=c.measureText(ch).width}}c.restore()}
 
 export {loadVocabulary,NEUTRAL,RANGE,ST,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,WEATHER,clone,drawFace,drawCaption,targetsFor,applyMotion,weatherMotion,applyGesture,eyeDims,TAU,clamp};

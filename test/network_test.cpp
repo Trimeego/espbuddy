@@ -149,6 +149,20 @@ void settings() {
   }
   CHECK(change(R"({"auto_update":true})") == "");
 
+  // The sky: off by default; a minimum height, the way the screen faces, and waking.
+  CHECK(!s.sky && s.sky_min_height == 25 && s.sky_facing.empty() && !s.sky_wake);
+  CHECK(change(R"({"sky":true,"sky_min_height":40,"sky_facing":"NW","sky_wake":true})") == "" && s.sky && s.sky_min_height == 40);
+  CHECK(s.sky_facing == "NW" && s.sky_wake);
+  for (const char *bad : {R"({"sky_min_height":5})", R"({"sky_min_height":81})", R"({"sky_min_height":30.5})"}) CHECK(change(bad) == "sky_min_height");
+  for (const char *bad : {R"({"sky_facing":"NNW"})", R"({"sky_facing":"north"})", R"({"sky_facing":0})"}) CHECK(change(bad) == "sky_facing");
+  CHECK(change(R"({"sky":"yes"})") == "sky" && change(R"({"sky_facing":""})") == "" && s.sky_facing.empty());
+  {
+    JsonDocument saved;
+    write_settings(s, saved.to<JsonObject>());
+    Settings restarted;
+    CHECK(!read_settings(saved.as<JsonObjectConst>(), restarted) && restarted.sky && restarted.sky_min_height == 40 && restarted.sky_wake);
+  }
+
   // Weather.
   CHECK(!s.weather && s.weather_units == 'f' && s.weather_hot == 85 && s.weather_cold == 40 && s.weather_windy == 20);
   CHECK(change(R"({"weather":true,"weather_place":"Paris, Île-de-France, FR","weather_lat":48.8534,"weather_lon":2.3488})") == "");

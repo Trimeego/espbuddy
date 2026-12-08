@@ -2,6 +2,7 @@
 // drawing code ports almost line by line. Drawing calls record shapes; render() turns them into pixels one
 // row at a time, as runs of solid color with smoothed ends.
 #pragma once
+#include <cmath>
 #include <cstdint>
 
 #include "color.h"
@@ -77,7 +78,7 @@ class Canvas {
 
  private:
   // The tests report how much of this the faces really use.
-  static constexpr int kMaxEdges = 2240, kMaxClips = 16, kMaxPoints = 320, kMaxSubpaths = 8,
+  static constexpr int kMaxEdges = 2560, kMaxClips = 16, kMaxPoints = 320, kMaxSubpaths = 8,
                        kMaxRuns = kSize + 2, kMaxSaves = 12;
 
   struct Matrix {
@@ -89,8 +90,12 @@ class Canvas {
     float alpha = 1;
     int16_t clip = -1;
   };
+  // 16 bytes, not 20: the bottom, y1, is always below the top of the canvas (above 0), so its sign carries the
+  // direction, +1 for an edge going down and -1 going up. Internal memory is short, and there are kMaxEdges of these.
   struct Edge {
-    float y0, y1, x0, slope, direction;
+    float y0, signed_y1, x0, slope;
+    float y1() const { return std::abs(signed_y1); }
+    float direction() const { return std::copysign(1.0f, signed_y1); }
   };
   struct Outline {
     uint16_t next, end;  // edges, by starting row; `next` skips the ones already passed

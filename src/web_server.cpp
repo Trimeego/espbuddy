@@ -28,6 +28,8 @@
 #include "saved.h"
 #include "self_update.h"
 #include "settings.h"
+#include "sky_show.h"
+#include "sky_watch.h"
 #include "stage.h"
 #include "touch.h"
 #include "updater.h"
@@ -241,6 +243,7 @@ esp_err_t post_mcp(httpd_req_t *request) {
     self_update::write(update);
     return done;
   };
+  tools.sky = [](JsonObject sky) { sky_watch::write(sky); };
   tools.install_update = [](JsonObject update) {
     const std::string why = self_update::install();
     self_update::write(update);
@@ -283,6 +286,38 @@ esp_err_t post_demo(httpd_req_t *request) {
     body["seconds"] = d.demo_seconds();
   });
   add_warnings(body, warnings);
+  return send(request, "200 OK", body);
+}
+
+// A made-up space-station pass, starting in 10 seconds, to see what Buddy does (plans/sky-plan.md). Optionally
+// {"facing": "NW"}: the way the screen faces, for left and right; and {"what": "meteors"}, "moon" or "sun" for a sky
+// event instead of a pass.
+esp_err_t post_sky_rehearse(httpd_req_t *request) {
+  JsonDocument options, body;
+  if (request->content_len > 0 && !read_body(request, options)) return ESP_OK;
+  std::optional<double> facing;
+  if (!options["facing"].isNull()) {
+    static constexpr const char *kPoints[] = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+    const std::string_view asked = options["facing"].is<const char *>() ? options["facing"].as<const char *>() : "";
+    for (int i = 0; i < 8; i++)
+      if (asked == kPoints[i]) facing = 45.0 * i;
+    if (!facing) return fail(request, "400 Bad Request", "invalid", "must be N, NE, E, SE, S, SW, W or NW", "facing");
+  }
+  const std::string what = options["what"].is<const char *>() ? options["what"].as<const char *>() : "pass";
+  if (what != "pass" && !sky_show::rehearse_event(what, 0, facing))
+    return fail(request, "400 Bad Request", "invalid", "must be pass, meteors, moon or sun", "what");
+  if (refused_for_focus(request)) return ESP_OK;
+  stage::with_director([&](Director &d, double now) {
+    d.happen(what == "pass" ? sky_show::rehearsal(now, facing) : *sky_show::rehearse_event(what, now, facing), now);
+  });
+  body["starts_s"] = 10;
+  body["seconds"] = 60;
+  return send(request, "200 OK", body);
+}
+
+esp_err_t get_sky(httpd_req_t *request) {
+  JsonDocument body;
+  sky_watch::write(body.to<JsonObject>());
   return send(request, "200 OK", body);
 }
 
@@ -686,6 +721,8 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_GET, "/mcp", get_mcp},
       {HTTP_POST, "/api/demo", post_demo},
       {HTTP_DELETE, "/api/demo", stop_demo},
+      {HTTP_GET, "/api/sky", get_sky},
+      {HTTP_POST, "/api/sky/rehearse", post_sky_rehearse},
       {HTTP_POST, "/api/sleep", sleep_or_wake},
       {HTTP_DELETE, "/api/sleep", sleep_or_wake},
       {HTTP_GET, "/api/characters", get_characters},

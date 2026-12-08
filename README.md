@@ -12,9 +12,10 @@ curl --json '{"character":"alley_cat","state":"curious","caption":"Hello there"}
 
 - **13 characters and 21 expressions.** Any expression works on any character, at any intensity.
 - **Weather.** Characters with weather parts show the sky outside and react to it, from [Open-Meteo](https://open-meteo.com) with no key.
+- **The sky.** Buddy stares up when the space station passes over, marks meteor showers and eclipses, and rests its eyes toward the sun or moon. It works the sky out itself, so no service is told where it is. [More](docs/guide.md#sky).
 - **Alive by itself.** It blinks, looks around, talks, reacts to touch and falls asleep.
 - **An app on the device.** Change the face, make characters, play the demo reel and change settings from a phone. The Character Lab has every detail.
-- **Plain HTTP and JSON.** No SDK, account or cloud. It works without the internet; only live weather uses it.
+- **Plain HTTP and JSON.** No SDK, account or cloud. It works without the internet; only live weather, the sky's daily orbit download and updates use it.
 - **Updates over Wi-Fi, signed.** A Buddy installs only firmware signed with the maker's key, and goes back to the one before if new firmware fails to start.
 
 **Contents:** [Quick start](#quick-start) · [Use the API](#use-the-api) · [How it works](#how-it-works) · [Updates](#updates) · [Develop](#develop) · [Troubleshooting](#troubleshooting) · [Security](#security)

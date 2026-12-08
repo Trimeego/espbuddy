@@ -5,6 +5,7 @@
 #include <string>
 
 #include "director.h"
+#include "sky_show.h"
 
 namespace {
 
@@ -33,6 +34,10 @@ struct Device {
     now += seconds;
     director.step(now);
     return *this;
+  }
+  Device &pass(double seconds) {  // stepping every second, as the device does many times a second
+    for (; seconds > 1; seconds -= 1) wait(1);
+    return wait(seconds);
   }
   Device &play(const char *json) {
     JsonDocument doc;
@@ -432,7 +437,7 @@ void reacting() {
   CHECK(std::fabs(e.director.step(e.now + .05).brow_y - calm) < 1);  // never over help
 }
 
-}  // namespace
+
 
 // What is driving the face, as GET /api/state says.
 void sources() {
@@ -733,7 +738,333 @@ void focusing() {
   }
 }
 
+// Happenings: something in the world at a time (happening.h), here a rehearsed space-station pass and a pretend game.
+std::string happening(Device &d, const char *key) {
+  JsonDocument doc;
+  d.director.write_state(doc.to<JsonObject>(), d.now);
+  return doc["happening"].isNull() ? "none" : doc["happening"][key].as<std::string>();
+}
+
+happening::Happening game(double starts, std::optional<double> ends = {}) {
+  happening::Happening h;
+  h.id = "game:nyg";
+  h.caller = "Game day";
+  h.priority = 10;
+  h.starts = starts;
+  h.ends = ends;
+  h.lead = 60;
+  h.linger = 30;
+  h.before = {"eager", .6f, std::nullopt, "Giants in {until}"};
+  h.during = {"focused", .5f, face::Gesture::bounce, "NYG 0-0 PHI"};
+  h.after = {"happy", .9f, face::Gesture::bounce, "Giants won, 24-17!"};
+  return h;
+}
+
+void happenings() {
+  {  // A whole pass, rehearsed: anticipation, looking where it is, then "Did you see it?", then back to what was.
+    Device d;
+    d.director.happen(sky_show::rehearsal(d.now, 0.0), d.now);
+    CHECK(d.get("source") == "happening" && d.get("caller") == "Sky" && d.get("state") == "excited" && d.get("intensity") == "0.6");
+    CHECK(d.get("caption") == "Rehearsal: space station in 10 s" && happening(d, "phase") == "before");
+    d.pass(5);
+    CHECK(d.get("caption") == "Rehearsal: space station in 5 s");
+    d.pass(5.5);
+    CHECK(happening(d, "phase") == "during" && d.get("state") == "curious");
+    CHECK(d.get("caption") == "Space station! west-northwest, low · 1 min");
+    d.pass(30);
+    CHECK(d.get("caption") == "Space station! south-southwest, high · 30 s");
+    d.pass(30);
+    CHECK(happening(d, "phase") == "after" && d.get("state") == "happy" && d.get("caption") == "Did you see it?");
+    d.pass(21);
+    CHECK(happening(d, "id") == "none" && d.get("source") == "idle" && d.get("state") == "neutral" && d.get("caption") == "");
+  }
+  {  // Where the eyes go: up by height; left or right only when Buddy knows which way the screen faces.
+    const auto west = sky_show::gaze_for({0, 270}, 0.0), east = sky_show::gaze_for({0, 90}, 0.0);
+    CHECK(west.x > .99f && east.x < -.99f);  // screen faces north, so someone at it faces south: west is on their right
+    CHECK(sky_show::gaze_for({0, 270}, std::nullopt).x == 0 && std::abs(sky_show::gaze_for({90, 270}, 0.0).y + 1) < 1e-6);
+    CHECK(std::abs(sky_show::gaze_for({90, 270}, 0.0).x) < 1e-6 && sky_show::gaze_for({0, 0}, 0.0).y < 0);
+    CHECK(sky_show::where_words({30, 315}) == "northwest, halfway up" && sky_show::where_words({85, 10}) == "overhead");
+  }
+  {  // A program's face wins while it is fresh; the happening comes back after it.
+    Device d;
+    d.director.happen(game(d.now + 60, d.now + 3600), d.now);
+    d.pass(61);
+    CHECK(d.get("caption") == "NYG 0-0 PHI" && d.get("caller") == "Game day");
+    d.send(R"({"state":"thinking","caption":"Building","caller":"Agent","duration_ms":5000})");
+    CHECK(d.get("caption") == "Building" && d.get("source") == "message" && happening(d, "showing") == "false");
+    d.pass(6);
+    CHECK(d.get("caption") == "NYG 0-0 PHI");
+    d.send(R"({"state":"thinking","caption":"Still building","caller":"Agent"})");  // no duration: fresh for two minutes
+    d.pass(Director::kMessageFresh - 1);
+    CHECK(d.get("caption") == "Still building");
+    d.pass(2);
+    CHECK(d.get("caption") == "NYG 0-0 PHI");
+    d.director.end_happening("game:nyg", d.now);
+    d.pass(31);
+    CHECK(d.get("caption") == "Still building" && d.get("caller") == "Agent");  // the old face returns underneath
+    // help and error are never covered.
+    d.director.happen(game(d.now - 1, d.now + 3600), d.now);
+    d.send(R"({"state":"help","caption":"Need you"})").wait(Director::kMessageFresh + 1);
+    CHECK(d.get("caption") == "Need you");
+  }
+  {  // A pass shows over agents' fresh faces (never help or error); a game's moments do too; a missed pass leaves nothing.
+    Device d;
+    d.send(R"({"state":"focused","caller":"Talaria"})");
+    d.director.happen(sky_show::rehearsal(d.now, std::nullopt), d.now);
+    CHECK(d.get("caller") == "Sky");
+    d.pass(15);
+    d.send(R"({"state":"smug","caller":"Talaria"})");
+    CHECK(d.get("caller") == "Sky" && d.get("state") == "curious");
+    d.send(R"({"state":"help","caption":"Need you"})");
+    CHECK(d.get("caption") == "Need you");
+    d.pass(100);
+    CHECK(d.get("caption") == "Need you" && d.get("moments_waiting") == "0");
+    d.send(R"({"state":"focused","caller":"Talaria"})");
+    d.director.happen(game(d.now - 1, d.now + 3600), d.now);
+    d.pass(1);
+    CHECK(d.get("caller") == "Talaria");
+    d.director.moment("game:nyg", {"excited", 1, face::Gesture::bounce, "TOUCHDOWN! 7-0"}, 8, d.now);
+    CHECK(d.get("caption") == "TOUCHDOWN! 7-0" && d.get("caller") == "Game day");
+    d.pass(9);
+    CHECK(d.get("caller") == "Talaria");
+  }
+  {  // Moments, during focus time, and the result missed while focusing comes back as catch-up.
+    Device d;
+    d.director.happen(game(d.now + 60, d.now + 600), d.now);
+    d.pass(61);
+    d.director.moment("game:nyg", {"excited", 1, face::Gesture::bounce, "TOUCHDOWN! 7-0"}, 8, d.now);
+    CHECK(d.get("caption") == "TOUCHDOWN! 7-0" && d.get("state") == "excited");
+    d.pass(9);
+    CHECK(d.get("caption") == "NYG 0-0 PHI");
+    d.director.start_focus(1200, "", d.now);
+    for (int i = 0; i < 5; i++) d.director.moment("game:nyg", {"excited", 1, std::nullopt, "Score " + std::to_string(i)}, 8, d.now);
+    d.pass(1000);  // the game ends during focus, unseen
+    CHECK(d.get("caller") == "Focus time" && happening(d, "id") == "none");
+    d.pass(201 + Director::kCelebrate);
+    // Only the newest moments wait: the last two scores, then the result.
+    CHECK(d.get("caption") == "Score 3");
+    d.pass(8);
+    CHECK(d.get("caption") == "Score 4");
+    d.pass(8);
+    CHECK(d.get("caption") == "Giants won, 24-17!" && d.get("state") == "happy");
+    d.pass(9);
+    CHECK(d.get("caption") == "Focus done!");  // the celebration, still up, shows again
+  }
+  {  // Asleep: only a happening that wakes Buddy shows, and it sleeps again after.
+    Device d;
+    d.director.set_idle(60);
+    d.pass(61);
+    CHECK(d.get("asleep") == "true");
+    d.director.happen(game(d.now, d.now + 30), d.now);
+    d.pass(1);
+    CHECK(d.get("asleep") == "true" && happening(d, "showing") == "false");
+    d.director.happen(sky_show::rehearsal(d.now, std::nullopt), d.now);
+    d.pass(1);
+    CHECK(d.get("asleep") == "false" && d.get("caller") == "Sky");
+    d.pass(100);
+    CHECK(d.get("asleep") == "true");
+  }
+  {  // Beside the TV: the screen dark after idle sleep, a real pass with sky_wake wakes it for the lead-in, then sleeps.
+    for (const bool wakes : {false, true}) {
+      Device d;
+      d.director.set_idle(60);
+      d.pass(61);
+      sky::Pass p;
+      p.visible_from = d.now + 600;
+      p.visible_until = d.now + 840;
+      d.director.happen(sky_show::pass(p, {{p.visible_from, {40, 300}}, {p.visible_until, {20, 120}}}, std::nullopt, false, wakes), d.now);
+      d.pass(299);
+      CHECK(d.get("asleep") == "true");  // not yet: the lead-in starts 5 minutes before
+      d.pass(2);
+      CHECK(d.get("asleep") == (wakes ? "false" : "true"));
+      if (wakes) CHECK(d.get("caption") == "Space station in 5 min" && d.get("state") == "excited");  // eager
+      d.pass(300);
+      if (wakes) CHECK(d.get("caption").starts_with("Space station! "));
+      d.pass(300);
+      CHECK(d.get("asleep") == "true");
+    }
+  }
+  {  // Several at once: the higher priority shows, and the other resumes; a happening lends its colors.
+    Device d;
+    happening::Happening g = game(d.now - 1, d.now + 3600);
+    deserializeJson(g.look, R"({"palette":{"eye":"#ff0000"}})");
+    d.director.happen(std::move(g), d.now);
+    d.pass(1);
+    CHECK(d.director.character().palette.eye.r == 0xff && d.director.character().palette.eye.g == 0);
+    d.director.happen(sky_show::rehearsal(d.now, std::nullopt), d.now);
+    d.pass(1);
+    CHECK(d.get("caller") == "Sky" && d.director.character().palette.eye.r != 0xff);
+    d.pass(100);
+    CHECK(d.get("caller") == "Game day" && d.director.character().palette.eye.r == 0xff);
+    d.director.forget_happening("game:nyg");
+    d.pass(1);
+    CHECK(d.get("source") == "idle" && d.director.character().palette.eye.r != 0xff);
+    // A program's own overrides survive a lent look coming and going.
+    d.director.happen(game(d.now - 1, d.now + 3600), d.now);
+    d.send(R"({"state":"happy","duration_ms":2000,)" OVERRIDE "}");
+    CHECK(d.custom());
+    d.pass(3);
+    CHECK(d.get("caption") == "NYG 0-0 PHI");
+  }
+}
+
+}  // namespace
+
+// The sky at rest (plans/sky-plan.md, phase 4): the eyes lean toward the sun or the moon, a full moon's evening.
+void sky_at_rest() {
+  const auto mean_gaze = [](Device &d) {
+    double x = 0, y = 0;
+    for (int i = 0; i < 600; i++) {
+      d.now += .1;
+      const face::Pose p = d.director.step(d.now);
+      x += static_cast<double>(p.gaze_x), y += static_cast<double>(p.gaze_y);
+    }
+    return std::pair{x / 600, y / 600};
+  };
+  {  // Two Buddies alike but for the lean: resting, its eyes drift toward it; a program's face keeps them its own.
+    Device plain, leaning;
+    leaning.director.set_sky(face::Point{.2f, -.3f}, false);
+    const auto [x0, y0] = mean_gaze(plain);
+    const auto [x1, y1] = mean_gaze(leaning);
+    CHECK(x1 - x0 > .15 && y0 - y1 > .25);
+    CHECK(leaning.get("state") == "neutral" && leaning.get("source") == "idle");
+    plain.send(R"({"state":"focused","caller":"Agent"})");
+    leaning.send(R"({"state":"focused","caller":"Agent"})");
+    mean_gaze(plain), mean_gaze(leaning);  // settled
+    const auto [x2, y2] = mean_gaze(plain);
+    const auto [x3, y3] = mean_gaze(leaning);
+    CHECK(x2 == x3 && y2 == y3);
+  }
+  {  // A full moon's evening: a hint of love at rest, never over a program's face, and gone with the moon.
+    Device d;
+    d.director.set_sky(std::nullopt, true);
+    d.wait(1);
+    CHECK(d.get("state") == "love" && d.get("intensity") == "0.3" && d.get("source") == "idle");
+    d.send(R"({"state":"thinking","caller":"Agent","duration_ms":3000})");
+    CHECK(d.get("state") == "thinking");
+    d.wait(4);
+    CHECK(d.get("state") == "love");
+    d.director.set_sky(std::nullopt, false);
+    d.wait(1);
+    CHECK(d.get("state") == "neutral");
+  }
+  {  // Where to lean: the sun by day, the moon by night, a third of the way; nothing while neither is up.
+    const sky::Moon up{{40, 180}, .5, 1}, down{{-10, 0}, .5, 1};
+    CHECK(!sky_show::lean({-20, 0}, down, 0.0));
+    const auto by_day = sky_show::lean({60, 90}, up, 0.0);
+    CHECK(by_day && std::abs(by_day->y - sky_show::gaze_for({60, 90}, 0.0).y / 3) < 1e-6f && by_day->x < 0);
+    const auto by_night = sky_show::lean({-20, 0}, up, std::nullopt);
+    CHECK(by_night && by_night->x == 0 && by_night->y < 0);
+    CHECK(sky_show::moonstruck({-10, 0}, up) && !sky_show::moonstruck({5, 0}, up) && !sky_show::moonstruck({-10, 0}, down));
+    CHECK(!sky_show::moonstruck({-10, 0}, {{40, 180}, .47, .99}));
+  }
+}
+
+// Meteor showers and eclipses as happenings.
+void sky_events() {
+  const sky::Place brooklyn{40.68, -73.94};
+  sky::Event meteors;
+  meteors.name = "Perseids", meteors.meteors = "Perseid", meteors.starts = 1817947200, meteors.ends = 1817979600;
+  meteors.best_at = {60, 40};
+  const sky_show::Note note = sky_show::note_for(meteors, brooklyn);
+  CHECK(note.at == meteors.starts - 86400 && !note.tonight);
+  const happening::Happening eve = sky_show::event_note(meteors, note);
+  CHECK(eve.id == "sky:event" && eve.during.caption == "Tomorrow night: the Perseid meteor shower" && !eve.wakes && !eve.catch_up);
+  CHECK(eve.ends && *eve.ends - eve.starts == sky_show::kEventNote && eve.over_programs && eve.priority < sky_show::kPriority);
+  const happening::Happening night = sky_show::event(meteors, {}, 0.0, false, false);
+  CHECK(night.during.caption == "Perseid meteors tonight, best before dawn" && *night.ends - night.starts == sky_show::kMeteorEvening);
+  CHECK(night.track.size() == 1 && night.track[0].y < -.5f);
+  {  // A meteor evening shows over an agent's fresh face, and the face comes back after; never over help.
+    Device d;
+    d.send(R"({"state":"focused","caller":"Agent"})");
+    sky::Event now = meteors;
+    now.starts = d.now + 1, now.ends = d.now + 60;
+    d.director.happen(sky_show::event(now, {}, std::nullopt, false, false), d.now);
+    d.pass(2);
+    CHECK(d.get("caller") == "Sky" && d.get("caption") == "Perseid meteors tonight, best before dawn");
+    d.pass(sky_show::kMeteorEvening + 1);
+    CHECK(d.get("caller") == "Agent" && d.get("state") == "focused");
+    d.send(R"({"state":"help","caller":"Agent"})");
+    now.starts = d.now + 1, now.ends = d.now + 60;
+    d.director.happen(sky_show::event(now, {}, std::nullopt, false, false), d.now);
+    d.pass(2);
+    CHECK(d.get("caller") == "Agent");
+  }
+  meteors.moon_lit = .9;
+  CHECK(sky_show::event(meteors, {}, 0.0, false, false).during.caption == "Perseid meteors tonight, though the moon is bright");
+  CHECK(sky_show::event(meteors, {}, 0.0, true, false).during.state == "disappointed");
+
+  // An eclipse of the moon late in the night is announced at dusk; the whole eclipse follows the moon.
+  sky::Event moon;
+  moon.kind = sky::Event::Kind::lunar, moon.name = "eclipse of the moon", moon.seen = 'P';
+  moon.starts = 1831261504, moon.ends = 1831264864;  // 2028-01-12 03:45 to 04:41 UT, before midnight in Brooklyn
+  const sky_show::Note dusk = sky_show::note_for(moon, brooklyn);
+  CHECK(dusk.tonight && moon.starts - dusk.at > 4 * 3600 && moon.starts - dusk.at < 6 * 3600);
+  CHECK(sky_show::event_note(moon, dusk).during.caption == "Tonight, later: an eclipse of the moon");
+  const auto track = sky_show::event_track(moon, brooklyn, std::nullopt);
+  CHECK(track.size() == 7 && track.front().at == moon.starts && track.back().at == moon.ends && !track[0].words.empty());
+  const happening::Happening eclipse = sky_show::event(moon, track, std::nullopt, false, true);
+  CHECK(eclipse.lead == sky_show::kEventLead && eclipse.wakes && eclipse.during.caption == "Eclipse of the moon: {where}");
+  // An eclipse of the sun never sends anyone to look without protection.
+  sky::Event sun = moon;
+  sun.kind = sky::Event::Kind::solar, sun.seen = 'T';
+  const happening::Happening solar = sky_show::event(sun, {}, std::nullopt, false, false);
+  CHECK(solar.before.caption.find("glasses") != std::string::npos && solar.during.caption.find("glasses") != std::string::npos);
+  CHECK(sky_show::event_note(sun, sky_show::note_for(sun, brooklyn)).during.caption ==
+        "Total eclipse of the sun this time tomorrow. Get eclipse glasses");
+  const happening::Happening cloudy_sun = sky_show::event(sun, {}, std::nullopt, true, false);
+  CHECK(cloudy_sun.before.caption.find("lasses") != std::string::npos && cloudy_sun.during.caption.find("glasses") != std::string::npos);
+  // Every caption fits the display's 64 characters, the longest names included.
+  sky::Event longest = meteors;
+  longest.meteors = "Eta Aquariid";
+  for (sky::Event e : {longest, moon, sun}) {
+    for (char seen : {'T', 'A', 'P'}) {
+      e.seen = seen;
+      for (bool cloudy : {false, true}) {
+        const happening::Happening h = sky_show::event(e, track, std::nullopt, cloudy, false);
+        for (const happening::Face *f : {&h.before, &h.during, &h.after}) CHECK(f->caption.size() <= 64);
+      }
+      for (bool tonight : {false, true}) CHECK(sky_show::event_note(e, {e.starts, tonight}).during.caption.size() <= 64);
+    }
+  }
+  {  // The schedule: the Geminids from Brooklyn, a note the evening before, the evening itself, then nothing.
+    const auto events = sky::events(brooklyn, 1796700000, 45);  // from 2026-12-08
+    CHECK(!events.empty() && events[0].name == "Geminids");
+    const sky::Event &g = events[0];
+    auto d = sky_show::due(events, brooklyn, g.starts - 2 * 86400);
+    CHECK(!d.event && std::abs(d.next - (86400 - 60)) < 1);
+    d = sky_show::due(events, brooklyn, g.starts - 86400 + 30);
+    CHECK(d.event == &g && d.note && d.next > 500 && d.next < 600);
+    d = sky_show::due(events, brooklyn, g.starts - 86400 + sky_show::kEventNote + 1);
+    CHECK(!d.event && d.next > 80000);
+    d = sky_show::due(events, brooklyn, g.starts + 60);
+    CHECK(d.event == &g && !d.note);
+    CHECK(!sky_show::due(events, brooklyn, g.starts + sky_show::kMeteorEvening + 1).event);
+    // An eclipse keeps its happening through "Did you see it?".
+    const std::vector<sky::Event> one = {moon};
+    CHECK(sky_show::due(one, brooklyn, moon.ends + 10).event && !sky_show::due(one, brooklyn, moon.ends + sky_show::kLinger + 10).event);
+    CHECK(sky_show::due(one, brooklyn, dusk.at).note && sky_show::due(one, brooklyn, dusk.at).when.tonight);
+  }
+  {  // Rehearsed on the display.
+    Device d;
+    d.send(R"({"state":"focused","caller":"Talaria"})");  // asked for, it shows over a program's fresh face
+    CHECK(!sky_show::rehearse_event("comet", d.now, std::nullopt));
+    d.director.happen(*sky_show::rehearse_event("moon", d.now, std::nullopt), d.now);
+    CHECK(d.director.happening_shown() == "sky:rehearsal:event" && d.get("caption") == "Rehearsal: Total eclipse of the moon in 10 s");
+    d.pass(11);
+    CHECK(d.get("state") == "curious" && d.get("caption") == "Total eclipse of the moon: east-southeast, low");
+    d.pass(80);
+    CHECK(d.director.happening_shown().empty());
+    d.director.happen(*sky_show::rehearse_event("meteors", d.now, std::nullopt), d.now);
+    d.pass(11);
+    CHECK(d.get("state") == "happy" && d.get("caption") == "Rehearsal: Perseid meteors tonight, best before dawn");
+  }
+}
+
 int main() {
+  sky_at_rest();
+  sky_events();
+  happenings();
   focusing();
   buddy_day();
   buddy_old_faces();
