@@ -10,7 +10,7 @@ const cap = s => s ? s[0].toUpperCase() + s.slice(1).replaceAll('_', ' ') : '';
 const store = {get: k => { try { return localStorage[k]; } catch (e) { return undefined; } }, set: (k, v) => { try { localStorage[k] = v; } catch (e) { /* private browsing */ } }};
 
 /* ---------------- talking to the device ---------------- */
-const S = {catalog: null, chars: {}, settings: null, info: null, wifi: null, state: null, weather: null, sky: null, skyAt: 0, last: null, lost: false};
+const S = {catalog: null, chars: {}, settings: null, info: null, wifi: null, state: null, weather: null, sky: null, skyAt: 0, games: null, gamesAt: 0, last: null, lost: false};
 // Calls the device and throws an Error with a message for people. `extra` adds headers.
 // `secret` keeps the request out of the "as curl" box, as for passwords.
 async function api(path, body, method = body ? 'POST' : 'GET', extra = {}, secret = false) {
@@ -47,10 +47,15 @@ async function loadSky() {
   if (!('sky' in (S.settings ?? {}))) return;
   try { S.sky = await api('sky'); S.skyAt = Date.now(); } catch (e) { /* kept as it was */ }
 }
+// Game day (firmware with games_teams): the teams followed, their next games, and the games on now.
+async function loadGames() {
+  if (!('games_teams' in (S.settings ?? {}))) return;
+  try { S.games = await api('games'); S.gamesAt = Date.now(); } catch (e) { /* kept as it was */ }
+}
 async function refresh(weatherToo) {
   try {
     const [state, weather] = await Promise.all([api('state'), weatherToo || !S.weather ? api('weather') : S.weather]);
-    if (weatherToo) await loadSky();
+    if (weatherToo) await Promise.all([loadSky(), loadGames()]);
     const before = S.state && who();
     Object.assign(S, {state, weather, lost: false});
     if (!S.chars[state.character]) try { S.chars[state.character] = await api('characters/' + state.character); } catch (e) { /* deleted while showing */ }
@@ -83,6 +88,13 @@ function who() {
   }
   if (s.eyes_closed) return {...base, kind: 'asleep', title: `${name} has its eyes closed`, detail: 'Put to sleep from here or with a two-finger swipe down. Tap the screen, or Wake up, to open them.'};
   if (s.asleep) return {...base, kind: 'asleep', title: `${name} is asleep`, detail: s.buddy === 'night' ? `It's night in buddy mode. It wakes at ${clock(S.settings.wake_time)}, or for a minute when touched or sent a feeling.` : 'Pick a feeling to wake it.'};
+  if (source === 'happening' && s.happening?.id?.startsWith('game:')) {
+    const h = s.happening, pretend = h.id === 'game:rehearsal' ? ' A rehearsal: a recorded game, fast.' : '';
+    const hidden = S.games?.games?.some(g => 'game:' + g.id === h.id && g.hidden);
+    const title = {before: 'A game is about to start', during: 'A game is on', after: 'The game is over'}[h.phase] ?? 'Game day';
+    return {...base, kind: 'happening', pill: 'Game day', title, detail: `${s.caption}.${pretend} Programs' faces come back when it ends.`,
+      ...(hidden && {act: ['reveal', 'Show me the score']})};
+  }
   if (source === 'happening') {
     const h = s.happening, pass = h?.id?.startsWith('sky:'), station = h?.id === 'sky:iss' || h?.id === 'sky:rehearsal';
     const pretend = h?.id?.startsWith('sky:rehearsal') ? ` A rehearsal: a pretend ${station ? 'pass' : 'sky event'}.` : '';
@@ -188,6 +200,7 @@ const ICON = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
   screen: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 20v1M15 20v1"/>', tag: '<path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.5" cy="8.5" r="1"/>',
   orbit: '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-25 12 12)"/><circle cx="20" cy="7.5" r="1" fill="currentColor"/>',
+  ball: '<circle cx="12" cy="12" r="9"/><path d="M12 3c-3 3-3 15 0 18M12 3c3 3 3 15 0 18M3.5 9h17M3.5 15h17"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 4v16"/>', code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
 };
@@ -293,6 +306,9 @@ pages.home = () => {
       <p class="mute small">${hasSky(R) ? (w.reacting ? `${esc(R.name)} shows this sky and reacts to it.` : `${esc(R.name)} shows this sky.`) : `${esc(R?.name ?? s.character)} has no sky. Try ${sorted(true).filter(hasSky).map(c => `<a href="#/characters/${esc(c.id)}">${esc(c.name)}</a>`).join(' or ')}.`}</p>`
      : `<p class="mute">${set.weather_place ? esc(w.error || 'Waiting for the first reading.') : 'Some characters can show the sky outside and react to it. Tell it where you live to turn it on.'}</p>`}
    </section>
+   ${set.games_teams?.length ? `<section class="card"><div class="head"><h2>Game day</h2><a href="#/settings/games">Teams</a></div>
+    ${(S.games?.games ?? []).map(g => `<p><b>${esc(liveLine(g))}</b>${g.hidden ? ' <button class="quiet" data-do="reveal">Show me</button>' : ''}</p>`).join('')}
+    ${(S.games?.teams ?? []).filter(t => !(S.games?.games ?? []).some(g => g.team === t.team)).map(t => `<p class="mute">${esc(teamName(t))} · ${esc(nextLine(t))}</p>`).join('')}</section>` : ''}
    ${set.sky ? `<section class="card"><div class="head"><h2>Space station</h2><a href="#/settings/sky">Sky</a></div>
     ${S.sky?.passes?.length ? `<p><b>${esc(skyLine(S.sky.passes[0]))}</b></p><p class="mute small">${esc(set.name)} counts down from 5 minutes before and looks where it is.</p>`
       : `<p class="mute">${esc(S.sky?.problem || 'No passes worth going out for in the next two days.')}</p>`}</section>` : ''}
@@ -460,6 +476,7 @@ pages.settings = () => { const s = S.settings, w = S.weather; return `<div class
    ${'buddy_mode' in s ? row('settings/life', 'faces', 'Buddy mode', s.buddy_mode ? `On · awake ${clock(s.wake_time)} to ${clock(s.bedtime)}${s.time_zone ? '' : ' · choose a place for its day'}` : 'Off · a life of its own when no program is using it') : ''}
    ${row('settings/weather', 'sun', 'Weather and place', s.weather_place ? esc(s.weather_place) + ('time_zone' in s ? ' · ' + esc(zoneName(s.time_zone)) : '') + (s.weather ? (w.summary ? ' · ' + esc(w.summary) : '') : ' · live weather off') : 'No place chosen')}
    ${'sky' in s ? row('settings/sky', 'orbit', 'Sky', !s.sky ? 'Off · tells you when the space station passes over' : !s.weather_place ? 'On · choose a place first' : skyLine(S.sky?.passes?.[0]) ?? 'On · no passes worth going out for soon') : ''}
+   ${'games_teams' in s ? row('settings/games', 'ball', 'Game day', gamesSummary()) : ''}
    ${row('settings/safety', 'lock', 'Wi-Fi and safety', `${esc(S.wifi.network)} · password, update, start over`)}
   </div>
   <div class="menu">
@@ -523,8 +540,9 @@ const POINTS = {N: 'north', NNE: 'north-northeast', NE: 'northeast', ENE: 'east-
 const passAt = p => new Date(S.skyAt + p.starts_s * 1000);
 // In Buddy's own time zone when it has one, since the passes happen where it is; else the browser's.
 const zoneOpt = () => { const z = S.settings?.time_zone; try { if (z) { new Intl.DateTimeFormat([], {timeZone: z}); return {timeZone: z}; } } catch (e) { /* unknown here */ } return {}; };
-function passWhen(p) {
-  const at = passAt(p), mins = Math.round((at - Date.now()) / 60e3), z = zoneOpt(), key = d => d.toLocaleDateString('en-CA', z);
+const passWhen = p => whenAt(passAt(p));
+function whenAt(at) {
+  const mins = Math.round((at - Date.now()) / 60e3), z = zoneOpt(), key = d => d.toLocaleDateString('en-CA', z);
   const day = Math.round((Date.parse(key(at)) - Date.parse(key(new Date()))) / 864e5);
   const time = at.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit', ...z});
   if (mins <= 0) return 'Now';
@@ -576,6 +594,55 @@ pages.sky = () => { const s = S.settings, k = S.sky, place = !!s.weather_place;
    <div class="row"><button data-do="rehearse">Play a pretend pass</button></div>
    <div class="row">${[['meteors', 'Meteor shower'], ['moon', 'Eclipse of the moon'], ['sun', 'Eclipse of the sun']].map(([v, l]) => `<button class="quiet" data-do="rehearse" data-v="${v}">${l}</button>`).join('')}</div>${request('skyreq')}</section>`,
   `${esc(s.name)} tells you when the space station passes over, and looks up at it. Meteor showers and eclipses too.`); };
+// Game day: the teams followed and their games, in words.
+const leagueName = path => S.games?.leagues?.find(l => l.path === path)?.name ?? path;
+const teamName = t => t.name ?? `${leagueName(t.league)} team ${t.team}`;
+function nextLine(t) {
+  const n = t.next;
+  if (!n) return S.games?.problem && !S.games.problem.startsWith('No team') ? S.games.problem : 'No game coming up';
+  const vs = `${n.home ? 'vs' : 'at'} ${n.vs}`;
+  if (!n.start_known) return `${vs} · time to be decided`;
+  return `${vs} · ${whenAt(new Date(S.gamesAt + n.starts_s * 1000))}`;
+}
+function liveLine(g) {
+  const phase = {pre: 'Starting soon', halftime: 'Halftime', delay: 'Delayed', final: 'Final'}[g.phase] ?? g.when ?? '';
+  if (g.hidden) return `${g.ours} vs ${g.theirs} · ${g.phase === 'final' ? 'Over' : phase} · score hidden`;
+  return `${g.ours} ${g.score?.[0] ?? 0}–${g.score?.[1] ?? 0} ${g.theirs}${phase ? ' · ' + phase : ''}`;
+}
+function gamesSummary() {
+  const teams = S.settings.games_teams;
+  if (!teams.length) return 'Off · cheers with you when your team plays';
+  const live = S.games?.games?.[0];
+  if (live) return liveLine(live);
+  const t = S.games?.teams?.find(x => x.next) ?? S.games?.teams?.[0];
+  return t ? `${teamName(t)} · ${nextLine(t)}` : `${teams.length} team${teams.length > 1 ? 's' : ''}`;
+}
+const DELAYS = [[0, 'Not behind: live, or at the game'], [15, '15 seconds'], [30, '30 seconds'], [45, '45 seconds'], [60, 'A minute'], [90, 'A minute and a half'], [120, 'Two minutes'], [180, 'Three minutes']];
+pages.games = () => { const s = S.settings, k = S.games, teams = s.games_teams;
+  const delays = DELAYS.some(([v]) => v === s.games_delay) ? DELAYS : [...DELAYS, [s.games_delay, `${s.games_delay} seconds`]];
+  const info = t => k?.teams?.find(x => x.league === t.league && x.team === t.team) ?? t;
+  return sub('Game day', `
+  <section class="card"><h2>Your teams</h2>
+   ${(k?.games ?? []).map(g => `<p><b>${esc(liveLine(g))}</b>${g.hidden ? ' <button data-do="reveal">Show me</button>' : ''}</p>`).join('')}
+   ${teams.length ? `<ul class="passes">${teams.map((t, i) => { const x = info(t); return `<li><span class="row" style="justify-content:space-between;align-items:center">
+     <b>${x.color ? `<i class="swatch" style="background:#${esc(x.color)}"></i> ` : ''}${esc(teamName(x))} <span class="mute small">· ${esc(leagueName(t.league))}</span></b>
+     <button class="quiet" data-do="dropteam" data-v="${i}">Remove</button></span><span class="mute small">${esc(nextLine(x))}</span></li>`; }).join('')}</ul>`
+     : '<p class="mute">No team yet: pick one below. Nothing is fetched until you do.</p>'}
+   ${teams.length < 3 ? `<h3>Add a team</h3>
+   <label>League<select id="league" data-change="league">${option('', 'Choose a league', ui.league ?? '')}${(k?.leagues ?? []).map(l => option(l.path, l.name, ui.league ?? '')).join('')}</select></label>
+   ${ui.league ? (ui.teams ? `<label>Team<select id="team">${ui.teams.filter(t => !teams.some(x => x.league === ui.league && x.team === t.id)).map(t => option(t.id, t.name, '')).join('')}</select></label>
+     <div class="row"><button class="primary" data-do="addteam">Follow</button></div>`
+     : `<p class="mute small">${esc(ui.teamsError || 'Asking ESPN for the teams…')}</p>`) : ''}` : '<p class="mute small">Three teams at most. Remove one to add another.</p>'}
+   <p class="mute small">${esc(s.name)} looks at each team's schedule once a day, and follows a game's scoreboard from 10 minutes before it starts until it ends.</p></section>
+  <section class="card"><h2>While the game is on</h2>
+   <label>The TV is behind by<select data-set="games_delay">${delays.map(([v, l]) => option(v, l, s.games_delay)).join('')}</select></label>
+   <p class="mute small">Streams and satellite TV run 30 seconds to two minutes behind the stadium. ${esc(s.name)} waits this long before it reacts, so it doesn't cheer before you see the goal.</p>
+   <label class="switch"><span>Spoiler-free<small>For a game you're recording: no scores and no cheering until you press Show me. The countdown and the start still show.</small></span><input type="checkbox" data-set="games_spoilers" ${s.games_spoilers ? 'checked' : ''}></label>
+   <label class="switch"><span>Wake up for games<small>Lights the screen from sleep for the countdown, goals and the result${s.buddy_mode ? ', and at night only for a game that starts before bedtime' : ''}. Closed eyes stay closed.</small></span><input type="checkbox" data-set="games_wake" ${s.games_wake ? 'checked' : ''}></label></section>
+  <section class="card"><h2>Rehearse</h2><p class="mute small">A real game replayed in three minutes: Houston's overtime comeback against Baltimore. Ten seconds of countdown, then the game.</p>
+   <div class="row"><button data-do="rehearsegame" data-v="home">Cheer for Houston</button><button class="quiet" data-do="rehearsegame" data-v="away">Cheer for Baltimore, who lose</button></div>${request('gamesreq')}</section>
+  <p class="mute small">Scores come from ESPN's public scoreboard, which is unofficial: it can change or stop without notice. Only colors and abbreviations are shown, no logos.</p>`,
+  `${esc(s.name)} watches your teams' games with you: eager before the start, nervous when it's close, cheering when you score.`); };
 pages.safety = () => sub('Wi-Fi and safety', `
   <section class="card"><label>Device password<input type="password" id="pw" autocomplete="current-password" placeholder="Needed for everything on this page"></label>
    <p class="mute small">${S.wifi.password_set ? 'You chose it during setup.' : 'This device has no password yet. Type "setup" over USB, then join its Wi-Fi to set one.'}</p></section>
@@ -648,7 +715,7 @@ function route() {
   const [a = 'home', b, c] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (a === 'characters') return ['characters', b ? (c === 'edit' || b === 'new' ? () => pages.edit(b) : () => pages.character(b)) : pages.characters];
   if (a === 'play') return ['play', {demo: pages.demo, focus: pages.focus}[b] ?? pages.play];
-  if (a === 'settings') return ['settings', {buddy: pages.buddy, screen: pages.screen, weather: pages.weather, sky: pages.sky, safety: pages.safety, life: pages.life, developers: pages.developers, programs: pages.developers, about: pages.about, maker: pages.maker}[b] ?? pages.settings];
+  if (a === 'settings') return ['settings', {buddy: pages.buddy, screen: pages.screen, weather: pages.weather, sky: pages.sky, games: pages.games, safety: pages.safety, life: pages.life, developers: pages.developers, programs: pages.developers, about: pages.about, maker: pages.maker}[b] ?? pages.settings];
   return ['home', pages.home];
 }
 let tryStage;
@@ -673,7 +740,8 @@ route.id = () => decodeURIComponent(location.hash.split('/')[2] ?? '');
 addEventListener('hashchange', () => { const held = following && followSent; ui.try = 'neutral'; places = []; followText = ''; followSent = 0; render(); if (held && !designing()) letGo(); scrollTo(0, 0); $('#view').focus({preventScroll: true}); });
 
 /* ---------------- what the buttons do ---------------- */
-const patch = (body, done) => act(async () => { S.settings = await api('settings', body, 'PATCH'); if (Object.keys(body).some(k => k.startsWith('sky') || k.startsWith('weather_l'))) { await sleep(400); await loadSky(); } if (S.update) S.update = await api('update').catch(() => S.update); render(); }, done);
+const patch = (body, done) => act(async () => { S.settings = await api('settings', body, 'PATCH'); if (Object.keys(body).some(k => k.startsWith('sky') || k.startsWith('weather_l'))) { await sleep(400); await loadSky(); }
+  if (Object.keys(body).some(k => k.startsWith('games'))) { await sleep(body.games_teams ? 2500 : 300); await loadGames(); } if (S.update) S.update = await api('update').catch(() => S.update); render(); }, done);
 let makerTaps = [];
 const DO = {
   maker: () => {
@@ -694,6 +762,20 @@ const DO = {
   upddismiss: v => { store.set('update_dismissed', v); render(); },
   facing: v => patch({sky_facing: v}, v ? `Facing ${POINTS[v]}.` : 'Saved.'),
   rehearse: v => act(async () => { await api('sky/rehearse', {...(S.settings.sky_facing ? {facing: S.settings.sky_facing} : {}), ...(v ? {what: v} : {})}); }, 'Watch the display.'),
+  league: v => {
+    ui.league = v; ui.teams = null; ui.teamsError = ''; render();
+    if (!v) return;
+    // A long list, such as college football's, takes ESPN and the device several seconds.
+    fetch('/api/games/teams?league=' + encodeURIComponent(v), {signal: AbortSignal.timeout(50000)})
+      .then(async r => { const j = await r.json().catch(() => null); if (!r.ok) throw new Error(j?.error?.message ?? 'The device said no.'); return j.teams; })
+      .then(teams => { if (ui.league === v) { ui.teams = teams; render(); } })
+      .catch(e => { if (ui.league === v) { ui.teamsError = e.name === 'TimeoutError' ? 'ESPN took too long to answer. Try again.' : e.message; render(); } });
+  },
+  addteam: () => { const id = $('#team')?.value, t = ui.teams?.find(x => x.id === id); if (!t) return;
+    patch({games_teams: [...S.settings.games_teams, {league: ui.league, team: id}]}, `Following the ${t.short || t.name}.`); ui.league = null; ui.teams = null; },
+  dropteam: v => { const teams = S.settings.games_teams.filter((_, i) => i !== +v); patch({games_teams: teams}, 'Removed.'); },
+  reveal: () => act(async () => { const r = await api('games/reveal', {}); await loadGames(); render(); return r.revealed ? 'Showing the score.' : 'Nothing is hidden now.'; }),
+  rehearsegame: v => act(async () => { await api('games/rehearse', v === 'away' ? {side: 'away'} : {}); }, 'Watch the display: about three minutes.'),
   manifest: () => patch({update_manifest: $('#manifest').value.trim()}, 'Saved. It checks there now.'),
   wipe: () => act(async () => { await guarded('factory-reset', {}, 'POST'); return 'Erased. It restarts as a new device.'; }),
   feel: v => express({state: v, intensity: +ui.intensity, ...(+ui.hold && {duration_ms: +ui.hold})}).then(render),
@@ -788,6 +870,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const el = e.target, value = el.type === 'checkbox' ? el.checked : el.type === 'time' ? (([h, m]) => h * 60 + m)(el.value.split(':').map(Number)) : el.type === 'number' || el.type === 'range' || (el.tagName === 'SELECT' && el.value !== '' && !isNaN(el.value)) ? +el.value : el.value;
   if (el.matches('input[type=checkbox][data-do]')) return DO[el.dataset.do](el.dataset.v, el);
+  if (el.dataset.change) return DO[el.dataset.change](el.value, el);
   if (el.dataset.set) return patch({[el.dataset.set]: value}, 'Saved.');
   if (el.dataset.ui) ui[el.dataset.ui] = value;
   if (el.dataset.demo) demo[el.dataset.demo] = value;

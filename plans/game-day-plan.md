@@ -142,6 +142,23 @@ designed together.
   - **`GET /api/games`**, **`get_games`** (MCP), and night installs wait for a game on or within 20 minutes
     (`game_watch::game_soon`), even one shown to nobody at night.
 
+  - **Found live, 2026-12-09:** once a game begins, the team's page names the game after it. Reading a team's page
+    therefore also reads its league's scoreboard for the day, and a game on there is followed from where it is.
+    After a restart during Detroit at New Jersey the board came back to "NJ 4–1 DET · End of 1st" without moments.
+- **Phase 3 built, 2026-12-09.** The app's Game day page (`#/settings/games`, listed in Settings when the firmware
+  has `games_teams`):
+  - **Teams:** pick a league, then a team from ESPN's list, which the device fetches and streams through a filter
+    (`GET /api/games/teams?league=`; ESPN sends no CORS headers, so the browser can't ask it). Lists run from 25 KB
+    to 1.8 MB (college football's 763 teams); the last three are kept for an hour. Up to three teams, each with its
+    color, league and next game, and Remove. Team names come from each team's page, so they show out of season too.
+  - **While the game is on:** the TV's delay, from "Not behind" to three minutes, with what it's for; spoiler-free;
+    waking, with buddy mode's bedtime rule spelled out.
+  - **Rehearse** from either side, and a note that scores come from ESPN's unofficial scoreboard, without logos.
+  - **Home** has a Game day card: the game on, with Show me for a hidden one, and each team's next game. The status
+    says "A game is on" with the caption, and offers Show me when it is hidden.
+  - `test/app.mjs` follows the Islanders, sets the delay, spoiler-free and waking, and removes them; the rehearsal
+    isn't played there, since it lingers ten minutes over programs' faces.
+
 ## What Buddy does
 
 | When | Face | Caption |

@@ -87,6 +87,13 @@ void team_filter(JsonDocument &filter);
 // as out of season.
 std::optional<Game> read_next(JsonVariantConst page, const League &league);
 
+// The ArduinoJson filter for a league's team list (teams?limit=1000): from 25 KB for a soccer league to 1.8 MB for
+// college football's 763 teams, of which a few dozen bytes each are kept.
+void teams_filter(JsonDocument &filter);
+// The teams in a league's list, sorted by name, each {"id", "abbr", "name", "short", "color"} in `out`: the full name
+// to pick from ("Abilene Christian Wildcats"), the short one as scoreboards show it ("Abilene Chrstn").
+void read_teams(JsonVariantConst list, JsonArray out);
+
 // A recorded game (test/games/*.json) as the polls a scoreboard would have given, the first starting at `start`.
 // Timelines rebuilt from summaries (tools/games_fixtures.py) have no clock text, and a detail only in baseball ("Bot
 // 9th"); games recorded live (tools/games_live.py) have the scoreboard's status names, clock text and details.

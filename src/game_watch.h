@@ -4,6 +4,8 @@
 #pragma once
 #include <ArduinoJson.h>
 
+#include <string>
+
 #include "device_settings.h"
 
 namespace game_watch {
@@ -17,6 +19,11 @@ void configure(const Settings &settings);
 // For GET /api/games and the MCP tool get_games: the teams followed with their next games, the games being shown, and
 // any problem. A spoiler-free game's score and tension are left out until revealed.
 void write(JsonObject out);
+
+// A league's teams, for the app to pick from, as GET /api/games/teams gives them: {"league", "teams": [{"id", "abbr",
+// "name", "short", "color"}]}, by name. Fetched from ESPN (the browser can't ask it) and kept for an hour. Returns
+// false with a reason for people if it couldn't; it can take several seconds.
+bool teams(const std::string &league, std::string &json, std::string &error);
 
 // Shows the scores of spoiler-free games now being shown (the app's Show me). Returns how many there were.
 int reveal();

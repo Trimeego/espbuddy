@@ -1,5 +1,6 @@
 #include "game.h"
 
+#include <algorithm>
 #include <cstdlib>
 
 namespace games {
@@ -186,6 +187,29 @@ void team_filter(JsonDocument &filter) {
   JsonObject t = filter["team"].to<JsonObject>();
   for (const char *k : {"id", "abbreviation", "shortDisplayName", "displayName", "color", "alternateColor"}) t[k] = true;
   event_filter(t["nextEvent"].add<JsonObject>());
+}
+
+void teams_filter(JsonDocument &filter) {
+  filter.clear();
+  JsonObject t = filter["sports"][0]["leagues"][0]["teams"][0]["team"].to<JsonObject>();
+  for (const char *k : {"id", "abbreviation", "displayName", "shortDisplayName", "color"}) t[k] = true;
+}
+
+void read_teams(JsonVariantConst list, JsonArray out) {
+  std::vector<JsonObjectConst> teams;
+  for (JsonObjectConst t : list["sports"][0]["leagues"][0]["teams"].as<JsonArrayConst>())
+    if (t["team"]["id"].is<const char *>() && t["team"]["displayName"].is<const char *>()) teams.push_back(t["team"]);
+  std::sort(teams.begin(), teams.end(), [](JsonObjectConst a, JsonObjectConst b) {
+    return std::string_view(a["displayName"] | "") < std::string_view(b["displayName"] | "");
+  });
+  for (JsonObjectConst t : teams) {
+    JsonObject j = out.add<JsonObject>();
+    j["id"] = t["id"];
+    j["abbr"] = t["abbreviation"];
+    j["name"] = t["displayName"];
+    j["short"] = t["shortDisplayName"] | (t["displayName"] | "");
+    j["color"] = t["color"] | "";
+  }
 }
 
 std::optional<Game> read_next(JsonVariantConst page, const League &league) {

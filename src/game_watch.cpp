@@ -22,6 +22,7 @@
 #include "esp_random.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/idf_additions.h"
+#include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "game.h"
 #include "game_show.h"
@@ -63,6 +64,7 @@ struct Wanted {
 struct Followed {
   Settings::Team team;
   std::optional<games::Game> next;  // its next game, as its page had it
+  std::string name, abbr, color;    // from its page, for when it has no next game
   double check = 0;                 // when to read its page again, Unix seconds
   int retry = 15 * 60;
 };
@@ -192,8 +194,26 @@ void check(Followed &f, double now) {
     return;
   }
   std::optional<games::Game> next = games::read_next(doc.as<JsonVariantConst>(), *league);
+  const std::string name = doc["team"]["shortDisplayName"] | "", abbr = doc["team"]["abbreviation"] | "", color = doc["team"]["color"] | "";
+  doc.clear();
+  // Once a game has begun, the page names the one after it (seen 2026-12-09), so today's scoreboard is read too: a game
+  // on now, after a restart or for a team chosen during it, is followed from where it is.
+  JsonDocument board_filter;
+  games::scoreboard_filter(board_filter);
+  std::string board_error;
+  if (fetch(kApi + f.team.league + "/scoreboard?dates=" + espn_day(now), board_filter, doc, board_error)) {
+    for (games::Game &g : games::read_scoreboard(doc.as<JsonVariantConst>(), *league)) {
+      const bool on = g.phase == games::Phase::live || g.phase == games::Phase::half || g.phase == games::Phase::delay;
+      if (on && g.home_side(f.team.team) && g.start_known) {
+        next = std::move(g);
+        break;
+      }
+    }
+  }
+  doc.clear();
   const std::lock_guard guard(lock);
   f.next = std::move(next);
+  f.name = name, f.abbr = abbr, f.color = color;
   // Once a day, at a random minute of a random hour after it, so Buddies don't all ask at once.
   f.check = now + kDay + static_cast<double>(esp_random() % kHour);
   f.retry = 15 * 60;
@@ -293,6 +313,7 @@ void run(void *) {
       const std::lock_guard guard(lock);
       if (i < followed.size() && followed[i].team == f.team) {
         followed[i].next = f.next, followed[i].check = f.check, followed[i].retry = f.retry;
+        followed[i].name = f.name, followed[i].abbr = f.abbr, followed[i].color = f.color;
       }
     }
     // The scoreboards with followed games, once each.
@@ -337,6 +358,45 @@ const char *phase_name(games::Phase p) {
     case games::Phase::off: return "off";
   }
   return "?";
+}
+
+// A team list asked for by the app, fetched in a task of its own: TLS needs a deep stack, which the web server's task
+// hasn't got. Whichever of the asker and the task finishes last deletes it.
+struct TeamsJob {
+  std::string league, json, error;
+  bool ok = false;
+  SemaphoreHandle_t done = xSemaphoreCreateBinary();
+  std::atomic<int> holders{2};
+  void release() {
+    if (--holders == 0) {
+      vSemaphoreDelete(done);
+      delete this;
+    }
+  }
+};
+std::mutex lists_lock;  // one list at a time
+struct Kept {
+  std::string league, json;
+  double at = 0;
+};
+std::vector<Kept> kept;  // the last few lists
+
+void fetch_teams(void *arg) {
+  TeamsJob *job = static_cast<TeamsJob *>(arg);
+  {
+    JsonDocument filter, doc(&spiram), out(&spiram);
+    games::teams_filter(filter);
+    if (fetch(kApi + job->league + "/teams?limit=1000", filter, doc, job->error)) {
+      out["league"] = job->league;
+      games::read_teams(doc.as<JsonVariantConst>(), out["teams"].to<JsonArray>());
+      doc.clear();
+      if (out["teams"].size() == 0) job->error = "ESPN listed no teams for " + job->league;
+      else serializeJson(out, job->json), job->ok = true;
+    }
+  }
+  xSemaphoreGive(job->done);
+  job->release();
+  vTaskDeleteWithCaps(nullptr);
 }
 
 std::atomic<uint32_t> rehearsal{0};  // the newest; an older one stops at its next step
@@ -388,6 +448,43 @@ void configure(const Settings &s) {
   if (task) xTaskNotifyGive(task);
 }
 
+bool teams(const std::string &league, std::string &json, std::string &error) {
+  if (!games::find_league(league)) {
+    error = "not a league Buddy follows";
+    return false;
+  }
+  const std::lock_guard one(lists_lock);
+  const double now = static_cast<double>(std::time(nullptr));
+  for (const Kept &k : kept)
+    if (k.league == league && now - k.at < kHour) {
+      json = k.json;
+      return true;
+    }
+  if (wifi::address().empty()) {
+    error = "Not connected to Wi-Fi";
+    return false;
+  }
+  TeamsJob *job = new TeamsJob;
+  job->league = league;
+  if (xTaskCreatePinnedToCoreWithCaps(fetch_teams, "game_teams", 16384, job, 1, nullptr, 0, MALLOC_CAP_SPIRAM) != pdPASS) {
+    vSemaphoreDelete(job->done);
+    delete job;
+    error = "there was no memory to ask ESPN";
+    return false;
+  }
+  const bool finished = xSemaphoreTake(job->done, pdMS_TO_TICKS(45000)) == pdTRUE;
+  const bool ok = finished && job->ok;
+  if (ok) json = job->json;
+  else error = finished ? job->error : "ESPN took too long to list the teams";
+  job->release();
+  if (ok) {
+    std::erase_if(kept, [&](const Kept &k) { return k.league == league; });
+    if (kept.size() >= 3) kept.erase(kept.begin());
+    kept.push_back({league, json, now});
+  }
+  return ok;
+}
+
 int reveal() {
   const std::lock_guard guard(lock);
   int n = 0;
@@ -422,24 +519,26 @@ void write(JsonObject out) {
   out["problem"] = why;
   out["source"] = "ESPN, unofficial";
   out["polled_s"] = last_poll > 0 ? static_cast<int64_t>(now - last_poll) : -1;
+  JsonArray leagues = out["leagues"].to<JsonArray>();
+  for (int i = 0; i < games::kLeagueCount; i++) {
+    JsonObject l = leagues.add<JsonObject>();
+    l["path"] = games::kLeagues[i].path;
+    l["name"] = games::kLeagues[i].name;
+  }
   JsonArray teams = out["teams"].to<JsonArray>();
   for (const Settings::Team &t : wanted.teams) {
     JsonObject j = teams.add<JsonObject>();
     j["league"] = t.league;
     j["team"] = t.team;
     const auto f = std::find_if(followed.begin(), followed.end(), [&](const Followed &x) { return x.team == t; });
+    if (f != followed.end() && !f->name.empty()) j["name"] = f->name, j["abbr"] = f->abbr, j["color"] = f->color;
     if (f == followed.end() || !f->next) {
       j["next"] = nullptr;
       continue;
     }
     const games::Game &g = *f->next;
     const bool home = g.home.id == t.team;
-    const games::Team &ours = home ? g.home : g.away, &theirs = home ? g.away : g.home;
-    j["name"] = ours.name;
-    j["abbr"] = ours.abbr;
-    char color[8];
-    std::snprintf(color, sizeof color, "%06lx", static_cast<unsigned long>(ours.color));
-    j["color"] = color;
+    const games::Team &theirs = home ? g.away : g.home;
     JsonObject n = j["next"].to<JsonObject>();
     n["id"] = g.id;
     n["vs"] = theirs.name;

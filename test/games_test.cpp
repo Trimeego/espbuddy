@@ -390,6 +390,18 @@ void live() {
     JsonDocument empty;
     CHECK(!deserializeJson(empty, R"({"team":{"id":"12","nextEvent":[]}})") && !read_next(empty.as<JsonVariantConst>(), *find_league("hockey/nhl")));
   }
+  {  // A league's team list, through the filter, by name.
+    JsonDocument filter, doc, out;
+    teams_filter(filter);
+    CHECK(!deserializeJson(doc, slurp("test/games/teams_eng.json"), DeserializationOption::Filter(filter), DeserializationOption::NestingLimit(kNesting)));
+    JsonArray teams = out.to<JsonArray>();
+    read_teams(doc.as<JsonVariantConst>(), teams);
+    CHECK(teams.size() == 20 && teams[0]["name"] == "AFC Bournemouth" && teams[0]["id"] == "349" && teams[0]["abbr"] == "BOU");
+    CHECK(teams[0]["short"] == "Bournemouth" && teams[0]["color"] == "f42727");
+    bool sorted = true;
+    for (size_t i = 1; i < teams.size(); i++) sorted &= std::string(teams[i - 1]["name"] | "") <= std::string(teams[i]["name"] | "");
+    CHECK(sorted);
+  }
   {  // Soccer: the clock counts up past 45 minutes, "HT" is halftime, "FT" the final.
     JsonDocument doc;
     CHECK(!deserializeJson(doc, slurp("test/games/ucl_live.json")));

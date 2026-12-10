@@ -28,6 +28,7 @@
 #include "saved.h"
 #include "self_update.h"
 #include "settings.h"
+#include "game.h"
 #include "game_watch.h"
 #include "sky_show.h"
 #include "sky_watch.h"
@@ -336,6 +337,20 @@ esp_err_t get_games(httpd_req_t *request) {
   JsonDocument body;
   game_watch::write(body.to<JsonObject>());
   return send(request, "200 OK", body);
+}
+
+// A league's teams for the app to pick from: GET /api/games/teams?league=hockey/nhl.
+esp_err_t get_games_teams(httpd_req_t *request) {
+  char query[96] = {}, league[64] = {};
+  if (httpd_req_get_url_query_str(request, query, sizeof query) != ESP_OK || httpd_query_key_value(query, "league", league, sizeof league) != ESP_OK)
+    return fail(request, "400 Bad Request", "invalid", "say which league: ?league=hockey/nhl", "league");
+  std::string path = league;
+  for (size_t at; (at = path.find("%2F")) != std::string::npos || (at = path.find("%2f")) != std::string::npos;) path.replace(at, 3, "/");
+  std::string json, error;
+  if (!games::find_league(path)) return fail(request, "400 Bad Request", "invalid", "not a league Buddy follows", "league");
+  if (!game_watch::teams(path, json, error)) return fail(request, "502 Bad Gateway", "unavailable", error, "");
+  httpd_resp_set_type(request, "application/json");
+  return httpd_resp_send(request, json.data(), static_cast<ssize_t>(json.size()));
 }
 
 // Spoiler-free mode's Show me: the scores of the games being shown, from now on.
@@ -755,6 +770,7 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_POST, "/api/sky/rehearse", post_sky_rehearse},
       {HTTP_POST, "/api/games/rehearse", post_games_rehearse},
       {HTTP_GET, "/api/games", get_games},
+      {HTTP_GET, "/api/games/teams", get_games_teams},
       {HTTP_POST, "/api/games/reveal", post_games_reveal},
       {HTTP_POST, "/api/sleep", sleep_or_wake},
       {HTTP_DELETE, "/api/sleep", sleep_or_wake},
