@@ -75,7 +75,7 @@ curl http://espbuddy.local/api/state
 }
 ```
 
-`source` says what is driving the face: `message` while a caller's face or words show, `show` during the demo reel, `happening` while something in the [sky](#sky) shows, `weather` while a weather reaction is the resting face, and `idle` otherwise. `caller` stays after a timed face ends, so `source` is the way to tell whether a caller is still using the display.
+`source` says what is driving the face: `message` while a caller's face or words show, `show` during the demo reel, `happening` while something in the [sky](#sky) or a [game](#game-day) shows, `weather` while a weather reaction is the resting face, and `idle` otherwise. `caller` stays after a timed face ends, so `source` is the way to tell whether a caller is still using the display.
 
 `buddy` is buddy mode's part of the day: `morning`, `day`, `afternoon`, `evening` or `night`, and `null` while buddy mode is off or the local time is unknown. While it is on, `state` can be its own: `happy` in the morning and `sleepy` before bed while nobody is using the display, and its reactions to touch while `playing` is true. `requested_state` stays what a program asked for.
 
@@ -85,7 +85,7 @@ curl http://espbuddy.local/api/state
 
 `focus` is `null` unless [focus time](#focus-time) is on.
 
-`happening` is the one showing, or else the next one the device knows of, and `null` when there is none: `{"id": "sky:iss", "caller": "Sky", "phase": "before", "showing": true, "starts_s": 212, "ends_s": 458}`. `phase` is `waiting` until its lead-in, `before` during it, `during`, then `after` while it lingers. `showing` says whether it is on the display, as it isn't while a program's face is fresh or Buddy sleeps. `starts_s` and `ends_s` count from now, negative once passed; `ends_s` is `null` if no end is known. `moments_waiting` counts short moments queued to show next.
+`happening` is the one showing, or else the next one the device knows of, and `null` when there is none: `{"id": "sky:iss", "caller": "Sky", "phase": "before", "showing": true, "starts_s": 212, "ends_s": 458}`. A game's id is `game:` and its ESPN id, and its caller `Game day`. `phase` is `waiting` until its lead-in, `before` during it, `during`, then `after` while it lingers. `showing` says whether it is on the display, as it isn't while a program's face is fresh or Buddy sleeps. `starts_s` and `ends_s` count from now, negative once passed; `ends_s` is `null` if no end is known. `moments_waiting` counts short moments queued to show next.
 
 `weather` is `null` until the weather is known. While `reacting`, `state` is the character's weather reaction and `requested_state` is still what was asked for.
 
@@ -159,6 +159,68 @@ curl -X POST --json '{"what":"sun","facing":"NW"}' http://espbuddy.local/api/sky
 ```
 
 It answers `{"starts_s": 10, "seconds": 60}`, `400` for a wrong `what` or `facing`, and `423` during focus time.
+
+## Game day
+
+With up to three teams in the `games_teams` setting, Buddy follows their games: it counts down to each, wears the team's colors, reacts to every score and to the result. The [guide](guide.md#game-day) says what it shows and when. Scores come from ESPN's public scoreboard, which is unofficial and undocumented: it can change or stop at any time.
+
+```sh
+curl http://espbuddy.local/api/games
+```
+
+```json
+{
+  "enabled": true, "delay_s": 0, "spoilers": false, "wake": true, "problem": "", "source": "ESPN, unofficial", "polled_s": 4,
+  "leagues": [{"path": "football/nfl", "name": "NFL"}, {"path": "hockey/nhl", "name": "NHL"}],
+  "teams": [{"league": "hockey/nhl", "team": "8", "name": "Kings", "abbr": "LA", "color": "121212",
+             "next": {"id": "401892893", "vs": "Sharks", "home": true, "starts_s": -8818, "start_known": true}}],
+  "games": [{"id": "401892893", "league": "hockey/nhl", "team": "8", "ours": "Kings", "theirs": "Sharks", "home": true,
+             "phase": "live", "hidden": false, "when": "P3 11:34", "score": [4, 2], "detail": "11:34 - 3rd", "tension": 0.58}]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `enabled` | Whether any team is chosen |
+| `delay_s`, `spoilers`, `wake` | The settings `games_delay`, `games_spoilers` and `games_wake` |
+| `problem` | Why it isn't working, such as "No team is chosen", "Not connected to Wi-Fi", or what went wrong asking ESPN; `""` when all is well |
+| `polled_s` | Seconds since a game was last polled, `-1` if none has been |
+| `leagues` | Every league Buddy can follow: its `path`, used in `games_teams`, and its name. There are fifteen, from five sports |
+| `teams` | The teams chosen, in order, with their short name, abbreviation and color once their page has been read. `next` is the team's next game, or the one on now: its ESPN id, the other team, whether ours is at home, when it starts in seconds from now (negative once begun), and `start_known`, false while ESPN says the time is to be decided. `null` when there is none, as out of season |
+| `games` | The games being shown, as the TV shows them: behind `games_delay`. `phase` is `pre`, `live`, `halftime`, `delay` (stopped, as for rain), `final` or `off` (postponed, cancelled or suspended). `when` is the time in the game while it is live, as captions give it. `score` is ours, then theirs. `detail` is ESPN's own status line. `tension`, from 0 to 1, is how close and late the game is: it drives the face. While `hidden` (spoiler-free), `score`, `detail` and `tension` are left out |
+
+A team's page is read once a day, at a random minute, and half an hour after each game. A game is polled every 30 seconds from 11 minutes before it starts until it ends, and never otherwise.
+
+To pick teams, a program can ask for a league's list. The device fetches it from ESPN, keeps the last three lists for an hour, and answers in a few seconds, or up to 45 for college football's 763 teams:
+
+```sh
+curl 'http://espbuddy.local/api/games/teams?league=hockey/nhl'
+```
+
+```json
+{"league": "hockey/nhl", "teams": [{"id": "25", "abbr": "ANA", "name": "Anaheim Ducks", "short": "Ducks", "color": "fc4c02"}]}
+```
+
+`name` is the full name to pick from, `short` the one captions use, and `id` goes in `games_teams`. It answers `400` for a league Buddy doesn't follow, and `502` with the reason if ESPN couldn't be asked.
+
+```sh
+curl -X PATCH --json '{"games_teams":[{"league":"hockey/nhl","team":"25"}],"games_delay":45}' http://espbuddy.local/api/settings
+```
+
+In spoiler-free mode, **Show me** reveals the scores of the games being shown, from then on; a finished game's result plays as it would have. It answers how many games it revealed:
+
+```sh
+curl -X POST http://espbuddy.local/api/games/reveal   # {"revealed": 1}
+```
+
+To see what Buddy does, rehearse: a real game, Houston's overtime comeback against Baltimore, replayed in about three minutes after 10 seconds of anticipation, with team colors. `{"side": "away"}` cheers for Baltimore, who lose. It needs no team, shows over programs' faces like a real game, then lingers on the result for ten minutes.
+
+```sh
+curl -X POST http://espbuddy.local/api/games/rehearse
+curl -X POST --json '{"side":"away"}' http://espbuddy.local/api/games/rehearse
+```
+
+It answers `{"starts_s": 10, "seconds": 786}`, the rehearsal's length with its linger, `400` for another `side`, and `423` during focus time.
 
 ## Put it to sleep
 
@@ -293,6 +355,10 @@ curl -X PATCH --json '{"brightness":60,"default_character":"alley_cat"}' http://
 | `sky_facing` | The way the screen faces: `N`, `NE`, `E`, `SE`, `S`, `SW`, `W` or `NW`, so the eyes can look left or right toward a pass. `""`, the default, if not known; the caption still gives the compass direction |
 | `sky_min_height` | Only passes climbing at least this many degrees above the horizon are shown: 10 to 80, 25 by default |
 | `sky_wake` | `true` to wake Buddy from idle sleep or buddy mode's night for passes and sky events. Off by default. Closed eyes and dozing are never woken |
+| `games_teams` | The teams whose [games](#game-day) Buddy follows: up to three `{"league": "hockey/nhl", "team": "25"}`, none twice, with a league path from `GET /api/games` and a team id from `GET /api/games/teams`. `[]`, the default, follows none, and nothing is fetched |
+| `games_delay` | How far behind the TV is, 0 to 180 seconds: every reaction waits this long. 0 by default |
+| `games_spoilers` | `true` for spoiler-free: no scores or score reactions until [Show me](#game-day). Off by default |
+| `games_wake` | `true` to wake Buddy from idle sleep for a game, and from buddy mode's night for one starting before bedtime. On by default. Closed eyes and dozing are never woken |
 | `auto_update` | `false` to stop installing new releases by itself at night. On by default. It still checks, and [`/api/update/install`](#updates) installs |
 | `update_manifest` | Another release manifest to check, `http` or `https`, for trying a pre-release. `""`, the default, follows the latest release. What it points to must still be signed |
 
@@ -417,6 +483,7 @@ On a Mac, Claude Desktop then needs the Local Network permission: see [If your p
 | `get_catalog` | Every state by group, with its aliases and their own intensities, and every gesture with its length |
 | `list_characters` | Each character's `id`, `name` and `blurb` |
 | `get_sky` | What's in the sky over Buddy, in words: the next space-station passes, the next meteor shower or eclipse, the moon, or why the sky is off |
+| `get_games` | The user's teams' games, in words: any game on, with its score, time and how tense it is, then each team's next game. A spoiler-free game's score stays hidden, and the agent is asked not to look it up. Also as `GET /api/games` |
 | `check_for_updates` | Whether a newer release is out, and whether it installs by itself at night |
 | `install_update` | Installs the latest release now, only when the user asks |
 

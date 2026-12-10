@@ -40,7 +40,7 @@ constexpr char kApi[] = "https://site.api.espn.com/apis/site/v2/sports/";
 constexpr int kHour = 3600, kDay = 24 * kHour;
 constexpr double kPoll = 30;                  // seconds between a game's polls (durable decision 7)
 constexpr int kFirstCheck = 60;               // after starting: a restart loop must not hammer ESPN
-constexpr double kMissing = 300;              // a game missing from its scoreboard this long is no longer followed
+constexpr double kMissing = 300;              // a game ESPN no longer lists, or knows (404), this long is no longer followed
 constexpr double kGiveUp = 8 * kHour;         // after its start, a game that never ends is given up
 constexpr double kNeverStarted = 3 * kHour;   // after its start, a game still to begin is given up
 constexpr double kAfterGame = 30 * 60;        // the team's page is read again this long after its game, for the next one
@@ -118,7 +118,8 @@ struct Reader {
   }
 };
 
-bool fetch(const std::string &url, const JsonDocument &filter, JsonDocument &doc, std::string &error) {
+// `missing`, if given, is set when ESPN answers 404: it knows no such event.
+bool fetch(const std::string &url, const JsonDocument &filter, JsonDocument &doc, std::string &error, bool *missing = nullptr) {
   const std::string agent = std::string("ESPBuddy/") + esp_app_get_description()->version;
   esp_http_client_config_t config = {};
   config.url = url.c_str();
@@ -138,6 +139,7 @@ bool fetch(const std::string &url, const JsonDocument &filter, JsonDocument &doc
     error = "ESPN didn't answer";
   } else if (const int status = esp_http_client_get_status_code(client); status != 200) {
     error = "ESPN answered " + std::to_string(status);
+    if (missing && status == 404) *missing = true;
   } else {
     Reader reader{client};
     const DeserializationError e = deserializeJson(doc, reader, DeserializationOption::Filter(filter), DeserializationOption::NestingLimit(games::kNesting));
@@ -227,25 +229,27 @@ bool due(const Followed &f, double now) {
   return now >= f.next->start - game_show::kLead - 60 && now < f.next->start + kGiveUp;
 }
 
-// Polls one league's scoreboard for its day, and follows the teams' games in it. Called without `lock`.
-void poll(const std::string &league_path, const std::string &day, const Wanted &w, double now) {
+// Polls one game, as scoreboard/{id}: 10 to 30 KB, where its day's scoreboard can reach 880 KB (college football's
+// rivalry Saturday, measured 2026-12-09). Follows the teams in it. Called without `lock`.
+void poll(const std::string &league_path, const std::string &event, const Wanted &w, double now) {
   const games::League *league = games::find_league(league_path);
   if (!league) return;
   JsonDocument filter, doc(&spiram);
-  games::scoreboard_filter(filter);
+  games::event_filter(filter);
   std::string error;
-  const bool ok = fetch(kApi + league_path + "/scoreboard?dates=" + day, filter, doc, error);
-  std::vector<games::Game> games = ok ? games::read_scoreboard(doc.as<JsonVariantConst>(), *league) : std::vector<games::Game>{};
-  ESP_LOGI(kTag, "%s %s: %s, %u games; internal memory free %u, least %u", league_path.c_str(), day.c_str(), ok ? "read" : error.c_str(),
-           static_cast<unsigned>(games.size()), static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)),
-           static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)));
+  bool missing = false;
+  const bool read = fetch(kApi + league_path + "/scoreboard/" + event, filter, doc, error, &missing);
+  const bool ok = read || missing;  // a 404 is an answer: the game is gone, as when a day's scoreboard no longer lists it
+  std::optional<games::Game> polled = read ? games::read_one(doc.as<JsonVariantConst>(), *league) : std::nullopt;
+  ESP_LOGI(kTag, "%s %s: %s; internal memory free %u, least %u", league_path.c_str(), event.c_str(), read ? "read" : error.c_str(),
+           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL)), static_cast<unsigned>(heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL)));
   doc.clear();
   const std::lock_guard guard(lock);
   last_poll = now;
   if (!ok) problem = error;
   else problem.clear();
   for (Followed &f : followed) {
-    if (f.team.league != league_path || !due(f, now) || espn_day(f.next->start) != day) continue;
+    if (f.team.league != league_path || !due(f, now) || f.next->id != event) continue;
     const std::string id = f.next->id;
     auto it = live.find(id);
     if (it == live.end()) {
@@ -256,8 +260,8 @@ void poll(const std::string &league_path, const std::string &day, const Wanted &
     Live &l = it->second;
     if (l.done || l.team != f.team.team) continue;  // two followed teams meeting: the first one's side
     if (!ok) continue;  // a failed poll changes nothing; the game is given up only kGiveUp after its start
-    const auto g = std::find_if(games.begin(), games.end(), [&](const games::Game &x) { return x.id == id; });
-    if (g == games.end()) {
+    const games::Game *g = polled && polled->id == id ? &*polled : nullptr;
+    if (!g) {
       if (now - l.seen > kMissing) l.done = true, l.held.clear(), forget(id), finished.insert(id), f.check = now + kAfterGame;
       continue;
     }
@@ -316,14 +320,14 @@ void run(void *) {
         followed[i].name = f.name, followed[i].abbr = f.abbr, followed[i].color = f.color;
       }
     }
-    // The scoreboards with followed games, once each.
+    // The followed games due, once each: two followed teams meeting are one game.
     std::set<std::pair<std::string, std::string>> boards;
     {
       const std::lock_guard guard(lock);
       for (const Followed &f : followed)
-        if (due(f, now)) boards.insert({f.team.league, espn_day(f.next->start)});
+        if (due(f, now)) boards.insert({f.team.league, f.next->id});
     }
-    for (const auto &[league, day] : boards) poll(league, day, w, now);
+    for (const auto &[league, event] : boards) poll(league, event, w, now);
     // What the TV shows by now, and the games done with.
     double wake_in = kHour;
     {

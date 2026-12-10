@@ -175,6 +175,13 @@ void scoreboard_filter(JsonDocument &filter) {
   event_filter(filter["events"].add<JsonObject>());
 }
 
+void event_filter(JsonDocument &filter) {
+  filter.clear();
+  event_filter(filter.to<JsonObject>());
+}
+
+std::optional<Game> read_one(JsonVariantConst event, const League &league) { return read_event(event.as<JsonObjectConst>(), league); }
+
 std::vector<Game> read_scoreboard(JsonVariantConst scoreboard, const League &league) {
   std::vector<Game> out;
   for (JsonObjectConst e : scoreboard["events"].as<JsonArrayConst>())

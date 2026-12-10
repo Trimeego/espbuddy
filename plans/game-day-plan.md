@@ -179,6 +179,22 @@ designed together.
     - On the board, a rehearsal with 70 seconds of focus came back to "While you focused: HOU 13–20 BAL · Q3 0:00".
     - A long program face doesn't hold a game back (`over_programs`), so it needs no catch-up.
 
+- **Phase 5 built, 2026-12-09.** Docs, measurements, and one change they called for.
+  - **Docs:** the guide's Game day section (and `team_colors` under Palette, and the checklist's exception),
+    `docs/api.md` (`GET /api/games`, `/api/games/teams`, `/reveal`, `/rehearse`, the four settings, `get_games`, a
+    game in `happening`), the README, decision 0009 and the TRD's decision 47.
+  - **Network:** ESPN's day scoreboards measured 880 KB (college football's rivalry Saturday), 301 KB (MLB), 235 KB
+    (NFL Sunday), 188 KB (NHL Saturday). Polling those every 30 seconds would cost up to 370 MB a game. A game alone,
+    `scoreboard/{id}`, is 10 to 31 KB and the same object: 20 games in ten leagues, before, during and after play,
+    read field for field the same, and a live NHL game was as fresh or fresher there. So `src/game_watch` now polls
+    each game alone (`games::event_filter`, `games::read_one`), counts ESPN's 404 as the game gone, and still reads
+    the day's scoreboard once a day with each team's page. `test/games/events_one.json` keeps four pairs.
+  - **Memory:** the largest day's scoreboard takes at most 88 KB filtered (host-measured; PSRAM, once a day), one game
+    5 KB. On the board, the least free internal memory stayed above 20 KB following Los Angeles against San Jose one
+    game at a time; the college basketball team list brought it to 8.8 KB once. Nothing failed.
+  - **On the board:** build 9026f1b5 followed Kings–Sharks live one game at a time, polling every 30 seconds, through a goal each way (4–1 to 4–2, then 5–2).
+  - **Not built,** and said so in decision 0009: `POST /api/happenings` and `games::Source` with fallbacks.
+
 ## What Buddy does
 
 | When | Face | Caption |
@@ -212,7 +228,7 @@ sky events do (durable decision 4).
    - Leagues with their own public feeds, the NHL (`api-web.nhle.com`) and MLB (`statsapi.mlb.com`), can be second
      adapters if ESPN stops working. Keyed services (football-data.org, API-Football) need an owner's key and come later.
 3. **Programs can be the source too.** `POST /api/happenings` takes a game state from anywhere: a script, Home Assistant,
-   a league's own feed. The device's own fetching is a convenience, not the only way in.
+   a league's own feed. The device's own fetching is a convenience, not the only way in. Not built in the first release (decision 0009).
 4. **Games are happenings, so they follow the layer's rules.** Focus time blocks everything; `help` and `error` aren't
    covered. A game shows over programs' fresh faces and holds (`over_programs`), decided 2026-12-08: agents send a face
    a minute, and a game would otherwise show only its moments.
@@ -225,9 +241,11 @@ sky events do (durable decision 4).
    `games_delay` (0–180 s), holds every reaction back by that much so Buddy doesn't cheer before the TV shows the goal.
 6. **Spoiler-free mode.** For someone recording the game: Buddy shows no scores and no reactions until the owner taps
    *Show me*. The pregame anticipation still plays, without a result.
-7. **Poll only during games.** The schedule is checked once a day with spread, like updates. A game's league scoreboard
-   is polled every 30 seconds from 10 minutes before the start until the game is final, and never otherwise. That's
-   about 300 requests a game (25 to 75 MB, depending on the league's scoreboard size), each parsed through an ArduinoJson filter so only the needed fields reach memory.
+7. **Poll only during games.** The schedule is checked once a day with spread, like updates. A game is polled every 30
+   seconds from 10 minutes before the start until the game is final, and never otherwise, each reply parsed through an
+   ArduinoJson filter so only the needed fields reach memory. Changed 2026-12-09 (phase 5): the game alone
+   (`scoreboard/{id}`, 10 to 31 KB) instead of its day's scoreboard, which reached 880 KB. About 400 requests and 5 to
+   12 MB a game; see decision 0009.
 8. **Tension is computed, not fetched.** A small model per sport turns score margin and time left into a tension from 0
    to 1: a one-score game in the last minutes is near 1, a blowout near 0. It drives the face's intensity.
 
@@ -303,9 +321,9 @@ source choice, measurements (memory while parsing the largest scoreboard, networ
 
 | Risk | Plan |
 |---|---|
-| ESPN changes or blocks the unofficial API | One adapter behind `games::Source`; `POST /api/happenings` as the open way in; NHL and MLB official feeds as fallbacks; the problem shown in `GET /api/games` and the app |
+| ESPN changes or blocks the unofficial API | ESPN read only in `lib/games` and `src/game_watch.cpp`; the problem shown in `GET /api/games` and the app. Not built: `POST /api/happenings` and the NHL and MLB feeds as fallbacks (decision 0009) |
 | Using ESPN's data without terms | Personal, low-volume use, polled only during a followed team's games; no logos; said plainly in the docs and app. Revisit before promoting the feature widely |
-| A 330 KB response exhausts memory | Streamed through an ArduinoJson filter in PSRAM, measured in phase 2; the schedule fetched at most daily |
+| A 330 KB response exhausts memory | Streamed through an ArduinoJson filter in PSRAM: 88 KB at most for the largest day's scoreboard (880 KB), read once a day; 5 KB for one game |
 | Buddy spoils the game | `games_delay` and spoiler-free mode (durable decisions 5 and 6) |
 | Game faces fight with agents' faces | A game shows over them (decided 2026-12-08); `help` and `error` still win, and agents' faces return when it ends |
-| Polling every 30 seconds costs too much | Only during a followed game; about 300 requests and 25 to 75 MB a game, measured and documented |
+| Polling every 30 seconds costs too much | Only during a followed game, and the game alone: about 400 requests and 5 to 12 MB a game, measured 2026-12-09 |

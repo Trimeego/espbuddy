@@ -81,6 +81,12 @@ DeserializationError parse_scoreboard(JsonDocument &doc, Input &&input) {
 // The games in a scoreboard, in its order. Events it can't read are skipped.
 std::vector<Game> read_scoreboard(JsonVariantConst scoreboard, const League &league);
 
+// One game, as scoreboard/{id} gives it: the same event as in its day's scoreboard (checked 2026-12-09 on 20 games in
+// ten leagues, before, during and after play), from about 10 to 30 KB where a day's scoreboard reaches 880 KB. Live
+// games are polled this way.
+void event_filter(JsonDocument &filter);
+std::optional<Game> read_one(JsonVariantConst event, const League &league);
+
 // The ArduinoJson filter for a team's page (teams/{id}), for its next game: about 20 KB unfiltered.
 void team_filter(JsonDocument &filter);
 // The team's next game from its page, as a scoreboard shows it, with this team's colors. Nothing if the page has none,

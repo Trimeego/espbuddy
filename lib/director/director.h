@@ -241,7 +241,7 @@ class Director {
     bool summary = false;
   };
   std::vector<Moment> moments_;  // the first shows next
-  void sum_up(const std::string &id, const happening::Face &summary, double now);  // in place of its moments waiting
+  void sum_up(const std::string &id, const happening::Face &summary);  // in place of its moments waiting
   std::string missed_ = "While you were away";  // what kept moments waiting, for summaries
   std::optional<double> away_from_;             // since when moments couldn't show
   struct Tail {

@@ -536,7 +536,7 @@ void Director::lend_looks(double now) {
   else lend(tail_->look, tail_->id);
 }
 
-void Director::sum_up(const std::string &id, const happening::Face &summary, double now) {
+void Director::sum_up(const std::string &id, const happening::Face &summary) {
   std::erase_if(moments_, [&](const Moment &m) { return m.id == id && m.since < 0; });
   happening::Face face = summary;
   for (size_t at; (at = face.caption.find("{away}")) != std::string::npos;) face.caption.replace(at, 6, missed_);
@@ -567,7 +567,7 @@ bool Director::show_happening(double now) {
     if (!it->h.look.isNull() && it->h.look_tail > 0 && it->h.ends) tail_ = Tail{it->h.look, it->h.id, *it->h.ends + it->h.linger + it->h.look_tail};
     if (it->h.catch_up && !it->after_seen && it->h.linger > 0 && !it->h.after.caption.empty()) {
       if (it->h.summary) {
-        sum_up(it->h.id, *it->h.summary, now);
+        sum_up(it->h.id, *it->h.summary);
       } else {
         happening::Face face = it->h.after;
         face.caption = caption_for(face.caption, &it->h, now);
@@ -597,7 +597,7 @@ bool Director::show_happening(double now) {
       const std::string id = moments_.front().id;
       for (const Followed &f : happenings_)
         if (f.h.id == id && f.h.summary) {
-          sum_up(id, *f.h.summary, now);
+          sum_up(id, *f.h.summary);
           break;
         }
     }

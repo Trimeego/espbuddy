@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -412,6 +413,40 @@ void live() {
   }
 }
 
+// A live game is polled as scoreboard/{id}, one event alone: it must read as the same game its day's scoreboard gives.
+// Each pair was fetched together on 2026-12-09: hockey live, football before, soccer and baseball after.
+void one_event() {
+  JsonDocument pairs;
+  CHECK(!deserializeJson(pairs, slurp("test/games/events_one.json"), DeserializationOption::NestingLimit(kNesting + 2)));
+  CHECK(pairs.size() == 4);
+  std::set<Phase> phases;
+  for (JsonVariantConst p : pairs.as<JsonArrayConst>()) {
+    const League &league = *find_league(p["league"] | "");
+    std::string day_text, event_text;
+    serializeJson(p["day"], day_text);
+    serializeJson(p["event"], event_text);
+    JsonDocument day, filter, event;
+    CHECK(!parse_scoreboard(day, day_text));
+    event_filter(filter);
+    CHECK(!deserializeJson(event, event_text, DeserializationOption::Filter(filter), DeserializationOption::NestingLimit(kNesting)));
+    const std::vector<Game> board = read_scoreboard(day.as<JsonVariantConst>(), league);
+    const std::optional<Game> one = read_one(event.as<JsonVariantConst>(), league);
+    CHECK(board.size() == 1 && one);
+    if (board.size() != 1 || !one) continue;
+    const Game &a = board[0], &b = *one;
+    phases.insert(b.phase);
+    CHECK(a.id == b.id && a.phase == b.phase && a.detail == b.detail && a.clock_text == b.clock_text && a.clock == b.clock);
+    CHECK(a.period == b.period && a.regulation == b.regulation && a.half == b.half && a.start == b.start && a.start_known == b.start_known);
+    CHECK(a.home_score == b.home_score && a.away_score == b.away_score);
+    for (auto [x, y] : {std::pair{&a.home, &b.home}, std::pair{&a.away, &b.away}})
+      CHECK(x->id == y->id && x->abbr == y->abbr && x->name == y->name && x->color == y->color && x->alt == y->alt);
+  }
+  CHECK(phases == (std::set<Phase>{Phase::pre, Phase::live, Phase::final}));
+  JsonDocument nothing;  // ESPN's answer for an id it doesn't know is a 404 with a message, no event
+  CHECK(!deserializeJson(nothing, R"({"code":404,"message":"No event found for eventId: 1"})"));
+  CHECK(!read_one(nothing.as<JsonVariantConst>(), *find_league("hockey/nhl")));
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -424,6 +459,7 @@ int main(int argc, char **argv) {
   awkward();
   tensions();
   live();
+  one_event();
   std::printf("games: %d failures\n", failures);
   return failures ? 1 : 0;
 }
