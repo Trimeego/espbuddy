@@ -102,6 +102,14 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
     warnings.push_back({"hold_ms", (holder_.empty() ? std::string("Someone") : holder_) + " is holding the display, so this shows when they let go"});
     return {};
   }
+  // The same message again, such as a client restating an agent's face every few minutes, is not news: it would change
+  // nothing on the display, so it neither wakes Buddy nor counts as use, and idle sleep and night installs still come.
+  // A gesture, duration_ms, speak or hold_ms makes a message an event of its own, so it always applies.
+  const bool event = !message["gesture"].isNull() || !message["duration_ms"].isNull() || !message["speak"].isNull() ||
+                     !message["hold_ms"].isNull();
+  std::string said;
+  if (!event) serializeJson(message, said);
+  if (!event && said == last_said_) return {};
   // From here on, the message always applies.
   if (focus_.phase == Focus::celebrating && !focus_blocks(now)) focus_.phase = Focus::none;
   stop_demo();
@@ -189,6 +197,7 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
     wear(look);
   }
   shown_ = std::move(next);
+  last_said_ = std::move(said);
   last_message_ = last_active_ = now;
   play_.until = 0;  // a message wins over touch play
   show(now);
@@ -780,6 +789,7 @@ void Director::start_focus(double seconds, std::string caption, double now) {
   play_.until = 0;
   focus_ = {Focus::focusing, now, now + seconds, 0, std::move(caption)};
   shown_ = start(find_state("focused"), now);
+  last_said_.clear();  // focus time takes the face, so the next message applies after it, repeated or not
   shown_.caller = "Focus time";
   shown_.stay_awake = true;  // idle and night sleep would blank the countdown
   shown_.caption = focus_words(now);
@@ -911,6 +921,7 @@ bool Director::touch_toys(double now) {
 
 void Director::wake(double now) {
   shown_ = start(find_state("neutral"), now);
+  last_said_.clear();  // the message's face is gone, so the next one applies, repeated or not
   wear(look_);
   last_active_ = now;
   asleep_ = false;

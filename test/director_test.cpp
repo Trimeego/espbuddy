@@ -228,9 +228,9 @@ void sleeping() {
     d.send(tired).wait(5000);
     CHECK(d.get("asleep") == "true");
   }
-  // Escalation starts over after a sleep.
-  const char *ramp = R"({"state":"curious","intensity":0.5,"escalate":true})";
-  d.send(ramp).wait(901).send(ramp);
+  // Escalation starts over after a sleep, for a new message (the same one again leaves it asleep: see repeats).
+  d.send(R"({"state":"curious","intensity":0.5,"escalate":true})").wait(901);
+  d.send(R"({"state":"curious","intensity":0.5,"escalate":true,"caption":"Again"})");
   CHECK(d.get("intensity") == "0.5");
 
   // A demo wakes it, and it does not sleep during one.
@@ -609,8 +609,12 @@ void buddy_old_faces() {
   d.director.set_clock(10 * 60);
   d.send(R"({"state":"focused","caller":"Agent"})").wait(10 * 60);
   CHECK(d.get("requested_state") == "focused");
-  d.send(R"({"state":"focused","caller":"Agent"})").wait(10 * 60);
-  CHECK(d.get("requested_state") == "focused");  // sent again, so not old
+  d.send(R"({"state":"focused","caller":"Agent"})").wait(6 * 60);
+  CHECK(d.get("requested_state") == "neutral");  // the same message again is not news, so the face is still old
+  d.send(R"({"state":"focused","caller":"Agent"})");
+  CHECK(d.get("requested_state") == "neutral");  // nor does it bring the old face back
+  d.send(R"({"state":"focused","caller":"Agent","caption":"Still at it"})").wait(10 * 60);
+  CHECK(d.get("requested_state") == "focused");  // something new, so not old
   d.wait(6 * 60);
   CHECK(d.get("requested_state") == "neutral" && d.get("caller") == "Agent" && d.get("asleep") == "false");
   // A face with duration_ms keeps its whole time, then its `then`.
@@ -1506,7 +1510,50 @@ void game_day_live() {
 
 }  // namespace
 
+// A client that sends the same face again every couple of minutes, as Talaria does for a working agent, must not keep
+// Buddy awake: only a message that changes something counts as use.
+void repeats() {
+  Device d;
+  d.director.set_idle(900);
+  const char *focused = R"({"state":"focused","caller":"Talaria"})";
+  for (int i = 0; i < 10; i++) d.send(focused).wait(120);
+  CHECK(d.get("asleep") == "true" && d.get("requested_state") == "focused");
+  CHECK(std::stod(d.get("last_message_ms")) > 1000000);  // the repeats are not counted as messages either
+  d.send(focused);
+  CHECK(d.get("asleep") == "true");  // nor do they wake it
+
+  // A gesture makes it an event, which always applies.
+  d.send(R"({"state":"focused","caller":"Talaria","gesture":"nod"})");
+  CHECK(d.get("asleep") == "false" && d.get("requested_state") == "focused");
+  for (int i = 0; i < 10; i++) d.send(focused).wait(120);
+  CHECK(d.get("asleep") == "true");
+
+  // A changed face wakes it, as before.
+  const char *thinking = R"({"state":"thinking","caller":"Talaria"})";
+  d.send(thinking);
+  CHECK(d.get("asleep") == "false" && d.get("requested_state") == "thinking");
+  for (int i = 0; i < 10; i++) d.send(thinking).wait(120);
+  CHECK(d.get("asleep") == "true");
+
+  // A tap wakes it to neutral, so the agent's face is gone and the next message brings it back.
+  tap(d);
+  CHECK(d.get("asleep") == "false" && d.get("requested_state") == "neutral");
+  d.send(thinking);
+  CHECK(d.get("requested_state") == "thinking");
+
+  // Another program's face in between makes it news again.
+  d.send(R"({"state":"happy","caller":"Me"})").send(thinking);
+  CHECK(d.get("requested_state") == "thinking" && d.get("caller") == "Talaria");
+
+  // After focus time, the agent's face comes back with its next message.
+  d.director.start_focus(60, "", d.now);
+  d.wait(61).wait(30);
+  d.send(thinking);
+  CHECK(d.get("requested_state") == "thinking");
+}
+
 int main() {
+  repeats();
   game_day();
   game_day_live();
   sky_at_rest();
