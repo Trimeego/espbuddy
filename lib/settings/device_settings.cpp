@@ -85,7 +85,8 @@ std::optional<Problem> read_settings(JsonObjectConst in, Settings &settings) {
     static constexpr std::pair<const char *, bool Settings::*> kSwitches[] = {
         {"weather", &Settings::weather}, {"weather_reactions", &Settings::weather_reactions}, {"buddy_mode", &Settings::buddy_mode},
         {"auto_update", &Settings::auto_update}, {"sky", &Settings::sky}, {"sky_wake", &Settings::sky_wake},
-        {"games_spoilers", &Settings::games_spoilers}, {"games_wake", &Settings::games_wake}};
+        {"games_spoilers", &Settings::games_spoilers}, {"games_wake", &Settings::games_wake},
+        {"repeats_wake", &Settings::repeats_wake}};
     if (const auto s = std::find_if(std::begin(kSwitches), std::end(kSwitches), [&](const auto &w) { return key == w.first; });
         s != std::end(kSwitches)) {
       if (!pair.value().is<bool>()) return Problem{key, "must be true or false"};
@@ -171,6 +172,7 @@ void write_settings(const Settings &settings, JsonObject out) {
   out["name"] = settings.name;
   out["default_character"] = settings.default_character;
   for (const auto &n : kNumbers) out[n.key] = settings.*n.field;
+  out["repeats_wake"] = settings.repeats_wake;
   out["weather"] = settings.weather;
   out["weather_place"] = settings.weather_place;
   out["weather_units"] = std::string(1, settings.weather_units);

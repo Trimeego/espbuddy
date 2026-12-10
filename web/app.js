@@ -495,6 +495,7 @@ pages.screen = () => { const s = S.settings, idle = [[1, '1 minute'], [5, '5 min
   return sub('Screen', `<section class="card">
   <label>Brightness<input type="range" min="5" max="100" value="${s.brightness}" data-set="brightness"></label><div class="ends"><span>Dim</span><span>Bright</span></div>
   <label>Falls asleep after<select data-set="idle_minutes">${idle.map(([v, l]) => option(v, l, s.idle_minutes)).join('')}</select></label>
+  <label class="switch"><span>Repeated messages wake it<small>Off: a program sending the same face again changes nothing, so ${esc(s.name)} still falls asleep. On: every message wakes it and keeps it awake.</small></span><input type="checkbox" data-set="repeats_wake" ${s.repeats_wake ? 'checked' : ''}></label>
   <label>Which way up<select data-set="orientation">${[[0, 'Not turned'], [90, 'Turned 90°'], [180, 'Turned 180° (the printed case)'], [270, 'Turned 270°']].map(([v, l]) => option(v, l, s.orientation)).join('')}</select></label>
   <p class="mute small">To close its eyes at any time, swipe down on the screen with two fingers. Tap to open them.</p></section>`); };
 // Minutes after midnight, as people read them and as a time field holds them.

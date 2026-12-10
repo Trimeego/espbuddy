@@ -98,6 +98,10 @@ async function settings(page) {
   await go(page, '#/settings/screen');
   await page.selectOption('[data-set=idle_minutes]', '30'); await sleep(800);
   check((await get('settings')).idle_minutes === 30, 'changes when it falls asleep');
+  await page.check('[data-set=repeats_wake]'); await sleep(800);
+  check((await get('settings')).repeats_wake === true, 'repeated messages wake it');
+  await page.uncheck('[data-set=repeats_wake]'); await sleep(800);
+  check((await get('settings')).repeats_wake === false, 'repeated messages change nothing again');
   await page.selectOption('[data-set=orientation]', '90'); await sleep(800);
   check((await get('settings')).orientation === 90, 'turns the display');
   await go(page, '#/settings/life');

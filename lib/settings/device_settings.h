@@ -14,6 +14,7 @@ struct Settings {
   int orientation = 180;                          // degrees; upright in the printed enclosure
   int brightness = 100;                           // percent
   int idle_minutes = 15;                          // before sleep; 0 for never
+  bool repeats_wake = false;                      // whether the same message again wakes Buddy and counts as use
   // Live weather, from Open-Meteo, for characters with weather parts.
   bool weather = false;
   std::string weather_place;  // for people; the latitude and longitude are what count

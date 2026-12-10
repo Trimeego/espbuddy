@@ -52,7 +52,7 @@ curl --json '{"gesture":"wink"}' http://espbuddy.local/api/express
 
 **A message with `state` replaces the whole expression.** Anything you leave out goes back to its default, except the character. **A message without `state`** changes only the fields it names.
 
-The latest message wins. **The same message again changes nothing**: it doesn't wake Buddy, count as use for idle sleep or night installs, or move `last_message_ms`, so restating a face every few minutes doesn't keep the display on. After ten minutes without it, the same message is new again. A message with `gesture`, `duration_ms`, `speak` or `hold_ms` is always new: sent again, it restarts `duration_ms`. Steps in `escalate` never start over for the same state and intensity. After a tap wakes Buddy, or after focus time, the next message shows even if it repeats the last.
+The latest message wins. **The same message again changes nothing**: it doesn't wake Buddy, count as use for idle sleep or night installs, or move `last_message_ms`, so restating a face every few minutes doesn't keep the display on. After ten minutes without it, the same message is new again. With the setting [`repeats_wake`](#settings) on, every message counts. A message with `gesture`, `duration_ms`, `speak` or `hold_ms` is always new: sent again, it restarts `duration_ms`. Steps in `escalate` never start over for the same state and intensity. After a tap wakes Buddy, or after focus time, the next message shows even if it repeats the last.
 
 **While someone holds the display**, a message without `hold_ms` waits: the reply is 200 with a `hold_ms` warning, and the newest waiting message shows as soon as the hold ends or is let go. A message with `hold_ms` always shows and takes the hold. Someone designing a character holds the display this way, renewing the hold every few seconds, so their work is not interrupted by agents.
 
@@ -341,6 +341,7 @@ curl -X PATCH --json '{"brightness":60,"default_character":"alley_cat"}' http://
 | `orientation` | 0, 90, 180 or 270 degrees. 180 by default, which is upright in the [printed enclosure](../enclosure/README.md) |
 | `brightness` | 5 to 100 percent |
 | `idle_minutes` | Before the face falls asleep; 0 for never |
+| `repeats_wake` | `true` for every message to wake Buddy and count as use, the same one again included. Off by default: the same message again within ten minutes changes nothing, so a program restating its face doesn't keep the display on |
 | `weather` | `true` to fetch live weather. Off by default |
 | `weather_place` | The place's name, for people |
 | `weather_lat`, `weather_lon` | Where the weather is fetched for |

@@ -59,6 +59,8 @@ class Director {
   // The face falls asleep after this long without a message or touch. 0 for never. In buddy mode with a known clock it
   // stays awake by day, and a face that has had nothing new for this long gives way to resting.
   void set_idle(double seconds) { idle_ = seconds; }
+  // Whether the same message again, within ten minutes, wakes Buddy and counts as use. Off: it changes nothing.
+  void set_repeats_wake(bool wake) { repeats_wake_ = wake; }
   void keep_awake(double now) { last_active_ = now; }
   bool asleep() const { return asleep_; }
   // Whether someone closed the eyes. Only a tap, two fingers opening them, or a restart ends this sleep.
@@ -188,6 +190,7 @@ class Director {
   double last_message_ = 0, last_active_ = 0, idle_ = 0;
   std::string last_said_;  // the last message, as sent, when sending it again would change nothing
   double last_heard_ = 0;  // when it last came, ignored or not
+  bool repeats_wake_ = false;
   bool asleep_ = false;
   struct {
     bool down = false, woke = false, on_eye = false;

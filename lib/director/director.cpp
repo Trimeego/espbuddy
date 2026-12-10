@@ -105,13 +105,14 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
   // The same message again, such as a client restating an agent's face every few minutes, is not news: it would change
   // nothing on the display, so it neither wakes Buddy nor counts as use, and idle sleep and night installs still come.
   // After a quiet gap it is news again: an agent starting work the next morning with yesterday's face wakes Buddy.
-  // A gesture, duration_ms, speak or hold_ms makes a message an event of its own, so it always applies.
+  // A gesture, duration_ms, speak or hold_ms makes a message an event of its own, so it always applies. With
+  // repeats_wake on, every message applies, as before.
   constexpr double kRepeatGap = 10 * 60;
   const bool event = !message["gesture"].isNull() || !message["duration_ms"].isNull() || !message["speak"].isNull() ||
                      !message["hold_ms"].isNull();
   std::string said;
   if (!event) serializeJson(message, said);
-  if (!event && said == last_said_ && now - last_heard_ < kRepeatGap) {
+  if (!event && !repeats_wake_ && said == last_said_ && now - last_heard_ < kRepeatGap) {
     last_heard_ = now;
     return {};
   }

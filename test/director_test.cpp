@@ -1554,6 +1554,21 @@ void repeats() {
   d.wait(10 * 60).send(thinking);
   CHECK(d.get("asleep") == "false" && d.get("requested_state") == "thinking");
 
+  // With repeats_wake on, every message counts again: the same face every two minutes keeps Buddy awake.
+  {
+    Device w;
+    w.director.set_idle(900);
+    w.director.set_repeats_wake(true);
+    for (int i = 0; i < 10; i++) w.send(focused).wait(120);
+    CHECK(w.get("asleep") == "false" && std::stod(w.get("last_message_ms")) < 121000);
+    w.director.set_repeats_wake(false);
+    for (int i = 0; i < 10; i++) w.send(focused).wait(120);
+    CHECK(w.get("asleep") == "true");
+    w.director.set_repeats_wake(true);
+    w.send(focused);
+    CHECK(w.get("asleep") == "false");  // turned on, the next repeat wakes it
+  }
+
   // After focus time, the agent's face comes back with its next message.
   d.director.start_focus(60, "", d.now);
   d.wait(61).wait(30);

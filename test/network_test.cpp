@@ -132,6 +132,7 @@ void settings() {
   for (const char *bad : {R"({"orientation":45})", R"({"orientation":360})", R"({"orientation":"90"})"}) CHECK(change(bad) == "orientation");
   CHECK(change(R"({"brightness":0})") == "brightness" && change(R"({"idle_minutes":1.5})") == "idle_minutes" && change(R"({"x":1})") == "x");
   CHECK(change(R"({"brightness":50,"name":"B!"})") == "name" && s.brightness == 40);
+  CHECK(!s.repeats_wake && change(R"({"repeats_wake":true})") == "" && s.repeats_wake && change(R"({"repeats_wake":1})") == "repeats_wake");
 
   // Self-update: on by default, and another manifest only over https.
   CHECK(s.auto_update && s.update_manifest.empty());
@@ -145,7 +146,7 @@ void settings() {
     JsonDocument saved;
     write_settings(s, saved.to<JsonObject>());
     Settings restarted;
-    CHECK(!read_settings(saved.as<JsonObjectConst>(), restarted) && !restarted.auto_update);
+    CHECK(!read_settings(saved.as<JsonObjectConst>(), restarted) && !restarted.auto_update && restarted.repeats_wake);
   }
   CHECK(change(R"({"auto_update":true})") == "");
 
