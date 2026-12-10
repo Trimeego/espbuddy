@@ -38,10 +38,18 @@ struct Happening {
   double linger = 0;           // seconds `after` shows once it ends
   Face before, during, after;
   std::vector<Point> track;  // during: where to look over time, in time order. Empty: wherever the face looks
-  JsonDocument look;         // recipe overrides lent to the character while it shows, such as team colors; null for none
+  // Recipe overrides lent to the character from the anticipation until `look_tail` seconds after it ends, whatever the
+  // face shows, such as team colors; null for none. Lent colors are made to stand out against the character's
+  // background, and a character whose recipe says "team_colors": false keeps its own.
+  JsonDocument look;
+  double look_tail = 0;
   bool wakes = false;        // may wake Buddy from idle or night sleep to show
   bool over_programs = false;  // shows over programs' fresh faces and holds too (never help or error): a short, rare one
   bool catch_up = true;        // if its `after` shows unseen, it waits to show later
+  // Where it stands now, for someone whose moments of it waited (focus time, sleep): one moment shown in place of them,
+  // and of an `after` missed. {away} in its caption becomes "While you focused" or "While you were away". None: the
+  // moments that waited show, the newest few, and then the `after`.
+  std::optional<Face> summary;
 };
 
 // What a happening is doing at a time.

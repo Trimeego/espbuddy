@@ -42,6 +42,7 @@ Director::Director(uint32_t seed, const Characters &characters, std::string_view
   if (!who) who = &characters.all()[0];
   who_ = who->id;
   look_ = who->look;
+  team_colors_ = who->team_colors;
   wear(look_);
   animator_.set_state(posed_.state, posed_.intensity);
 }
@@ -113,6 +114,7 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
       new_character = who->id != who_;
       who_ = who->id;
       look_ = who->look;
+      team_colors_ = who->team_colors;
     } else {
       warnings.push_back({"character", "is not a character on this device, so the current one stays"});
     }
@@ -467,15 +469,86 @@ bool Director::program_fresh(double now) const {
   return now - last_message_ < kMessageFresh;
 }
 
+namespace {
+
+// WCAG's relative luminance and contrast ratio.
+float luminance(face::Color c) {
+  const auto lin = [](uint8_t v) {
+    const float x = v / 255.0f;
+    return x <= .04045f ? x / 12.92f : std::pow((x + .055f) / 1.055f, 2.4f);
+  };
+  return .2126f * lin(c.r) + .7152f * lin(c.g) + .0722f * lin(c.b);
+}
+float contrast(face::Color a, face::Color b) {
+  const float x = luminance(a), y = luminance(b);
+  return (std::max(x, y) + .05f) / (std::min(x, y) + .05f);
+}
+bool same(face::Color a, face::Color b) { return a.r == b.r && a.g == b.g && a.b == b.b; }
+
+// The color mixed toward white on a dark background, or black on a light one, until it stands out: navy and black
+// teams' colors would vanish into most characters' backgrounds.
+face::Color legible(face::Color c, face::Color bg) {
+  constexpr float kEnough = 3;
+  const face::Color to = luminance(bg) < .18f ? face::Color{255, 255, 255} : face::Color{0, 0, 0};
+  face::Color out = c;
+  for (int step = 1; step <= 20 && contrast(out, bg) < kEnough; step++) {
+    const float t = step / 20.0f;
+    const auto mix = [&](uint8_t from, uint8_t towards) { return static_cast<uint8_t>(std::lround(from + (towards - from) * t)); };
+    out = {mix(c.r, to.r), mix(c.g, to.g), mix(c.b, to.b)};
+  }
+  return out;
+}
+
+}  // namespace
+
 void Director::lend(const JsonDocument &look, const std::string &id) {
   if (lent_ == id) return;
   const Character mine = lent_.empty() ? worn_ : unlent_;
   Character borrowed = mine;
   std::vector<Problem> ignored;
   read_recipe(look.as<JsonObjectConst>(), borrowed, ignored);
+  face::Palette &p = borrowed.palette;
+  const face::Color bg = p.bg;
+  // The eyes take whichever lent color stands out more, and every lent color is made to stand out.
+  JsonObjectConst lent = look["palette"];
+  if (!lent["eye"].isNull() && !lent["iris"].isNull() && contrast(p.iris, bg) > contrast(p.eye, bg)) {
+    std::swap(p.eye, p.iris);
+    if (!lent["feature"].isNull() && !lent["fx"].isNull()) std::swap(p.feature, p.fx);
+  }
+  for (const face::PaletteField &f : face::kPaletteFields)
+    if (!lent[f.name].isNull() && std::string_view(f.name) != "bg") p.*f.field = legible(p.*f.field, bg);
+  if (same(p.iris, p.eye) && !lent["iris"].isNull()) p.iris = legible(face::Color{255, 255, 255}, p.eye);
   wear(borrowed);
   unlent_ = mine;
   lent_ = id;
+}
+
+void Director::lend_looks(double now) {
+  using happening::Phase;
+  const Followed *best = nullptr;
+  for (const Followed &f : happenings_) {
+    if (f.h.look.isNull() || happening::phase_of(f.h, now) == Phase::waiting) continue;
+    if (!best || f.h.priority > best->h.priority) best = &f;
+  }
+  if (tail_ && now >= tail_->until) tail_.reset();
+  if (!team_colors_ || (!best && !tail_)) return unlend();
+  if (best) lend(best->h.look, best->h.id);
+  else lend(tail_->look, tail_->id);
+}
+
+void Director::sum_up(const std::string &id, const happening::Face &summary, double now) {
+  std::erase_if(moments_, [&](const Moment &m) { return m.id == id && m.since < 0; });
+  happening::Face face = summary;
+  for (size_t at; (at = face.caption.find("{away}")) != std::string::npos;) face.caption.replace(at, 6, missed_);
+  bool wakes = false;
+  std::string caller;
+  for (const Followed &f : happenings_)
+    if (f.h.id == id) wakes = f.h.wakes, caller = f.h.caller;
+  Moment m{std::move(face), 8, wakes, caller};
+  m.id = id, m.summary = true;
+  // Ahead of other waiting moments, behind one already showing.
+  const auto at = std::find_if(moments_.begin(), moments_.end(), [](const Moment &x) { return x.since < 0; });
+  moments_.insert(at, std::move(m));
 }
 
 void Director::unlend() {
@@ -491,18 +564,45 @@ bool Director::show_happening(double now) {
       ++it;
       continue;
     }
+    if (!it->h.look.isNull() && it->h.look_tail > 0 && it->h.ends) tail_ = Tail{it->h.look, it->h.id, *it->h.ends + it->h.linger + it->h.look_tail};
     if (it->h.catch_up && !it->after_seen && it->h.linger > 0 && !it->h.after.caption.empty()) {
-      happening::Face face = it->h.after;
-      face.caption = caption_for(face.caption, &it->h, now);
-      moments_.push_back({std::move(face), std::min(it->h.linger, 8.0), it->h.wakes, it->h.caller});
-      while (moments_.size() > kMoments) moments_.erase(moments_.begin() + (moments_.front().since >= 0 ? 1 : 0));
+      if (it->h.summary) {
+        sum_up(it->h.id, *it->h.summary, now);
+      } else {
+        happening::Face face = it->h.after;
+        face.caption = caption_for(face.caption, &it->h, now);
+        Moment m{std::move(face), std::min(it->h.linger, 8.0), it->h.wakes, it->h.caller};
+        m.id = it->h.id;
+        moments_.push_back(std::move(m));
+        while (moments_.size() > kMoments) moments_.erase(moments_.begin() + (moments_.front().since >= 0 ? 1 : 0));
+      }
     }
     it = happenings_.erase(it);
   }
+  lend_looks(now);
   const bool may = reel_.scenes.empty() && !focus_blocks(now) && !shut_ && !urgent();
   const bool programs = held(now) || program_fresh(now);
   showing_.clear();
   happening_gaze_.reset();
+  if (!may || asleep_) missed_ = focus_blocks(now) ? "While you focused" : "While you were away";
+  // Moments that waited through a long while away (focus time, sleep) are summed up in one, where their happening says
+  // where it stands. A short wait, such as an agent's help for a few seconds, leaves them as they are.
+  constexpr double kLong = 45;
+  const bool blocked = !may || (asleep_ && !moments_.empty() && !moments_.front().wakes);
+  if (blocked) {
+    if (!away_from_) away_from_ = now;
+    for (Moment &m : moments_) m.waited = m.waited || m.since < 0;
+  } else if (away_from_) {
+    if (now - *away_from_ > kLong && !moments_.empty() && moments_.front().waited && !moments_.front().summary) {
+      const std::string id = moments_.front().id;
+      for (const Followed &f : happenings_)
+        if (f.h.id == id && f.h.summary) {
+          sum_up(id, *f.h.summary, now);
+          break;
+        }
+    }
+    away_from_.reset();
+  }
   // Moments first: they are short.
   while (may && !moments_.empty() && (!asleep_ || moments_.front().wakes)) {
     Moment &m = moments_.front();
@@ -533,10 +633,7 @@ bool Director::show_happening(double now) {
     const happening::Face &face = p == Phase::before ? f.h.before : p == Phase::during ? f.h.during : f.h.after;
     if (&f == best && may && face.gesture && p != Phase::waiting) animator_.play(*face.gesture, now);
   }
-  if (!best || !may) {
-    unlend();
-    return false;
-  }
+  if (!best || !may) return false;
   const Phase p = best->phase;
   const happening::Face &face = p == Phase::before ? best->h.before : p == Phase::during ? best->h.during : best->h.after;
   asleep_ = false;
@@ -544,8 +641,6 @@ bool Director::show_happening(double now) {
   happening_caption_ = caption_for(face.caption, &best->h, now);
   if (p == Phase::during) happening_gaze_ = track_gaze(best->h.track, now, nullptr);
   if (p == Phase::after) best->after_seen = true;
-  if (best->h.look.isNull()) unlend();
-  else lend(best->h.look, best->h.id);
   showing_ = best->h.id;
   return true;
 }
@@ -579,7 +674,9 @@ void Director::moment(std::string_view id, happening::Face face, double seconds,
   std::string caller;
   for (const Followed &f : happenings_)
     if (f.h.id == id) wakes = f.h.wakes, caller = f.h.caller;
-  moments_.push_back({std::move(face), seconds, wakes, std::move(caller)});
+  Moment m{std::move(face), seconds, wakes, std::move(caller)};
+  m.id = std::string(id);
+  moments_.push_back(std::move(m));
   while (moments_.size() > kMoments) moments_.erase(moments_.begin() + (moments_.front().since >= 0 ? 1 : 0));
   show(now);
 }
@@ -831,6 +928,7 @@ void Director::expire(double now) {
 void Director::character_saved(const CharacterEntry &entry) {
   if (entry.id != who_) return;
   look_ = entry.look;
+  team_colors_ = entry.team_colors;
   wear(look_);
 }
 

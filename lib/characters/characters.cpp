@@ -20,6 +20,7 @@ std::string file_text(const CharacterEntry &entry) {
   doc["id"] = entry.id;
   doc["name"] = entry.name;
   doc["blurb"] = entry.blurb;
+  if (!entry.team_colors) doc["team_colors"] = false;
   write_recipe(entry.look, doc.as<JsonObject>());
   std::string text;
   serializeJson(doc, text);
@@ -82,6 +83,7 @@ Characters::Characters(std::string folder, std::vector<std::string> &skipped) : 
     }
     entry.name = doc["name"].as<const char *>();
     entry.blurb = doc["blurb"] | "";
+    entry.team_colors = doc["team_colors"] | true;
     entry.look = face::kDefaults;
     std::vector<Problem> ignored;  // such as a part that only other firmware has
     read_recipe(doc.as<JsonObjectConst>(), entry.look, ignored);
@@ -131,6 +133,8 @@ std::optional<Problem> read_character(JsonObjectConst in, CharacterEntry &out, s
   if (!in["id"].isNull() && in["id"] != out.id) return Problem{"id", "must match the address"};
   if (auto problem = text("name", 1, 40, out.name)) return problem;
   if (auto problem = text("blurb", 0, 200, out.blurb)) return problem;
+  if (!in["team_colors"].isNull() && !in["team_colors"].is<bool>()) return Problem{"team_colors", "must be true or false"};
+  out.team_colors = in["team_colors"] | true;
   out.look = face::kDefaults;
   std::vector<Problem> problems;
   read_recipe(in, out.look, problems);
@@ -139,7 +143,7 @@ std::optional<Problem> read_character(JsonObjectConst in, CharacterEntry &out, s
     warnings.push_back(std::move(p));
   }
   // What the device itself adds to a character is fine to send back.
-  constexpr std::string_view kKnown[] = {"schema", "id", "name", "blurb", "parts", "layout", "palette", "personality", "weather", "built_in", "etag", "warnings"};
+  constexpr std::string_view kKnown[] = {"schema", "id", "name", "blurb", "team_colors", "parts", "layout", "palette", "personality", "weather", "built_in", "etag", "warnings"};
   for (const JsonPairConst pair : in)
     if (std::find(std::begin(kKnown), std::end(kKnown), std::string_view(pair.key().c_str())) == std::end(kKnown))
       warnings.push_back({pair.key().c_str(), "is not a known field", true});
@@ -157,5 +161,6 @@ void write_summary(const CharacterEntry &entry, JsonObject out) {
 void write_character(const CharacterEntry &entry, JsonObject out) {
   out["schema"] = kSchema;
   write_summary(entry, out);
+  out["team_colors"] = entry.team_colors;
   write_recipe(entry.look, out);
 }

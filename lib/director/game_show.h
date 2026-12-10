@@ -19,6 +19,12 @@ constexpr std::string_view kCaller = "Game day";
 constexpr int kPriority = 30;  // under sky events and passes: they are short and rare, and the game resumes after
 constexpr double kLead = 600;   // the anticipation starts ten minutes before the start, when polling starts
 constexpr double kLinger = 600; // the result stays this long after the final
+constexpr double kColorsAfter = 3000;  // and the team's colors this much longer: an hour after the final in all
+
+// The team's colors lent to the character (plans/game-day-plan.md, phase 4): its color for the eyes, brows and mouth,
+// its alternate for the iris and effects. ESPN gives 000000 for a color it doesn't have, so black counts as none.
+// Null if it has neither.
+JsonDocument team_look(const games::Team &team);
 
 // "NYG 21–20 PHI": our side first.
 std::string score_line(const games::Game &game, bool home);

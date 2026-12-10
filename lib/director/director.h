@@ -158,6 +158,7 @@ class Director {
   bool show_happening(double now);       // what show() does for happenings; whether one shows
   void lend(const JsonDocument &look, const std::string &id);  // a happening's colors, over the character's own
   void unlend();
+  void lend_looks(double now);  // the colors of the happening current, or of one just over
   bool held(double now) const { return now < held_until_; }
   void wear(const face::Character &look);
   bool show_reel(double now);  // false once it is over
@@ -235,8 +236,21 @@ class Director {
     bool wakes;
     std::string caller;
     double since = -1;  // when it began showing
+    std::string id;       // its happening's
+    bool waited = false;  // through a while away
+    bool summary = false;
   };
   std::vector<Moment> moments_;  // the first shows next
+  void sum_up(const std::string &id, const happening::Face &summary, double now);  // in place of its moments waiting
+  std::string missed_ = "While you were away";  // what kept moments waiting, for summaries
+  std::optional<double> away_from_;             // since when moments couldn't show
+  struct Tail {
+    JsonDocument look;
+    std::string id;
+    double until = 0;
+  };
+  std::optional<Tail> tail_;  // the colors of a happening just over
+  bool team_colors_ = true;   // the character takes a happening's colors
   Now happening_now_{face::State::neutral, 0};
   std::optional<face::Point> happening_gaze_;
   std::string showing_, happening_caption_;  // the happening (or "moment") showing, and its caption

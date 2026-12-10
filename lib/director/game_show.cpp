@@ -2,6 +2,7 @@
 
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 
 #include "director.h"
 
@@ -184,6 +185,21 @@ std::vector<Moment> unspoiled(const std::vector<Change> &changes) {
 
 }  // namespace
 
+JsonDocument team_look(const games::Team &team) {
+  JsonDocument look;
+  const uint32_t first = team.color ? team.color : team.alt, second = team.color ? team.alt : 0;
+  if (!first) return look;
+  const auto hex = [](uint32_t c) {
+    char text[8];
+    std::snprintf(text, sizeof text, "#%06lx", static_cast<unsigned long>(c & 0xffffff));
+    return std::string(text);
+  };
+  JsonObject palette = look["palette"].to<JsonObject>();
+  palette["eye"] = palette["feature"] = hex(first);
+  if (second && second != first) palette["iris"] = palette["fx"] = hex(second);
+  return look;
+}
+
 Watch::Update Watch::update(const Game &g, double now) {
   Update u;
   const std::optional<bool> side = g.home_side(team_);
@@ -239,6 +255,8 @@ std::optional<happening::Happening> Watch::show(const Game &g, bool home, double
   h.over_programs = true;  // agents send a face a minute: the game would only show its moments; decided 2026-12-08
   const games::Team &ours = home ? g.home : g.away, &theirs = home ? g.away : g.home;
   const std::string match = ours.name + " vs " + theirs.name;
+  h.look = team_look(ours);
+  h.look_tail = kColorsAfter;
   if (g.phase == Phase::pre) {
     // Running late, or delayed before it began: the anticipation goes on until the source says play has begun.
     const bool late = g.start <= now;
@@ -256,6 +274,10 @@ std::optional<happening::Happening> Watch::show(const Game &g, bool home, double
                       : g.phase == Phase::delay ? happening::Face{"bored", .4f, std::nullopt, delay_words(g)}
                                                 : happening::Face{"focused", .45f, std::nullopt, "Game on · " + when(g)}
                     : steady(g, home);
+  const int lead = ours_of(g, home) - theirs_of(g, home);
+  // For someone who missed its moments: where it stands, without the score while it is hidden.
+  if (!secret)
+    h.summary = happening::Face{lead > 0 ? "happy" : lead < 0 ? "sad" : "curious", lead > 0 ? .6f : .45f, std::nullopt, "{away}: " + h.during.caption};
   if (g.phase == Phase::final) {
     if (!ended_) ended_ = now;
     h.ends = *ended_;
@@ -266,8 +288,10 @@ std::optional<happening::Happening> Watch::show(const Game &g, bool home, double
       return h;
     }
     h.during.caption = score_line(g, home);
-    const int lead = ours_of(g, home) - theirs_of(g, home);
     const std::string s = score(g, home);
+    h.summary = lead > 0   ? happening::Face{"excited", .8f, face::Gesture::bounce, "{away}: we won " + s}
+                : lead < 0 ? happening::Face{"sad", .4f, face::Gesture::sigh, "{away}: we lost " + s}
+                           : happening::Face{"content", .5f, std::nullopt, "{away}: a draw, " + s};
     h.after = lead > 0 ? happening::Face{"proud", .7f, std::nullopt, "We won " + s}
               : lead < 0 ? happening::Face{"sad", .35f, std::nullopt, "Lost " + s + ". Next time"}
                          : happening::Face{"content", .5f, std::nullopt, "Drew " + s};

@@ -34,6 +34,9 @@ $('#gestures').innerHTML=Object.keys(GESTURES).map(g=>`<button data-g="${g}">${g
 $('#parts').innerHTML=Object.keys(PARTS).map(p=>`<label>${p}<select data-part="${p}">${PARTS[p].map(v=>opt(v,v)).join('')}</select></label>`).join('');
 $('#layout').innerHTML=LAYOUT.map(([title,part,items])=>`<div class="sub" data-sub="${part}"><h4>${title}</h4><div class="two">${items.map(([k,a,b,st,l])=>`<label>${l} <input type="range" data-lay="${k}" min="${a}" max="${b}" step="${st}"></label>`).join('')}${part==='eye'?`<label>Count<select data-lay="mono">${opt('false','Two eyes')}${opt('true','One (cyclops)')}</select></label>`:''}</div>${part==='face'?`<div class="row" style="margin-top:6px">${[0,90,180,-90].map(r=>`<button data-rot="${r}">${r}°</button>`).join('')}</div>`:''}</div>`).join('');
 $('#palette').innerHTML=Object.entries(PALETTE).map(([k,l])=>`<label>${l}<input type="color" data-pal="${k}"></label>`).join('');
+// Game day lends a followed team's colors; a character can keep its own (firmware with team_colors).
+$('#palette').insertAdjacentHTML('afterend','<label class="check" id="teamrow"><input type="checkbox" id="teamcolors"> Wears a followed team\'s colors on game day</label>');
+$('#teamcolors').onchange=e=>{rec.team_colors=e.target.checked;changed()};
 // One row for each weather condition. A reaction is replaced whole, so the device never mixes old and new fields.
 const MOTIONS=['bob','bounce','sway','scan','tremble','spin','glitch'],FXS=['sparkle','hearts','dots','exclaim','question','sweat','tear','anger','zzz','feathers'];
 const LOOKS={up:{x:0,y:-.8},down:{x:0,y:.8},left:{x:-.8,y:0},right:{x:.8,y:0}};
@@ -112,6 +115,7 @@ function syncControls(){
  document.querySelectorAll('[data-wx]').forEach(row=>{const r=rec.weather[row.dataset.wx]??{};
   row.querySelectorAll('[data-wf]').forEach(s=>{const f=s.dataset.wf;s.value=f==='gaze'?lookName(r.gaze):f==='intensity'?(r.intensity??.5):(r[f]??'');if(f==='intensity')s.disabled=!r.state})});
  $('#weathernote').hidden=hasWeather(rec);
+ $('#teamrow').hidden=!('team_colors' in rec);$('#teamcolors').checked=rec.team_colors!==false;
  $('#preset').value=recId;
  document.querySelectorAll('[data-sub]').forEach(d=>{const p=d.dataset.sub;d.classList.toggle('off',(p==='brow'||p==='mouth'||p==='cheeks')&&rec.parts[p]==='none'||p==='sky'&&!hasWeather(rec))})}
 
@@ -119,7 +123,7 @@ function syncControls(){
 function diff(a,b){const o={};for(const k in a){if(typeof a[k]==='object'){const d=diff(a[k],b[k]);if(Object.keys(d).length)o[k]=d}else if(a[k]!==b[k])o[k]=a[k]}return o}
 // Weather reactions differ whole, because the device replaces a condition's reaction whole.
 const wdiff=(a,b)=>Object.fromEntries(Object.keys(a).filter(k=>JSON.stringify(a[k])!==JSON.stringify(b?.[k])).map(k=>[k,a[k]]));
-function changes(){const {parts,layout,palette,personality,weather}=rec,o=diff({parts,layout,palette,personality},PRESETS[recId]),w=wdiff(weather,PRESETS[recId].weather);if(Object.keys(w).length)o.weather=w;return o}
+function changes(){const {parts,layout,palette,personality,weather}=rec,o=diff({parts,layout,palette,personality},PRESETS[recId]),w=wdiff(weather,PRESETS[recId].weather);if(Object.keys(w).length)o.weather=w;if('team_colors' in rec&&rec.team_colors!==PRESETS[recId].team_colors)o.team_colors=rec.team_colors;return o}
 const modified=()=>Object.keys(changes()).length>0;
 function recipe(){const p=PRESETS[recId];return {id:recId,name:p.name,parts:rec.parts,layout:rec.layout,palette:rec.palette,personality:rec.personality,weather:rec.weather}}
 function expressMsg(){const m={character:recId,state:ui.alias||ui.state,intensity:+ui.intensity.toFixed(2)};
@@ -128,7 +132,7 @@ function expressMsg(){const m={character:recId,state:ui.alias||ui.state,intensit
  if(ui.gaze)m.gaze={x:+ui.gaze.x.toFixed(2),y:+ui.gaze.y.toFixed(2)};
  if(ui.lastGesture)m.gesture=ui.lastGesture;
  if(ui.talking)m.speak={mode:'babble'};
- if(modified())m.overrides=changes();return m}
+ if(modified()){const {team_colors,...look}=changes();if(Object.keys(look).length)m.overrides=look}return m}
 const NOTES={express:'POST /api/express',recipe:'The whole character, with your changes',catalog:'GET /api/catalog: what a caller can ask for'};
 function renderJson(){const data=ui.tab==='express'?expressMsg():ui.tab==='recipe'?recipe():catalog;
  $('#json').textContent=JSON.stringify(data,null,2);$('#tabnote').textContent=NOTES[ui.tab];
@@ -285,7 +289,7 @@ const KEEP='espbuddy-lab';
 function keep(){try{localStorage[KEEP]=JSON.stringify({id:recId,changes:changes(),state:ui.state,alias:ui.alias,intensity:ui.intensity,caption:ui.caption})}catch(_){}}
 function restore(){ui.state='happy';
  try{const k=JSON.parse(localStorage[KEEP]);if(!PRESETS[k.id]||!ST[k.state])return;
-  recId=k.id;rec=clone(PRESETS[recId]);for(const s in k.changes)Object.assign(rec[s],k.changes[s]);
+  recId=k.id;rec=clone(PRESETS[recId]);for(const s in k.changes)if(typeof k.changes[s]==='object')Object.assign(rec[s],k.changes[s]);else rec[s]=k.changes[s];
   Object.assign(ui,{state:k.state,alias:k.alias,intensity:k.intensity,caption:k.caption});$('#caption').value=ui.caption}catch(_){}}
 
 /* ---------- saved characters ---------- */
@@ -297,7 +301,7 @@ function ask(text,buttons,name){const d=$('#ask'),input=d.querySelector('input')
  return new Promise(done=>d.onclose=()=>done(d.returnValue))}
 async function askName(text,name){return await ask(text,{save:'Save','':'Cancel'},name)?$('#ask input').value.trim():''}
 
-const content=({name,blurb,parts,layout,palette,personality,weather})=>({name,blurb,parts,layout,palette,personality,weather});
+const content=({name,blurb,team_colors,parts,layout,palette,personality,weather})=>({name,blurb,...(team_colors!=null&&{team_colors}),parts,layout,palette,personality,weather});
 const edited=()=>content({...PRESETS[recId],...rec,name:PRESETS[recId].name});
 
 // Saves unless the character has changed since this page last saw it, which throws with status 412.

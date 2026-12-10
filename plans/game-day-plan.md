@@ -159,6 +159,26 @@ designed together.
   - `test/app.mjs` follows the Islanders, sets the delay, spoiler-free and waking, and removes them; the rehearsal
     isn't played there, since it lingers ten minutes over programs' faces.
 
+- **Phase 4 built, 2026-12-09.**
+  - **Team colors:** a game lends the character its team's color for the eyes, brows and mouth, and its alternate for
+    the iris and effects (`game_show::team_look`; ESPN's 000000 counts as no color). The colors last from the
+    anticipation until an hour after the final, whatever face shows over the game: focus time, a space-station pass, a
+    program's character. This is `Happening::look_tail`, which keeps the colors without holding the face. The director
+    makes lent colors legible against the character's background:
+    - the eyes take whichever of the two colors stands out more, so Houston's red goes on the eyes, not its navy;
+    - a color with less than 3:1 contrast is mixed toward white on a dark background, or toward black on a light one.
+
+    A character opts out with `"team_colors": false`, kept in its file only when false. The switch is in the
+    Character Lab's palette and in the app's editor, under Colors.
+  - **Catch-up:** a game happening carries `summary`, where it stands now: "{away}: HOU 6–20 BAL · Q3 6:00", or the
+    result, "{away}: we won 26–23". It has no score while spoiler-free.
+    - After more than 45 seconds when moments couldn't show (focus time, sleep, a long help), the moments that
+      waited are replaced by that one summary, with "While you focused" or "While you were away".
+    - A final missed the same way is summed up instead of replaying its moments and then the result.
+    - A few seconds' wait, such as an agent's help, leaves moments as they were.
+    - On the board, a rehearsal with 70 seconds of focus came back to "While you focused: HOU 13–20 BAL · Q3 0:00".
+    - A long program face doesn't hold a game back (`over_programs`), so it needs no catch-up.
+
 ## What Buddy does
 
 | When | Face | Caption |

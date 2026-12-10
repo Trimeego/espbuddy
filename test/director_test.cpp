@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 
+#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <sstream>
@@ -890,7 +891,8 @@ void happenings() {
       CHECK(d.get("asleep") == "true");
     }
   }
-  {  // Several at once: the higher priority shows, and the other resumes; a happening lends its colors.
+  {  // Several at once: the higher priority shows, and the other resumes; a happening lends its colors for as long as it
+     // is on, whatever shows over it.
     Device d;
     happening::Happening g = game(d.now - 1, d.now + 3600);
     deserializeJson(g.look, R"({"palette":{"eye":"#ff0000"}})");
@@ -899,7 +901,7 @@ void happenings() {
     CHECK(d.director.character().palette.eye.r == 0xff && d.director.character().palette.eye.g == 0);
     d.director.happen(sky_show::rehearsal(d.now, std::nullopt), d.now);
     d.pass(1);
-    CHECK(d.get("caller") == "Sky" && d.director.character().palette.eye.r != 0xff);
+    CHECK(d.get("caller") == "Sky" && d.director.character().palette.eye.r == 0xff);
     d.pass(100);
     CHECK(d.get("caller") == "Game day" && d.director.character().palette.eye.r == 0xff);
     d.director.forget_happening("game:nyg");
@@ -1187,6 +1189,108 @@ void game_day() {
     d.director.end_focus(d.now);
     d.wait(.1);
     CHECK(d.get("caller") == "Game day" && d.get("caption") != "Here we go!");
+  }
+  {  // Team colors (phase 4): legible on the character's background, the eyes taking the color that stands out more,
+     // kept through focus time and a character change, an hour after the final, and not on a character that opts out.
+    Device d;
+    games::Team texans{"34", "HOU", "Texans", 0x021018, 0xeb0028};
+    const JsonDocument look = game_show::team_look(texans);
+    CHECK(look["palette"]["eye"] == "#021018" && look["palette"]["iris"] == "#eb0028" && look["palette"]["fx"] == "#eb0028");
+    CHECK(game_show::team_look(games::Team{"33", "BAL", "Ravens", 0x29126f, 0})["palette"]["iris"].isNull());
+    CHECK(game_show::team_look(games::Team{"1", "X", "X", 0, 0}).isNull());
+    const face::Character own = d.director.character();
+    happening::Happening g = game(d.now - 1, d.now + 600);
+    g.look = look;
+    g.look_tail = game_show::kColorsAfter;
+    g.linger = 60;
+    d.director.happen(g, d.now);
+    d.pass(1);
+    const face::Palette &p = d.director.character().palette;
+    CHECK(p.eye.r == 0xeb && p.eye.g == 0x00 && p.eye.b == 0x28);  // red is plainer on a dark background than navy
+    CHECK(p.feature.r == 0xeb && p.iris.r > 0x02 && p.iris.b > 0x18);  // the navy, lifted to show
+    d.director.start_focus(60, "", d.now);
+    d.pass(1);
+    CHECK(d.get("caller") == "Focus time" && d.director.character().palette.eye.r == 0xeb);
+    d.director.end_focus(d.now);
+    d.send(R"({"character":"alley_cat","state":"happy"})");
+    d.pass(1);
+    CHECK(d.get("character") == "alley_cat" && d.director.character().palette.eye.r == 0xeb);
+    d.pass(700);  // over, and the result shown: the colors stay
+    CHECK(happening(d, "id") == "none" && d.director.character().palette.eye.r == 0xeb);
+    d.pass(game_show::kColorsAfter);
+    const face::Character cat = d.director.character();
+    d.send(R"({"character":"alley_cat"})");
+    d.pass(1);
+    CHECK(d.director.character().palette.eye.r != 0xeb && d.director.character().palette.eye.r == cat.palette.eye.r);
+    Device plain;  // a light background: colors darken to show instead
+    happening::Happening w = game(plain.now - 1, plain.now + 600);
+    deserializeJson(w.look, R"({"palette":{"bg":"#ffffff","eye":"#ffe066"}})");
+    plain.director.happen(w, plain.now);
+    plain.pass(1);
+    const face::Color e = plain.director.character().palette.eye;
+    CHECK(e.r < 0xc0 && e.g < 0xb0);
+    (void)own;
+  }
+  {  // A character that opts out keeps its own colors.
+    std::vector<std::string> skipped;
+    std::filesystem::remove_all("build/test_optout");
+    std::filesystem::create_directories("build/test_optout");
+    Characters chars("build/test_optout", skipped);
+    CharacterEntry plain = chars.all()[0];
+    plain.id = "plain", plain.built_in = false, plain.team_colors = false;
+    CHECK(chars.save(plain));
+    Characters again("build/test_optout", skipped);
+    CHECK(again.find("plain") && !again.find("plain")->team_colors && again.all()[0].team_colors);
+    Director dir(1, again, "plain");
+    happening::Happening g = game(1000 - 1, 1000 + 600);
+    g.look = game_show::team_look(games::Team{"34", "HOU", "Texans", 0xeb0028, 0});
+    const face::Color mine = dir.character().palette.eye;
+    dir.happen(g, 1000);
+    dir.step(1001);
+    CHECK(dir.character().palette.eye.r == mine.r && dir.character().palette.eye.g == mine.g);
+  }
+  {  // Catch-up: the moments that waited through focus time become one summary of where the game stands, and a final
+     // missed becomes one summary of the result.
+    Device d;
+    const auto polls = recorded("nfl_comeback", d.now + 700);
+    std::vector<std::string> after;
+    watch_game(d, polls, true, true, [&](size_t i) {
+      if (i == 4) d.director.start_focus(3600, "", d.now);
+      if (i == 50) {
+        CHECK(d.get("moments_waiting") == "3");
+        d.director.end_focus(d.now);
+        d.wait(.1);
+        CHECK(d.get("caption") == "While you focused: HOU 6–20 BAL · Q3 6:00" && d.get("state") == "sad");
+        CHECK(d.get("moments_waiting") == "0");
+        d.pass(9);
+        CHECK(d.get("caption") == "HOU 6–20 BAL · Q3 6:00");
+      }
+      if (i == 52) d.director.start_focus(3600, "", d.now);
+    });
+    d.pass(700);  // the final and its result, unseen
+    CHECK(d.get("caller") == "Focus time");
+    d.director.end_focus(d.now);
+    std::vector<std::string> seen;
+    for (int i = 0; i < 40; i++, d.pass(1)) seen.push_back(d.get("caption"));
+    CHECK(saw(seen, "While you focused: we won 26–23"));
+    CHECK(!saw(seen, "WE WIN! 26–23") && !saw(seen, "We won 26–23"));
+  }
+  {  // Moments coming fast through a minute away (a rehearsal's pace) are summed up too; a few seconds away are not.
+    Device d;
+    happening::Happening g = game(d.now - 1, d.now + 3600);
+    g.summary = happening::Face{"happy", .6f, std::nullopt, "{away}: NYG 14–7 PHI"};
+    d.director.happen(g, d.now);
+    d.director.start_focus(60, "", d.now);
+    for (int i = 0; i < 35; i++, d.pass(2)) d.director.moment("game:nyg", {"excited", 1, std::nullopt, "Score " + std::to_string(i)}, 8, d.now);
+    d.director.end_focus(d.now);
+    d.wait(.1);
+    CHECK(d.get("caption") == "While you focused: NYG 14–7 PHI");
+    d.pass(9);
+    CHECK(d.get("caption") == "NYG 0-0 PHI");
+    d.send(R"({"state":"help","caption":"Need you","duration_ms":5000})");
+    d.director.moment("game:nyg", {"excited", 1, std::nullopt, "TOUCHDOWN!"}, 8, d.now);
+    d.pass(5.5);
+    CHECK(d.get("caption") == "TOUCHDOWN!");
   }
   {  // The steady face: comfortable, level, far behind, and nerves rising as a close game runs out.
     Game g;
