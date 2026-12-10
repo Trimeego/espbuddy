@@ -34,10 +34,12 @@ struct Change {
 // - At the final, a last change of score is part of the final, not a change of its own: a walk-off, or a shootout's
 //   winner, which ESPN's summaries count only in the final score.
 // - A game that goes off (postponed, suspended) says nothing.
+// - A delay is no start: a game delayed before it began starts when play does, which the caller sees to by passing a
+//   delay before play as `pre` (game_show::Watch does). Scores and overtime count through a delay.
 std::vector<Change> changes(const Game *before, const Game &after, bool home);
 
 // How tense the game is, 0 to 1, the same for both sides: a close game late is near 1, a blowout near 0. 0 before it
-// starts and once it's over.
+// starts, during a delay and once it's over.
 float tension(const Game &game);
 
 }  // namespace games

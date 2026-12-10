@@ -10,6 +10,8 @@ namespace {
 int sign(int v) { return (v > 0) - (v < 0); }
 
 bool playing(Phase p) { return p == Phase::live || p == Phase::half; }
+// A delay stops play but not the score: a score just before it is seen in the delay's poll.
+bool scoring(Phase p) { return playing(p) || p == Phase::delay; }
 
 }  // namespace
 
@@ -21,7 +23,7 @@ std::vector<Change> changes(const Game *before, const Game &after, bool home) {
   const int ours = home ? after.home_score : after.away_score, theirs = home ? after.away_score : after.home_score;
   if (b.phase == Phase::pre && playing(after.phase)) out.push_back({Kind::start});
   const bool ended = after.phase == Phase::final && b.phase != Phase::final;
-  if (playing(after.phase) && b.phase != Phase::final) {
+  if (scoring(after.phase) && b.phase != Phase::final) {
     const int ours_gained = ours - ours_before, theirs_gained = theirs - theirs_before;
     if (ours_gained < 0) out.push_back({Kind::taken_back, -ours_gained, true});
     if (theirs_gained < 0) out.push_back({Kind::taken_back, -theirs_gained, false});
@@ -33,7 +35,7 @@ std::vector<Change> changes(const Game *before, const Game &after, bool home) {
     else if (scored && lead_before && !lead) out.push_back({Kind::tied});
   }
   if (after.phase == Phase::half && b.phase != Phase::half) out.push_back({Kind::halftime});
-  if (playing(after.phase) && after.overtime() && !b.overtime()) out.push_back({Kind::overtime});
+  if (scoring(after.phase) && after.overtime() && !b.overtime()) out.push_back({Kind::overtime});
   if (ended) {
     Change c{Kind::final};
     c.result = ours > theirs ? Result::won : ours < theirs ? Result::lost : Result::drew;

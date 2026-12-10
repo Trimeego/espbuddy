@@ -4,6 +4,7 @@
 
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "recipe.h"
 
@@ -32,6 +33,16 @@ struct Settings {
   int sky_min_height = 25;  // degrees: lower passes aren't announced
   std::string sky_facing;   // the way the screen faces, "N" to "NW" in eight points, or "" if unknown
   bool sky_wake = false;    // whether a pass may wake Buddy from sleep
+  // Game day (plans/game-day-plan.md): up to three teams to follow, each an ESPN league path ("hockey/nhl") and the
+  // team's id in it. None: nothing is fetched.
+  struct Team {
+    std::string league, team;
+    bool operator==(const Team &) const = default;
+  };
+  std::vector<Team> games_teams;
+  int games_delay = 0;          // seconds the TV is behind the game: reactions wait this long
+  bool games_spoilers = false;  // spoiler-free: no scores until the owner asks to see them
+  bool games_wake = true;       // whether a game may wake Buddy from sleep
 };
 
 // Changes the settings that `in` names. On a problem, returns it and changes nothing.

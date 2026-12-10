@@ -329,6 +329,77 @@ void measure(const char *path, const char *league) {
   std::printf("%s: %zu bytes, %zu games; filtered, the document took %zu bytes at most\n", path, text.size(), list.size(), counting.most);
 }
 
+// The statuses of 2026's baseball season (the Internet Archive's copies of ESPN's MLB scoreboard) and games recorded
+// live on 2026-12-08 (tools/games_record.py).
+void live() {
+  const auto mlb = read("test/games/scoreboard_mlb_delays.json", "baseball/mlb");
+  CHECK(mlb.size() == 7);
+  if (mlb.size() == 7) {
+    CHECK(mlb[0].phase == Phase::delay && mlb[0].half == Half::top && mlb[0].period == 1 && mlb[0].detail == "Rain Delay, Top 1st");
+    CHECK(mlb[1].phase == Phase::delay && mlb[1].half == Half::bottom && mlb[1].period == 2 && mlb[1].away_score == 3);
+    CHECK(mlb[2].phase == Phase::off && mlb[2].detail == "Suspended");  // the same game, the next morning
+    CHECK(mlb[3].phase == Phase::delay && mlb[3].detail == "Delayed, Top 1st");
+    CHECK(mlb[4].phase == Phase::off && mlb[4].detail == "Canceled");
+    CHECK(mlb[5].phase == Phase::live && mlb[5].overtime() && mlb[5].detail == "Top 10th" && tension(mlb[5]) > 0);
+    CHECK(mlb[6].phase == Phase::live && mlb[6].half == Half::middle && mlb[6].detail == "Mid 5th");
+  }
+  CHECK(phase_of("STATUS_FULL_TIME", "post", true) == Phase::final && phase_of("STATUS_END_PERIOD", "in", false) == Phase::live);
+  CHECK(phase_of("STATUS_HALFTIME", "in", false) == Phase::half && phase_of("STATUS_FIRST_HALF", "in", false) == Phase::live);
+  CHECK(phase_of("STATUS_POSTPONED", "post", false) == Phase::off && phase_of("STATUS_DELAYED", "pre", false) == Phase::pre);
+  CHECK(half_of("Bottom 2nd") == Half::bottom && half_of("Rain Delay, Middle 7th") == Half::middle && half_of("End 9th") == Half::end);
+
+  // Hockey's clock counts down through each period, as the other sports' do but soccer's.
+  for (const char *label : {"nhl_live", "nhl_live_overtime"}) {
+    JsonDocument doc;
+    CHECK(!deserializeJson(doc, slurp(std::string("test/games/") + label + ".json")));
+    const std::vector<Game> polls = read_recording(doc.as<JsonVariantConst>());
+    bool down = true;
+    for (size_t i = 1; i < polls.size(); i++)
+      if (polls[i].phase == Phase::live && polls[i - 1].phase == Phase::live && polls[i].period == polls[i - 1].period)
+        down &= polls[i].clock <= polls[i - 1].clock;
+    CHECK(down && polls.front().phase == Phase::pre && polls.back().phase == Phase::final);
+    // The scoreboard's own text: "12:42" and "End of 1st" between periods, which are play, not halftime.
+    bool between = false;
+    for (const Game &g : polls) between |= g.detail == "End of 1st" && g.phase == Phase::live;
+    CHECK(between && !polls[60].clock_text.empty());
+  }
+  {
+    JsonDocument doc;
+    CHECK(!deserializeJson(doc, slurp("test/games/nhl_live_overtime.json")));
+    const std::vector<Game> polls = read_recording(doc.as<JsonVariantConst>());
+    const Game &last = polls.back();
+    CHECK(last.period == 4 && last.overtime() && last.detail == "Final/OT" && last.home_score == 5 && last.away_score == 4);
+    // Every goal is seen once: the overtime winner came in a poll before the final.
+    int goals = 0, overtime = 0;
+    for (size_t i = 1; i < polls.size(); i++)
+      for (const Change &c : changes(&polls[i - 1], polls[i], true)) {
+        if (c.kind == Kind::ours || c.kind == Kind::theirs) goals += c.points;
+        overtime += c.kind == Kind::overtime;
+      }
+    CHECK(goals == 9 && overtime == 1);
+  }
+  {  // A team's page: its next game, through the filter, with the page's colors for its own team.
+    JsonDocument filter, doc;
+    team_filter(filter);
+    CHECK(!deserializeJson(doc, slurp("test/games/team_nhl_islanders.json"), DeserializationOption::Filter(filter),
+                           DeserializationOption::NestingLimit(kNesting)));
+    const std::optional<Game> next = read_next(doc.as<JsonVariantConst>(), *find_league("hockey/nhl"));
+    CHECK(next && next->id == "401892899" && next->phase == Phase::pre && next->start == *parse_time("2026-12-11T00:00Z"));
+    CHECK(next && next->start_known && next->home.abbr == "NYI" && next->home.color == 0x00529b && next->away.abbr == "CGY");
+    CHECK(next && next->away.name == "Flames" && next->home_side("12") == true);
+    JsonDocument empty;
+    CHECK(!deserializeJson(empty, R"({"team":{"id":"12","nextEvent":[]}})") && !read_next(empty.as<JsonVariantConst>(), *find_league("hockey/nhl")));
+  }
+  {  // Soccer: the clock counts up past 45 minutes, "HT" is halftime, "FT" the final.
+    JsonDocument doc;
+    CHECK(!deserializeJson(doc, slurp("test/games/ucl_live.json")));
+    const std::vector<Game> polls = read_recording(doc.as<JsonVariantConst>());
+    bool stoppage = false, half = false;
+    for (const Game &g : polls) stoppage |= g.clock_text == "45'+2'" && g.phase == Phase::live, half |= g.detail == "HT" && g.phase == Phase::half;
+    CHECK(stoppage && half && polls.back().phase == Phase::final && polls.back().detail == "FT");
+  }
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -340,6 +411,7 @@ int main(int argc, char **argv) {
   recordings();
   awkward();
   tensions();
+  live();
   std::printf("games: %d failures\n", failures);
   return failures ? 1 : 0;
 }

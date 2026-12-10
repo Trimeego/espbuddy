@@ -106,6 +106,41 @@ designed together.
     - buddy mode's night should be woken only for a game that started before bedtime. `wakes` is one flag today, so
       the source has to decide it from the rhythm;
     - check the rehearsal's memory on the device.
+- **Phase 2 built, 2026-12-09.** Tried live on the board with Detroit at New Jersey: the team page found the game,
+  the anticipation counted down, then "starting soon" past seven until the puck dropped; "Ugh. 0–1", "GOAL! Tied
+  1–1", "GOAL! 2–1" and the steady face with the period's clock all came as on the host. Least free internal memory
+  went from 10 KB to 5 KB once while polling, with nothing failing; to watch.
+  - **What live scoreboards showed** (recorded 2026-12-08 with `tools/games_record.py`; four games kept as fixtures by
+    `tools/games_live.py`: `nhl_live`, `nhl_live_overtime`, `ucl_live`, `nba_live`):
+    - every clock but soccer's counts down, hockey's too; soccer's counts up, with stoppage time as "45'+2'";
+    - between periods the status is `STATUS_END_PERIOD`, still in progress, with "End of 1st": play, not halftime;
+    - soccer's halftime is `STATUS_HALFTIME` ("HT"), its end `STATUS_FULL_TIME` ("FT"); ESPN flickers between
+      `STATUS_IN_PROGRESS` and `STATUS_FIRST_HALF` during a half, which changes nothing;
+    - hockey's overtime is period 4, "5:00 - OT"; its winner came in a live poll before the final.
+    - Still unseen live: a shootout (both were already final), an NFL game, and soccer's extra time.
+  - **Baseball**, out of season, from the Internet Archive's copies of ESPN's MLB scoreboard through 2026 (290
+    polls, `test/games/scoreboard_mlb_delays.json`): "Top", "Mid", "Bot" and "End" as expected; extra innings run on
+    as "Top 10th", period 10, and end "Final/10"; rain-shortened games end "Final/6".
+    - **Delays** stay in progress, named `STATUS_RAIN_DELAY` or `STATUS_DELAYED`, with the inning after a comma:
+      "Rain Delay, Top 1st", "Delayed, Bottom 2nd". They are now their own phase, `delay`. A delay before play (Top 1st,
+      no score) keeps the anticipation ("Braves vs Giants · Rain delay") and "Here we go!" comes once, with play; a
+      delay after it is a bored pause ("Delayed · ATL 3–3 SF"), with no tension. Scores and overtime count through it.
+      A suspended game goes off and is forgotten. Decided with the owner 2026-12-09.
+    - Postponed, `STATUS_CANCELED` (so spelled) and suspended games are over but not completed: `off`.
+  - **Schedule:** each team's page (`teams/{id}`, about 20 KB, filtered with `team_filter`) gives its next game,
+    read once a day at a random minute and again 30 minutes after a game. The game is polled from its dated scoreboard
+    (`scoreboard?dates=`, ESPN's days being US Eastern ones) every 30 seconds from 11 minutes before its start until
+    it ends, is missing for 5 minutes, never starts in 3 hours, or is 8 hours old. A failed poll changes nothing.
+  - **`src/game_watch`** streams each reply into the ArduinoJson filter (PSRAM), one `Watch` per event, behind
+    `games_delay` (`game_show::Held`), with times shifted into the director's clock.
+  - **Settings:** `games_teams` (up to three `{league, team}`, none twice), `games_delay` (0–180 s),
+    `games_spoilers`, `games_wake` (on by default).
+  - **Night wake:** `game_show::may_wake`: in buddy mode, only a game starting in Buddy's day wakes it.
+  - **Spoiler-free:** no score, tension or score moments in the face, `GET /api/games` or `get_games`: "Game on · P2
+    4:00", halftime, "Game over · score hidden". `POST /api/games/reveal` (the app's Show me, phase 3) shows the score
+    from then on, and a finished game's result plays as it would have.
+  - **`GET /api/games`**, **`get_games`** (MCP), and night installs wait for a game on or within 20 minutes
+    (`game_watch::game_soon`), even one shown to nobody at night.
 
 ## What Buddy does
 

@@ -29,13 +29,20 @@ struct Team {
   uint32_t color = 0, alt = 0;  // 0xRRGGBB
 };
 
-// pre: not started. live: being played, between periods included. half: halftime. final: over, with a result.
-// off: postponed, cancelled, suspended, or over without a result.
-enum class Phase { pre, live, half, final, off };
+// pre: not started. live: being played, between periods included. half: halftime. delay: stopped, as for rain, which
+// ESPN shows as still in progress ("Rain Delay, Top 1st"), started or not. final: over, with a result. off: postponed,
+// cancelled, suspended, or over without a result.
+enum class Phase { pre, live, half, delay, final, off };
 
-// Baseball: where in the inning, from the scoreboard's short detail ("Top 7th", "Mid 7th", "Bot 7th", "End 7th"), as
-// ESPN is believed to write it; no live baseball scoreboard has been seen yet (it is out of season).
+// The phase from a scoreboard's status.type: its name, state and completed. Checked against ESPN's 2026 baseball
+// season (the Internet Archive's copies of the MLB scoreboard) and live NBA, NHL, college basketball and Champions
+// League scoreboards recorded on 2026-12-08.
+Phase phase_of(std::string_view name, std::string_view state, bool completed);
+
+// Baseball: where in the inning, from the scoreboard's short detail: "Top 7th", "Mid 7th", "Bot 7th", "End 7th", or
+// spelled out after a delay's name, "Delayed, Bottom 2nd".
 enum class Half { top, middle, bottom, end };
+Half half_of(std::string_view detail);
 
 struct Game {
   std::string id;
@@ -45,8 +52,7 @@ struct Game {
   Phase phase = Phase::pre;
   int period = 0;  // the inning in baseball
   int regulation = 4;
-  double clock = 0;  // seconds left in the period; soccer's counts up through the match. Hockey's live direction is
-                     // still to be checked: its summaries' plays count up
+  double clock = 0;  // seconds left in the period; soccer's counts up through the match
   Half half = Half::top;
   std::string clock_text, detail;  // as the scoreboard shows them ("1:48", "Q4 1:48"), for captions
   double start = 0;                // Unix seconds
@@ -75,8 +81,15 @@ DeserializationError parse_scoreboard(JsonDocument &doc, Input &&input) {
 // The games in a scoreboard, in its order. Events it can't read are skipped.
 std::vector<Game> read_scoreboard(JsonVariantConst scoreboard, const League &league);
 
-// A recorded game (test/games/*.json, from tools/games_fixtures.py) as the polls a scoreboard would have given, the
-// first starting at `start`. Recordings have no clock text, and a detail only in baseball ("Bot 9th").
+// The ArduinoJson filter for a team's page (teams/{id}), for its next game: about 20 KB unfiltered.
+void team_filter(JsonDocument &filter);
+// The team's next game from its page, as a scoreboard shows it, with this team's colors. Nothing if the page has none,
+// as out of season.
+std::optional<Game> read_next(JsonVariantConst page, const League &league);
+
+// A recorded game (test/games/*.json) as the polls a scoreboard would have given, the first starting at `start`.
+// Timelines rebuilt from summaries (tools/games_fixtures.py) have no clock text, and a detail only in baseball ("Bot
+// 9th"); games recorded live (tools/games_live.py) have the scoreboard's status names, clock text and details.
 std::vector<Game> read_recording(JsonVariantConst recording, double start = 0);
 
 // "2026-12-04T01:15Z" or "2026-12-04T01:15:00Z" to Unix seconds; nullopt if it isn't one.

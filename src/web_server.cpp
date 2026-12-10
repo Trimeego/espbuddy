@@ -245,6 +245,7 @@ esp_err_t post_mcp(httpd_req_t *request) {
     return done;
   };
   tools.sky = [](JsonObject sky) { sky_watch::write(sky); };
+  tools.games = [](JsonObject games) { game_watch::write(games); };
   tools.install_update = [](JsonObject update) {
     const std::string why = self_update::install();
     self_update::write(update);
@@ -328,6 +329,19 @@ esp_err_t post_games_rehearse(httpd_req_t *request) {
   if (seconds <= 0) return fail(request, "503 Service Unavailable", "busy", "couldn't start the rehearsal", "");
   body["starts_s"] = game_watch::kRehearsalLead;
   body["seconds"] = seconds;
+  return send(request, "200 OK", body);
+}
+
+esp_err_t get_games(httpd_req_t *request) {
+  JsonDocument body;
+  game_watch::write(body.to<JsonObject>());
+  return send(request, "200 OK", body);
+}
+
+// Spoiler-free mode's Show me: the scores of the games being shown, from now on.
+esp_err_t post_games_reveal(httpd_req_t *request) {
+  JsonDocument body;
+  body["revealed"] = game_watch::reveal();
   return send(request, "200 OK", body);
 }
 
@@ -740,6 +754,8 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_GET, "/api/sky", get_sky},
       {HTTP_POST, "/api/sky/rehearse", post_sky_rehearse},
       {HTTP_POST, "/api/games/rehearse", post_games_rehearse},
+      {HTTP_GET, "/api/games", get_games},
+      {HTTP_POST, "/api/games/reveal", post_games_reveal},
       {HTTP_POST, "/api/sleep", sleep_or_wake},
       {HTTP_DELETE, "/api/sleep", sleep_or_wake},
       {HTTP_GET, "/api/characters", get_characters},

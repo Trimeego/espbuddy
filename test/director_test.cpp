@@ -1268,10 +1268,143 @@ void game_day() {
   }
 }
 
+// Games recorded live on 2026-12-08, the scoreboard's own polls; delays, as ESPN showed them in 2026's baseball season;
+// spoiler-free mode, the night's wake rule and the TV's delay (phase 2).
+void game_day_live() {
+  using games::Game;
+  using games::Phase;
+  {  // Seattle at San Jose: tied 4–4 after three periods, San Jose's goal in overtime.
+    Device d;
+    const auto polls = recorded("nhl_live_overtime", d.now + 700);
+    const std::vector<std::string> seen = watch_game(d, polls, true);
+    CHECK(saw(seen, "Here we go!") && saw(seen, "OVERTIME!") && saw(seen, "WE WIN! 5–4") && saw(seen, "We won 5–4"));
+    CHECK(index_of(seen, "OVERTIME!") < index_of(seen, "WE WIN! 5–4"));
+    bool clock = false, between = false;
+    for (const std::string &c : seen) {
+      clock |= c.starts_with("SJ ") && c.find(" · P2 ") != std::string::npos;  // "SJ 1–2 SEA · P2 12:42"
+      between |= c.ends_with(" · End of 1st");
+    }
+    CHECK(clock && between);
+    Device b;
+    const std::vector<std::string> lost = watch_game(b, recorded("nhl_live_overtime", b.now + 700), false);
+    CHECK(saw(lost, "We lost, 4–5") && saw(lost, "Lost 4–5. Next time"));
+  }
+  {  // Slavia Prague at Bayern: eight goals, halftime as "HT", the clock counting up past 45 minutes.
+    Device d;
+    const std::vector<std::string> seen = watch_game(d, recorded("ucl_live", d.now + 700), false);
+    int goals = 0;
+    bool stoppage = false;
+    for (const std::string &c : seen) goals += c.starts_with("GOAL!"), stoppage |= c.ends_with(" · 45'+2'");
+    CHECK(goals == 5 && saw(seen, "Ugh. 0–1") && saw(seen, "GOAL! Tied 1–1") && saw(seen, "GOAL! 5–3"));
+    CHECK(saw(seen, "Halftime · SLP 3–1 MUN") && saw(seen, "WE WIN! 5–3") && stoppage);
+  }
+  {  // Spurs at Memphis: halftime and the ends of quarters, from the scoreboard's status names.
+    Device d;
+    const std::vector<std::string> seen = watch_game(d, recorded("nba_live", d.now + 700), false);
+    CHECK(saw(seen, "Here we go!") && saw(seen, "WE WIN! 109–91"));
+    bool half = false, end = false;
+    for (const std::string &c : seen) half |= c.starts_with("Halftime · SA "), end |= c.ends_with(" · End of 1st");
+    CHECK(half && end);
+  }
+  // A baseball game as the scoreboard shows it, for the delays.
+  auto ball = [](Phase phase, const char *detail, int inning, int home, int away) {
+    static const games::League *mlb = games::find_league("baseball/mlb");
+    Game g;
+    g.id = "1";
+    g.league = mlb;
+    g.home = {"15", "ATL", "Braves"}, g.away = {"26", "SF", "Giants"};
+    g.regulation = 9;
+    g.phase = phase, g.detail = detail, g.period = inning, g.home_score = home, g.away_score = away;
+    g.half = games::half_of(detail);
+    return g;
+  };
+  {  // Rain before the first pitch: the anticipation goes on, saying why, and "Here we go!" comes once, with play.
+    Device d;
+    game_show::Watch w("15", true);
+    Game pre = ball(Phase::pre, "6/16 - 7:15 PM EDT", 0, 0, 0);
+    pre.start = d.now + 300;
+    game_show::play(w.update(pre, d.now), d.director, d.now);
+    d.pass(400);
+    Game rain = ball(Phase::delay, "Rain Delay, Top 1st", 1, 0, 0);
+    rain.start = pre.start;
+    auto u = w.update(rain, d.now);
+    CHECK(u.moments.empty() && u.happening && u.happening->before.caption == "Braves vs Giants · Rain delay");
+    game_show::play(u, d.director, d.now);
+    d.pass(30);
+    CHECK(d.get("caption") == "Braves vs Giants · Rain delay" && happening(d, "phase") == "before");
+    Game play = ball(Phase::live, "Top 1st", 1, 0, 0);
+    play.start = pre.start;
+    u = w.update(play, d.now);
+    CHECK(u.moments.size() == 1 && u.moments[0].face.caption == "Here we go!");
+    CHECK(w.update(play, d.now + 30).moments.empty());
+  }
+  {  // Delayed in the 2nd, a run scored just before: the run counts, the delay is a bored pause, play resumes quietly,
+     // and a suspension forgets the game.
+    Device d;
+    game_show::Watch w("15", true);
+    w.update(ball(Phase::live, "Top 2nd", 2, 2, 3), d.now);
+    auto u = w.update(ball(Phase::delay, "Delayed, Bottom 2nd", 2, 3, 3), d.now);
+    CHECK(u.moments.size() == 1 && u.moments[0].face.caption == "Run! Tied 3–3");
+    CHECK(u.happening && u.happening->during.state == "bored" && u.happening->during.caption == "Delayed · ATL 3–3 SF");
+    CHECK(games::tension(ball(Phase::delay, "Delayed, Bottom 2nd", 2, 3, 3)) == 0);
+    u = w.update(ball(Phase::live, "Bot 2nd", 2, 3, 3), d.now);
+    CHECK(u.moments.empty() && u.happening->during.caption == "ATL 3–3 SF · Bot 2nd");
+    w.update(ball(Phase::delay, "Rain Delay, Top 3rd", 3, 3, 3), d.now);
+    CHECK(w.update(ball(Phase::off, "Suspended", 3, 3, 3), d.now).forget);
+    // First seen in a delay with runs on the board: under way, not a late start.
+    game_show::Watch late("15", true);
+    u = late.update(ball(Phase::delay, "Delayed, Bottom 2nd", 2, 2, 3), d.now);
+    CHECK(u.happening && u.happening->during.caption == "Delayed · ATL 2–3 SF" && u.moments.empty());
+  }
+  {  // Spoiler-free: the start and halftime without scores, no score moments, "Game over"; Show me plays the result.
+    Device d;
+    const auto polls = recorded("nfl_comeback", d.now + 700);
+    game_show::Watch w(polls[0].home.id, true, true);
+    std::vector<std::string> seen;
+    for (const Game &g : polls) {
+      const auto u = w.update(g, d.now);
+      for (const auto &m : u.moments) seen.push_back(m.face.caption);
+      if (u.happening && g.phase != Phase::pre) seen.push_back(u.happening->during.caption);
+      game_show::play(u, d.director, d.now);
+      d.pass(60);
+    }
+    bool spoiled = false;
+    for (const std::string &c : seen) spoiled |= c.find_first_of("0123456789") != std::string::npos && !c.starts_with("Game on · ");
+    CHECK(!spoiled && saw(seen, "Here we go!") && saw(seen, "Halftime") && saw(seen, "Game on · Q1 11:30") && saw(seen, "Game over"));
+    d.pass(30);
+    CHECK(d.get("caption") == "Game over · score hidden");
+    const auto shown = w.reveal(d.now);
+    CHECK(shown.moments.size() == 1 && shown.moments[0].face.caption == "WE WIN! 26–23" && !w.hidden());
+    game_show::play(shown, d.director, d.now);
+    d.pass(2);
+    CHECK(d.get("caption") == "WE WIN! 26–23");
+    d.pass(15);
+    CHECK(d.get("caption") == "We won 26–23");
+    CHECK(w.reveal(d.now).moments.empty());  // once
+  }
+  {  // The night: with buddy mode, a game wakes Buddy only if it starts in Buddy's day.
+    CHECK(game_show::may_wake(true, std::nullopt, 23 * 60) && !game_show::may_wake(false, std::nullopt, 12 * 60));
+    const std::pair<int, int> day{7 * 60, 21 * 60 + 30};
+    CHECK(game_show::may_wake(true, day, 19 * 60) && !game_show::may_wake(true, day, 22 * 60) && !game_show::may_wake(true, day, 6 * 60));
+    const std::pair<int, int> owl{10 * 60, 1 * 60};  // up until 1 am
+    CHECK(game_show::may_wake(true, owl, 23 * 60 + 30) && game_show::may_wake(true, owl, 30) && !game_show::may_wake(true, owl, 2 * 60));
+  }
+  {  // The TV's delay holds polls back, in order.
+    game_show::Held held(90);
+    Game a, b;
+    a.id = "a", b.id = "b";
+    held.push(a, 0), held.push(b, 30);
+    CHECK(held.due(89).empty() && held.due(90).size() == 1 && held.due(119).empty());
+    const auto rest = held.due(500);
+    CHECK(rest.size() == 1 && rest[0].id == "b" && held.empty());
+  }
+}
+
 }  // namespace
 
 int main() {
   game_day();
+  game_day_live();
   sky_at_rest();
   sky_events();
   happenings();

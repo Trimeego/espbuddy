@@ -31,6 +31,23 @@ const League *find_league(std::string_view path) {
   return nullptr;
 }
 
+Phase phase_of(std::string_view name, std::string_view state, bool completed) {
+  // Postponed, canceled (so spelled) and suspended games are over but not completed.
+  if (name == "STATUS_POSTPONED" || name == "STATUS_CANCELED" || name == "STATUS_SUSPENDED") return Phase::off;
+  if (state == "pre") return Phase::pre;
+  if (state == "in") {
+    if (name == "STATUS_HALFTIME") return Phase::half;
+    // STATUS_RAIN_DELAY and STATUS_DELAYED, which stay in progress.
+    return name.find("DELAY") != std::string_view::npos ? Phase::delay : Phase::live;
+  }
+  return completed ? Phase::final : Phase::off;
+}
+
+Half half_of(std::string_view d) {
+  if (const size_t comma = d.find(", "); comma != std::string_view::npos) d.remove_prefix(comma + 2);  // after a delay's name
+  return d.starts_with("Mid") ? Half::middle : d.starts_with("Bot") ? Half::bottom : d.starts_with("End") ? Half::end : Half::top;
+}
+
 std::optional<bool> Game::home_side(std::string_view team_id) const {
   if (home.id == team_id) return true;
   if (away.id == team_id) return false;
@@ -82,11 +99,50 @@ std::optional<double> parse_time(std::string_view s) {
   return static_cast<double>(days_from_civil(y, static_cast<unsigned>(mo), static_cast<unsigned>(d)) * 86400 + h * 3600 + mi * 60 + sec);
 }
 
-void scoreboard_filter(JsonDocument &filter) {
-  filter.clear();
-  JsonObject e = filter["events"].add<JsonObject>();
+
+namespace {
+
+// One event, as a scoreboard or a team page's next event has it; the team page keeps its status in the competition.
+std::optional<Game> read_event(JsonObjectConst e, const League &league) {
+  JsonObjectConst c = e["competitions"][0];
+  Game g;
+  g.id = e["id"] | "";
+  g.league = &league;
+  bool home = false, away = false;
+  for (JsonObjectConst who : c["competitors"].as<JsonArrayConst>()) {
+    const std::string_view side = who["homeAway"] | "";
+    Team t;
+    t.id = who["team"]["id"] | "";
+    t.abbr = who["team"]["abbreviation"] | "";
+    t.name = who["team"]["shortDisplayName"] | t.abbr.c_str();
+    t.color = color(who["team"]["color"] | "");
+    t.alt = color(who["team"]["alternateColor"] | "");
+    if (side == "home") g.home = std::move(t), g.home_score = number(who["score"]), home = true;
+    else if (side == "away") g.away = std::move(t), g.away_score = number(who["score"]), away = true;
+  }
+  if (g.id.empty() || !home || !away || g.home.id.empty() || g.away.id.empty()) return std::nullopt;
+  JsonObjectConst status = e["status"].is<JsonObjectConst>() ? e["status"] : c["status"];
+  const std::string_view name = status["type"]["name"] | "", state = status["type"]["state"] | "";
+  const bool completed = status["type"]["completed"] | false;
+  g.detail = status["type"]["shortDetail"] | "";
+  g.clock_text = status["displayClock"] | "";
+  g.clock = status["clock"] | 0.0;
+  g.period = status["period"] | 0;
+  const int regulation = league.sport == Sport::baseball ? 9 : league.sport == Sport::soccer ? 2 : league.path == "basketball/mens-college-basketball" ? 2 : 4;
+  g.regulation = c["format"]["regulation"]["periods"] | regulation;
+  if (state != "pre" && state != "in" && state != "post") return std::nullopt;
+  g.phase = phase_of(name, state, completed);
+  if (league.sport == Sport::baseball) g.half = half_of(g.detail);
+  const std::optional<double> start = parse_time(e["date"] | "");
+  g.start = start.value_or(0);
+  g.start_known = start && (c["timeValid"] | (e["timeValid"] | true)) && g.detail != "TBD";
+  return g;
+}
+
+void event_filter(JsonObject e) {
   e["id"] = true;
   e["date"] = true;
+  e["timeValid"] = true;
   JsonObject s = e["status"].to<JsonObject>();
   s["clock"] = true;
   s["displayClock"] = true;
@@ -98,6 +154,7 @@ void scoreboard_filter(JsonDocument &filter) {
   type["shortDetail"] = true;
   JsonObject c = e["competitions"].add<JsonObject>();
   c["timeValid"] = true;
+  c["status"] = s;  // where a team page keeps it
   c["format"]["regulation"]["periods"] = true;
   JsonObject who = c["competitors"].add<JsonObject>();
   who["homeAway"] = true;
@@ -110,50 +167,39 @@ void scoreboard_filter(JsonDocument &filter) {
   t["alternateColor"] = true;
 }
 
+}  // namespace
+
+void scoreboard_filter(JsonDocument &filter) {
+  filter.clear();
+  event_filter(filter["events"].add<JsonObject>());
+}
+
 std::vector<Game> read_scoreboard(JsonVariantConst scoreboard, const League &league) {
   std::vector<Game> out;
-  for (JsonObjectConst e : scoreboard["events"].as<JsonArrayConst>()) {
-    JsonObjectConst c = e["competitions"][0];
-    Game g;
-    g.id = e["id"] | "";
-    g.league = &league;
-    bool home = false, away = false;
-    for (JsonObjectConst who : c["competitors"].as<JsonArrayConst>()) {
-      const std::string_view side = who["homeAway"] | "";
-      Team t;
-      t.id = who["team"]["id"] | "";
-      t.abbr = who["team"]["abbreviation"] | "";
-      t.name = who["team"]["shortDisplayName"] | t.abbr.c_str();
-      t.color = color(who["team"]["color"] | "");
-      t.alt = color(who["team"]["alternateColor"] | "");
-      if (side == "home") g.home = std::move(t), g.home_score = number(who["score"]), home = true;
-      else if (side == "away") g.away = std::move(t), g.away_score = number(who["score"]), away = true;
-    }
-    if (g.id.empty() || !home || !away || g.home.id.empty() || g.away.id.empty()) continue;
-    JsonObjectConst status = e["status"];
-    const std::string_view name = status["type"]["name"] | "", state = status["type"]["state"] | "";
-    const bool completed = status["type"]["completed"] | false;
-    g.detail = status["type"]["shortDetail"] | "";
-    g.clock_text = status["displayClock"] | "";
-    g.clock = status["clock"] | 0.0;
-    g.period = status["period"] | 0;
-    g.regulation = c["format"]["regulation"]["periods"] | (league.sport == Sport::baseball ? 9 : league.sport == Sport::soccer ? 2 : 4);
-    // These four names are ESPN's as far as known; none has been seen in a scoreboard yet.
-    if (name == "STATUS_POSTPONED" || name == "STATUS_CANCELED" || name == "STATUS_SUSPENDED" || name == "STATUS_DELAYED") g.phase = Phase::off;
-    else if (state == "pre") g.phase = Phase::pre;
-    else if (state == "in") g.phase = name == "STATUS_HALFTIME" ? Phase::half : Phase::live;
-    else if (state == "post") g.phase = completed ? Phase::final : Phase::off;
-    else continue;
-    if (league.sport == Sport::baseball) {
-      const std::string_view d = g.detail;
-      g.half = d.starts_with("Mid") ? Half::middle : d.starts_with("Bot") ? Half::bottom : d.starts_with("End") ? Half::end : Half::top;
-    }
-    const std::optional<double> start = parse_time(e["date"] | "");
-    g.start = start.value_or(0);
-    g.start_known = start && (c["timeValid"] | true) && g.detail != "TBD";
-    out.push_back(std::move(g));
-  }
+  for (JsonObjectConst e : scoreboard["events"].as<JsonArrayConst>())
+    if (std::optional<Game> g = read_event(e, league)) out.push_back(std::move(*g));
   return out;
+}
+
+void team_filter(JsonDocument &filter) {
+  filter.clear();
+  JsonObject t = filter["team"].to<JsonObject>();
+  for (const char *k : {"id", "abbreviation", "shortDisplayName", "displayName", "color", "alternateColor"}) t[k] = true;
+  event_filter(t["nextEvent"].add<JsonObject>());
+}
+
+std::optional<Game> read_next(JsonVariantConst page, const League &league) {
+  JsonObjectConst team = page["team"];
+  const std::string_view id = team["id"] | "";
+  for (JsonObjectConst e : team["nextEvent"].as<JsonArrayConst>()) {
+    std::optional<Game> g = read_event(e, league);
+    if (!g) continue;
+    Team &ours = g->home.id == id ? g->home : g->away;  // the page's own team has its colors here
+    if (ours.id != id) continue;
+    ours.color = color(team["color"] | ""), ours.alt = color(team["alternateColor"] | "");
+    return g;
+  }
+  return std::nullopt;
 }
 
 std::vector<Game> read_recording(JsonVariantConst r, double start) {
@@ -174,9 +220,17 @@ std::vector<Game> read_recording(JsonVariantConst r, double start) {
   g.start = start;
   for (JsonObjectConst p : r["polls"].as<JsonArrayConst>()) {
     const std::string_view s = p["s"] | "";
-    g.phase = s == "pre" ? Phase::pre : s == "in" ? Phase::live : s == "half" ? Phase::half : Phase::final;
     g.period = p["p"] | 0, g.clock = p["c"] | 0.0, g.home_score = p["h"] | 0, g.away_score = p["a"] | 0;
     const std::string_view d = p["d"] | "";
+    if (p["n"].is<const char *>()) {  // recorded live: the scoreboard's own status
+      g.phase = phase_of(p["n"] | "", s, p["done"] | false);
+      g.clock_text = p["dc"] | "";
+      g.detail = d;
+      if (league->sport == Sport::baseball) g.half = half_of(d);
+      out.push_back(g);
+      continue;
+    }
+    g.phase = s == "pre" ? Phase::pre : s == "in" ? Phase::live : s == "half" ? Phase::half : Phase::final;
     g.half = d == "Mid" ? Half::middle : d == "Bot" ? Half::bottom : d == "End" ? Half::end : Half::top;
     if (league->sport == Sport::baseball && !d.empty()) {  // as the scoreboard writes it: "Bot 9th"
       const int n = g.period % 100;

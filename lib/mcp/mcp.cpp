@@ -32,6 +32,7 @@ const char kInstructions[] =
     "Focus time: the user can start it on the display or in the app. Then express is refused with how long it "
     "lasts. Don't retry or send other faces until it ends; get_state's focus.blocks_s says when.\n"
     "When the space station passes overhead, or on a meteor shower's night or during an eclipse, Buddy shows it over your faces; get_sky lists them.\n"
+    "During a game of a team the user follows, Buddy shows it over your faces; get_games gives the score and how tense it is.\n"
     "Do not mention the display to the user unless they ask about it.";
 
 namespace {
@@ -131,6 +132,16 @@ void list_tools(JsonObject result) {
   t["annotations"]["readOnlyHint"] = true;
 
   t = tools.add<JsonObject>();
+  t["name"] = "get_games";
+  t["title"] = "See the user's teams' games";
+  t["description"] = "The teams the user follows on Buddy (up to three), when each plays next and against whom, and any game "
+                     "on now: its score, the time in the game, and how tense it is. Scores come from ESPN's unofficial "
+                     "scoreboard. A game the user is watching spoiler-free has its score hidden: don't guess it. Use it when the "
+                     "user asks about their team, or to hold your own faces back during a close finish.";
+  t["inputSchema"]["type"] = "object";
+  t["annotations"]["readOnlyHint"] = true;
+
+  t = tools.add<JsonObject>();
   t["name"] = "check_for_updates";
   t["title"] = "Check Buddy for updates";
   t["description"] = "Asks GitHub whether a newer firmware release is out for the user's Buddy, and says which version it "
@@ -154,6 +165,58 @@ void list_tools(JsonObject result) {
 }
 
 // Says in words what GET /api/update gives.
+// The games in words, for agents: what's on, then each team's next game, and why there are none if there is a reason.
+std::string describe_games(JsonObjectConst games) {
+  const auto span = [](int64_t s) {
+    const int64_t m = (s + 59) / 60;
+    if (m >= 48 * 60) return std::to_string(m / (24 * 60)) + " days";
+    return m < 60 ? std::to_string(m) + " min" : std::to_string(m / 60) + " h " + std::to_string(m % 60) + " min";
+  };
+  const std::string problem = games["problem"] | "";
+  if (!(games["enabled"] | false)) return "Buddy follows no teams. The owner picks up to three in its Game day settings.";
+  std::string out;
+  for (JsonObjectConst g : games["games"].as<JsonArrayConst>()) {
+    const std::string ours = g["ours"] | "?", theirs = g["theirs"] | "?", phase = g["phase"] | "", when = g["when"] | "";
+    if (!out.empty()) out += " ";
+    if (g["hidden"] | false) {
+      out += "The " + ours + " are playing the " + theirs + (phase == "final" ? ": it's over" : when.empty() ? "" : " (" + when + ")") +
+             ". The user is watching spoiler-free, so the score is hidden until they ask Buddy to show it; don't look it up for them.";
+      continue;
+    }
+    const int us = g["score"][0] | 0, them = g["score"][1] | 0;
+    const std::string score = std::to_string(std::max(us, them)) + "\u2013" + std::to_string(std::min(us, them));
+    if (phase == "final") {
+      out += us > them ? "The " + ours + " beat the " + theirs + " " + score + "."
+             : us < them ? "The " + ours + " lost to the " + theirs + " " + score + "."
+                         : "The " + ours + " and the " + theirs + " drew " + score + ".";
+      continue;
+    }
+    if (phase == "pre") {
+      out += "The " + ours + " play the " + theirs + " soon.";
+      continue;
+    }
+    out += us > them ? "The " + ours + " lead the " + theirs + " " + score
+           : us < them ? "The " + ours + " trail the " + theirs + " " + score
+                       : "The " + ours + " and the " + theirs + " are level at " + score;
+    out += phase == "halftime" ? ", at halftime" : phase == "delay" ? ", in a delay" : when.empty() ? "" : ", " + when;
+    const double tension = g["tension"] | 0.0;
+    out += tension >= .6 ? ". It's close and late: Buddy is nervous." : tension >= .3 ? ". It's close." : ".";
+  }
+  std::string next;
+  for (JsonObjectConst t : games["teams"].as<JsonArrayConst>()) {
+    if (!t["next"].is<JsonObjectConst>()) continue;
+    const int64_t starts = t["next"]["starts_s"] | 0;
+    if (starts <= 0) continue;  // on now, said above
+    next += next.empty() ? "Next: " : "; ";
+    next += std::string(t["name"] | "?") + (t["next"]["home"] | false ? " vs " : " at ") + std::string(t["next"]["vs"] | "?") +
+            ((t["next"]["start_known"] | true) ? " in " + span(starts) : ", time to be decided");
+  }
+  if (!next.empty()) out += (out.empty() ? "" : " ") + next + ".";
+  if (out.empty()) out = "No games coming up for the teams Buddy follows.";
+  if (!problem.empty()) out += " (" + problem + ".)";
+  return out;
+}
+
 // The sky in words, for agents: the next passes, the moon, and why there are none if there is a reason.
 std::string describe_sky(JsonObjectConst sky) {
   const auto span = [](int64_t s) {
@@ -277,6 +340,13 @@ bool call(JsonObjectConst params, JsonObject result, const Tools &tools) {
     tools.sky(sky.to<JsonObject>());
     text(result, describe_sky(sky.as<JsonObjectConst>()));
     result["structuredContent"] = sky;
+    return true;
+  }
+  if (name == "get_games" && tools.games) {
+    JsonDocument games;
+    tools.games(games.to<JsonObject>());
+    text(result, describe_games(games.as<JsonObjectConst>()));
+    result["structuredContent"] = games;
     return true;
   }
   if (name == "check_for_updates" && tools.check_updates) {
