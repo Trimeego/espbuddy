@@ -607,7 +607,8 @@ void buddy_old_faces() {
   d.director.set_idle(15 * 60);
   d.director.set_buddy(Director::Rhythm{});
   d.director.set_clock(10 * 60);
-  d.send(R"({"state":"focused","caller":"Agent"})").wait(10 * 60);
+  d.send(R"({"state":"focused","caller":"Agent"})").wait(5 * 60);
+  d.send(R"({"state":"focused","caller":"Agent"})").wait(5 * 60);
   CHECK(d.get("requested_state") == "focused");
   d.send(R"({"state":"focused","caller":"Agent"})").wait(6 * 60);
   CHECK(d.get("requested_state") == "neutral");  // the same message again is not news, so the face is still old
@@ -1544,6 +1545,14 @@ void repeats() {
   // Another program's face in between makes it news again.
   d.send(R"({"state":"happy","caller":"Me"})").send(thinking);
   CHECK(d.get("requested_state") == "thinking" && d.get("caller") == "Talaria");
+
+  // After a quiet gap, the same message is news again: an agent back at work the next morning wakes Buddy.
+  for (int i = 0; i < 10; i++) d.send(thinking).wait(120);
+  CHECK(d.get("asleep") == "true");
+  d.wait(7 * 60).send(thinking);
+  CHECK(d.get("asleep") == "true");  // nine minutes since the last one, so still a repeat
+  d.wait(10 * 60).send(thinking);
+  CHECK(d.get("asleep") == "false" && d.get("requested_state") == "thinking");
 
   // After focus time, the agent's face comes back with its next message.
   d.director.start_focus(60, "", d.now);

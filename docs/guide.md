@@ -480,7 +480,8 @@ After 15 minutes without a message or a touch, the face falls asleep and the dis
 
 - A message with a `state` wakes it and shows what you asked for. Any other message wakes it to neutral.
 - The same message again changes nothing, so it doesn't count: a program that restates its face every few minutes
-  doesn't keep Buddy awake. A message with a `gesture`, `duration_ms`, `speak` or `hold_ms` always counts.
+  doesn't keep Buddy awake. After ten minutes without it, the same message counts again, so an agent back at work the
+  next morning wakes Buddy. A message with a `gesture`, `duration_ms`, `speak` or `hold_ms` always counts.
 - `help`, and `error` under any of its names, stay on the display. To keep another face up, send `"stay_awake":true`.
 - While it sleeps, `/api/state` reports `"asleep": true` and still has the last state a program set.
 - The first touch only wakes it, to neutral.

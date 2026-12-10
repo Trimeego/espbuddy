@@ -187,6 +187,7 @@ class Director {
   Now posed_;
   double last_message_ = 0, last_active_ = 0, idle_ = 0;
   std::string last_said_;  // the last message, as sent, when sending it again would change nothing
+  double last_heard_ = 0;  // when it last came, ignored or not
   bool asleep_ = false;
   struct {
     bool down = false, woke = false, on_eye = false;
