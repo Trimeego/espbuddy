@@ -1,10 +1,17 @@
 // The rules in section 3.4 of the TRD: what a message replaces, escalation and lenient handling.
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <memory>
 #include <string>
 
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <sstream>
+
 #include "director.h"
+#include "game_show.h"
 #include "sky_show.h"
 
 namespace {
@@ -221,9 +228,9 @@ void sleeping() {
     d.send(tired).wait(5000);
     CHECK(d.get("asleep") == "true");
   }
-  // Escalation starts over after a sleep.
-  const char *ramp = R"({"state":"curious","intensity":0.5,"escalate":true})";
-  d.send(ramp).wait(901).send(ramp);
+  // Escalation starts over after a sleep, for a new message (the same one again leaves it asleep: see repeats).
+  d.send(R"({"state":"curious","intensity":0.5,"escalate":true})").wait(901);
+  d.send(R"({"state":"curious","intensity":0.5,"escalate":true,"caption":"Again"})");
   CHECK(d.get("intensity") == "0.5");
 
   // A demo wakes it, and it does not sleep during one.
@@ -602,8 +609,12 @@ void buddy_old_faces() {
   d.director.set_clock(10 * 60);
   d.send(R"({"state":"focused","caller":"Agent"})").wait(10 * 60);
   CHECK(d.get("requested_state") == "focused");
-  d.send(R"({"state":"focused","caller":"Agent"})").wait(10 * 60);
-  CHECK(d.get("requested_state") == "focused");  // sent again, so not old
+  d.send(R"({"state":"focused","caller":"Agent"})").wait(6 * 60);
+  CHECK(d.get("requested_state") == "neutral");  // the same message again is not news, so the face is still old
+  d.send(R"({"state":"focused","caller":"Agent"})");
+  CHECK(d.get("requested_state") == "neutral");  // nor does it bring the old face back
+  d.send(R"({"state":"focused","caller":"Agent","caption":"Still at it"})").wait(10 * 60);
+  CHECK(d.get("requested_state") == "focused");  // something new, so not old
   d.wait(6 * 60);
   CHECK(d.get("requested_state") == "neutral" && d.get("caller") == "Agent" && d.get("asleep") == "false");
   // A face with duration_ms keeps its whole time, then its `then`.
@@ -884,7 +895,8 @@ void happenings() {
       CHECK(d.get("asleep") == "true");
     }
   }
-  {  // Several at once: the higher priority shows, and the other resumes; a happening lends its colors.
+  {  // Several at once: the higher priority shows, and the other resumes; a happening lends its colors for as long as it
+     // is on, whatever shows over it.
     Device d;
     happening::Happening g = game(d.now - 1, d.now + 3600);
     deserializeJson(g.look, R"({"palette":{"eye":"#ff0000"}})");
@@ -893,7 +905,7 @@ void happenings() {
     CHECK(d.director.character().palette.eye.r == 0xff && d.director.character().palette.eye.g == 0);
     d.director.happen(sky_show::rehearsal(d.now, std::nullopt), d.now);
     d.pass(1);
-    CHECK(d.get("caller") == "Sky" && d.director.character().palette.eye.r != 0xff);
+    CHECK(d.get("caller") == "Sky" && d.director.character().palette.eye.r == 0xff);
     d.pass(100);
     CHECK(d.get("caller") == "Game day" && d.director.character().palette.eye.r == 0xff);
     d.director.forget_happening("game:nyg");
@@ -1061,7 +1073,489 @@ void sky_events() {
   }
 }
 
+namespace {
+
+std::vector<games::Game> recorded(const char *label, double start) {
+  std::ifstream in(std::string("test/games/") + label + ".json");
+  std::stringstream text;
+  text << in.rdbuf();
+  JsonDocument doc;
+  CHECK(!deserializeJson(doc, text.str()));
+  return games::read_recording(doc.as<JsonVariantConst>(), start);
+}
+
+// Plays a recording into the device a poll a minute, and writes down every caption as it changes.
+std::vector<std::string> watch_game(Device &d, const std::vector<games::Game> &polls, bool home, bool wakes = true,
+                                    const std::function<void(size_t)> &each = {}) {
+  game_show::Watch watch(home ? polls[0].home.id : polls[0].away.id, wakes);
+  std::vector<std::string> seen;
+  auto note = [&] {
+    const std::string c = d.get("caption");
+    if (seen.empty() || seen.back() != c) seen.push_back(c);
+  };
+  for (size_t i = 0; i < polls.size(); i++) {
+    if (each) each(i);
+    game_show::play(watch.update(polls[i], d.now), d.director, d.now);
+    for (int s = 0; s < 60; s++) d.wait(1), note();
+  }
+  return seen;
+}
+
+bool saw(const std::vector<std::string> &seen, std::string_view caption) {
+  for (const std::string &c : seen)
+    if (c == caption) return true;
+  return false;
+}
+
+size_t index_of(const std::vector<std::string> &seen, std::string_view caption) {
+  for (size_t i = 0; i < seen.size(); i++)
+    if (seen[i] == caption) return i;
+  return seen.size();
+}
+
+void game_day() {
+  using games::Game;
+  {  // Houston's overtime comeback, from Houston's side: the start, scores, overtime, the win, then back to rest.
+    Device d;
+    const auto polls = recorded("nfl_comeback", d.now + 700);
+    game_show::Watch watch(polls[0].home.id, true);
+    game_show::play(watch.update(polls[0], d.now), d.director, d.now);
+    CHECK(happening(d, "phase") == "waiting");
+    d.pass(101);
+    CHECK(d.get("caption") == "Texans vs Ravens in 10 min" && d.get("state") == "excited" && happening(d, "phase") == "before");
+    d.now -= 101;
+    const std::vector<std::string> seen = watch_game(d, polls, true);
+    CHECK(saw(seen, "Here we go!") && saw(seen, "Field goal! 3–0") && saw(seen, "They lead 3–7") && saw(seen, "TOUCHDOWN! Tied 23–23"));
+    CHECK(saw(seen, "OVERTIME!") && saw(seen, "WE WIN! 26–23") && saw(seen, "We won 26–23"));
+    CHECK(index_of(seen, "Here we go!") < index_of(seen, "OVERTIME!") && index_of(seen, "OVERTIME!") < index_of(seen, "WE WIN! 26–23"));
+    CHECK(index_of(seen, "WE WIN! 26–23") + 1 == index_of(seen, "We won 26–23"));
+    CHECK(saw(seen, "HOU 3–0 BAL · Q1 11:30") && saw(seen, "Halftime · HOU 6–13 BAL"));
+    d.pass(game_show::kLinger);
+    CHECK(happening(d, "id") == "none" && d.get("source") == "idle");
+    // The same game from Baltimore's side ends in a loss, sadly and then gently.
+    Device b;
+    const std::vector<std::string> lost = watch_game(b, recorded("nfl_comeback", b.now + 700), false);
+    CHECK(saw(lost, "Field goal! 3–0") == false && saw(lost, "Ugh. 0–3") && saw(lost, "We lost, 23–26"));
+    CHECK(saw(lost, "Lost 23–26. Next time"));
+  }
+  {  // It shows over agents' fresh faces (decided 2026-12-08), and their faces come back when it is over.
+    Device d;
+    const auto polls = recorded("nfl_comeback", d.now + 700);
+    d.send(R"({"state":"thinking","caption":"Building","caller":"Agent"})");
+    size_t during_agent = 0;
+    watch_game(d, polls, true, true, [&](size_t i) {
+      d.send(R"({"state":"thinking","caption":"Building","caller":"Agent"})");  // a face a minute
+      if (i == 40) during_agent = d.get("source") == "happening" && d.get("caller") == "Game day";
+    });
+    CHECK(during_agent);
+    d.pass(game_show::kLinger + 1);
+    CHECK(d.get("caption") == "Building" && d.get("source") == "message");
+  }
+  {  // Asleep beside the TV: the anticipation wakes Buddy ten minutes before, and it sleeps again once the game is over.
+    Device d;
+    d.director.set_idle(300);
+    d.pass(301);
+    CHECK(d.director.asleep());
+    const auto polls = recorded("nfl_comeback", d.now + 700);
+    game_show::Watch watch(polls[0].home.id, true);
+    game_show::play(watch.update(polls[0], d.now), d.director, d.now);
+    d.pass(50);
+    CHECK(d.director.asleep());
+    d.pass(60);
+    CHECK(!d.director.asleep() && d.get("caption") == "Texans vs Ravens in 10 min");
+    d.now -= 110;
+    bool slept = false;
+    watch_game(d, polls, true, true, [&](size_t i) { slept = slept || (i > 1 && d.director.asleep()); });  // before from poll 2
+    CHECK(!slept);
+    d.pass(game_show::kLinger + 1);
+    CHECK(d.director.asleep());
+  }
+  {  // Without games_wake it waits for someone to wake Buddy; closed eyes are never woken.
+    Device d;
+    d.director.set_idle(300);
+    d.pass(301);
+    const auto polls = recorded("nfl_comeback", d.now + 700);
+    watch_game(d, std::vector<Game>(polls.begin(), polls.begin() + 30), true, false);
+    CHECK(d.director.asleep());
+    Device shut;
+    shut.director.close_eyes(true, shut.now);
+    shut.pass(5);
+    watch_game(shut, std::vector<Game>(polls.begin(), polls.begin() + 30), true, true);
+    CHECK(shut.director.asleep() && shut.director.shut());
+  }
+  {  // During focus time nothing shows; the moments that waited show when it ends, the newest three.
+    Device d;
+    const auto polls = recorded("nfl_comeback", d.now + 700);
+    d.director.start_focus(3600, "", d.now);
+    std::vector<std::string> seen = watch_game(d, std::vector<Game>(polls.begin(), polls.begin() + 50), true);
+    CHECK(!saw(seen, "Here we go!") && happening(d, "showing") == "false");
+    CHECK(d.get("moments_waiting") == "3");
+    d.director.end_focus(d.now);
+    d.wait(.1);
+    CHECK(d.get("caller") == "Game day" && d.get("caption") != "Here we go!");
+  }
+  {  // Team colors (phase 4): legible on the character's background, the eyes taking the color that stands out more,
+     // kept through focus time and a character change, an hour after the final, and not on a character that opts out.
+    Device d;
+    games::Team texans{"34", "HOU", "Texans", 0x021018, 0xeb0028};
+    const JsonDocument look = game_show::team_look(texans);
+    CHECK(look["palette"]["eye"] == "#021018" && look["palette"]["iris"] == "#eb0028" && look["palette"]["fx"] == "#eb0028");
+    CHECK(game_show::team_look(games::Team{"33", "BAL", "Ravens", 0x29126f, 0})["palette"]["iris"].isNull());
+    CHECK(game_show::team_look(games::Team{"1", "X", "X", 0, 0}).isNull());
+    const face::Character own = d.director.character();
+    happening::Happening g = game(d.now - 1, d.now + 600);
+    g.look = look;
+    g.look_tail = game_show::kColorsAfter;
+    g.linger = 60;
+    d.director.happen(g, d.now);
+    d.pass(1);
+    const face::Palette &p = d.director.character().palette;
+    CHECK(p.eye.r == 0xeb && p.eye.g == 0x00 && p.eye.b == 0x28);  // red is plainer on a dark background than navy
+    CHECK(p.feature.r == 0xeb && p.iris.r > 0x02 && p.iris.b > 0x18);  // the navy, lifted to show
+    d.director.start_focus(60, "", d.now);
+    d.pass(1);
+    CHECK(d.get("caller") == "Focus time" && d.director.character().palette.eye.r == 0xeb);
+    d.director.end_focus(d.now);
+    d.send(R"({"character":"alley_cat","state":"happy"})");
+    d.pass(1);
+    CHECK(d.get("character") == "alley_cat" && d.director.character().palette.eye.r == 0xeb);
+    d.pass(700);  // over, and the result shown: the colors stay
+    CHECK(happening(d, "id") == "none" && d.director.character().palette.eye.r == 0xeb);
+    d.pass(game_show::kColorsAfter);
+    const face::Character cat = d.director.character();
+    d.send(R"({"character":"alley_cat"})");
+    d.pass(1);
+    CHECK(d.director.character().palette.eye.r != 0xeb && d.director.character().palette.eye.r == cat.palette.eye.r);
+    Device plain;  // a light background: colors darken to show instead
+    happening::Happening w = game(plain.now - 1, plain.now + 600);
+    deserializeJson(w.look, R"({"palette":{"bg":"#ffffff","eye":"#ffe066"}})");
+    plain.director.happen(w, plain.now);
+    plain.pass(1);
+    const face::Color e = plain.director.character().palette.eye;
+    CHECK(e.r < 0xc0 && e.g < 0xb0);
+    (void)own;
+  }
+  {  // A character that opts out keeps its own colors.
+    std::vector<std::string> skipped;
+    std::filesystem::remove_all("build/test_optout");
+    std::filesystem::create_directories("build/test_optout");
+    Characters chars("build/test_optout", skipped);
+    CharacterEntry plain = chars.all()[0];
+    plain.id = "plain", plain.built_in = false, plain.team_colors = false;
+    CHECK(chars.save(plain));
+    Characters again("build/test_optout", skipped);
+    CHECK(again.find("plain") && !again.find("plain")->team_colors && again.all()[0].team_colors);
+    Director dir(1, again, "plain");
+    happening::Happening g = game(1000 - 1, 1000 + 600);
+    g.look = game_show::team_look(games::Team{"34", "HOU", "Texans", 0xeb0028, 0});
+    const face::Color mine = dir.character().palette.eye;
+    dir.happen(g, 1000);
+    dir.step(1001);
+    CHECK(dir.character().palette.eye.r == mine.r && dir.character().palette.eye.g == mine.g);
+  }
+  {  // Catch-up: the moments that waited through focus time become one summary of where the game stands, and a final
+     // missed becomes one summary of the result.
+    Device d;
+    const auto polls = recorded("nfl_comeback", d.now + 700);
+    std::vector<std::string> after;
+    watch_game(d, polls, true, true, [&](size_t i) {
+      if (i == 4) d.director.start_focus(3600, "", d.now);
+      if (i == 50) {
+        CHECK(d.get("moments_waiting") == "3");
+        d.director.end_focus(d.now);
+        d.wait(.1);
+        CHECK(d.get("caption") == "While you focused: HOU 6–20 BAL · Q3 6:00" && d.get("state") == "sad");
+        CHECK(d.get("moments_waiting") == "0");
+        d.pass(9);
+        CHECK(d.get("caption") == "HOU 6–20 BAL · Q3 6:00");
+      }
+      if (i == 52) d.director.start_focus(3600, "", d.now);
+    });
+    d.pass(700);  // the final and its result, unseen
+    CHECK(d.get("caller") == "Focus time");
+    d.director.end_focus(d.now);
+    std::vector<std::string> seen;
+    for (int i = 0; i < 40; i++, d.pass(1)) seen.push_back(d.get("caption"));
+    CHECK(saw(seen, "While you focused: we won 26–23"));
+    CHECK(!saw(seen, "WE WIN! 26–23") && !saw(seen, "We won 26–23"));
+  }
+  {  // Moments coming fast through a minute away (a rehearsal's pace) are summed up too; a few seconds away are not.
+    Device d;
+    happening::Happening g = game(d.now - 1, d.now + 3600);
+    g.summary = happening::Face{"happy", .6f, std::nullopt, "{away}: NYG 14–7 PHI"};
+    d.director.happen(g, d.now);
+    d.director.start_focus(60, "", d.now);
+    for (int i = 0; i < 35; i++, d.pass(2)) d.director.moment("game:nyg", {"excited", 1, std::nullopt, "Score " + std::to_string(i)}, 8, d.now);
+    d.director.end_focus(d.now);
+    d.wait(.1);
+    CHECK(d.get("caption") == "While you focused: NYG 14–7 PHI");
+    d.pass(9);
+    CHECK(d.get("caption") == "NYG 0-0 PHI");
+    d.send(R"({"state":"help","caption":"Need you","duration_ms":5000})");
+    d.director.moment("game:nyg", {"excited", 1, std::nullopt, "TOUCHDOWN!"}, 8, d.now);
+    d.pass(5.5);
+    CHECK(d.get("caption") == "TOUCHDOWN!");
+  }
+  {  // The steady face: comfortable, level, far behind, and nerves rising as a close game runs out.
+    Game g;
+    g.league = games::find_league("football/nfl");
+    g.home.abbr = "NYG", g.away.abbr = "PHI";
+    g.phase = games::Phase::live;
+    g.period = 3, g.clock = 492, g.home_score = 21, g.away_score = 7;
+    CHECK(game_show::steady(g, true).state == "content" && game_show::steady(g, true).caption == "NYG 21–7 PHI · Q3 8:12");
+    CHECK(game_show::steady(g, false).state == "focused" && game_show::steady(g, false).caption == "PHI 7–21 NYG · Q3 8:12");
+    g.period = 4, g.clock = 120, g.home_score = 35;
+    CHECK(game_show::steady(g, true).state == "proud" && game_show::steady(g, false).state == "disappointed");
+    g.home_score = 21, g.away_score = 20, g.clock = 600;
+    const happening::Face early = game_show::steady(g, true);
+    g.clock = 30;
+    const happening::Face late = game_show::steady(g, false);
+    CHECK(early.state == "nervous" && late.state == "scared" && late.intensity > early.intensity);
+    g.phase = games::Phase::half;
+    CHECK(game_show::steady(g, true).caption == "Halftime · NYG 21–20 PHI");
+  }
+  {  // When in the game, for captions.
+    Game g;
+    g.league = games::find_league("hockey/nhl"), g.regulation = 3, g.period = 3, g.clock = 724;
+    CHECK(game_show::when(g) == "P3 12:04");
+    g.period = 4, g.clock_text = "3:10";
+    CHECK(game_show::when(g) == "OT 3:10");
+    g.period = 5;
+    CHECK(game_show::when(g) == "Shootout");
+    g.league = games::find_league("basketball/mens-college-basketball"), g.regulation = 2, g.period = 2, g.clock_text = "0:52";
+    CHECK(game_show::when(g) == "H2 0:52");
+    g.league = games::find_league("basketball/nba"), g.regulation = 4, g.period = 6, g.clock_text = "1:00";
+    CHECK(game_show::when(g) == "2OT 1:00");
+    g.clock = 0, g.detail = "End of 2nd OT";
+    CHECK(game_show::when(g) == "End of 2nd OT");
+    g.league = games::find_league("soccer/eng.1"), g.clock = 4000, g.clock_text = "";
+    CHECK(game_show::when(g) == "67'");
+  }
+  {  // Basketball scores every minute: only lead changes, ties and late baskets in a close game get a moment, from the
+    // second half.
+    Device d;
+    const std::vector<std::string> seen = watch_game(d, recorded("nba_blowout", d.now + 700), true);
+    size_t moments = 0;
+    for (const std::string &c : seen) moments += c.rfind("We lead", 0) == 0 || c.rfind("They lead", 0) == 0 || c.rfind("Tied", 0) == 0;
+    CHECK(moments == 0 && saw(seen, "WE WIN! 138–110"));  // lead changes only in the first half
+  }
+  {  // Football's extra point has no moment of its own; the touchdown before it has.
+    Game a;
+    a.league = games::find_league("football/nfl");
+    a.home.id = "1", a.away.id = "2", a.home.abbr = "NYG", a.away.abbr = "PHI", a.id = "9";
+    a.phase = games::Phase::live, a.period = 2, a.clock = 300, a.home_score = 6, a.away_score = 7;
+    Game b = a;
+    b.home_score = 7;
+    auto m = game_show::moments(games::changes(&a, b, true), b, true);
+    CHECK(m.size() == 1 && m[0].face.caption == "Tied 7–7");
+    b.away_score = 7, a.home_score = 0, a.away_score = 7, b.home_score = 6;
+    m = game_show::moments(games::changes(&a, b, true), b, true);
+    CHECK(m.size() == 1 && m[0].face.caption == "TOUCHDOWN! 6–7");
+    a.home_score = 6, b.home_score = 7, a.away_score = 0, b.away_score = 0;
+    CHECK(game_show::moments(games::changes(&a, b, true), b, true).empty());
+  }
+  {  // A game first seen over shows nothing; one put off is forgotten; a start to be decided waits.
+    Device d;
+    const auto polls = recorded("nfl_comeback", d.now + 700);
+    game_show::Watch late(polls[0].home.id, true);
+    const auto u = late.update(polls.back(), d.now);
+    CHECK(!u.happening && u.moments.empty() && u.id == "game:401873085");
+    game_show::Watch w(polls[0].home.id, true);
+    game_show::play(w.update(polls[0], d.now), d.director, d.now);
+    CHECK(happening(d, "id") == "game:401873085");
+    Game off = polls[1];
+    off.phase = games::Phase::off;
+    game_show::play(w.update(off, d.now), d.director, d.now);
+    CHECK(happening(d, "id") == "none");
+    Game tbd = polls[0];
+    tbd.start_known = false;
+    game_show::Watch t(polls[0].home.id, true);
+    CHECK(!t.update(tbd, d.now).happening);
+    game_show::Watch other("999", true);
+    CHECK(other.update(polls[0], d.now).id.empty());
+  }
+}
+
+// Games recorded live on 2026-12-08, the scoreboard's own polls; delays, as ESPN showed them in 2026's baseball season;
+// spoiler-free mode, the night's wake rule and the TV's delay (phase 2).
+void game_day_live() {
+  using games::Game;
+  using games::Phase;
+  {  // Seattle at San Jose: tied 4–4 after three periods, San Jose's goal in overtime.
+    Device d;
+    const auto polls = recorded("nhl_live_overtime", d.now + 700);
+    const std::vector<std::string> seen = watch_game(d, polls, true);
+    CHECK(saw(seen, "Here we go!") && saw(seen, "OVERTIME!") && saw(seen, "WE WIN! 5–4") && saw(seen, "We won 5–4"));
+    CHECK(index_of(seen, "OVERTIME!") < index_of(seen, "WE WIN! 5–4"));
+    bool clock = false, between = false;
+    for (const std::string &c : seen) {
+      clock |= c.starts_with("SJ ") && c.find(" · P2 ") != std::string::npos;  // "SJ 1–2 SEA · P2 12:42"
+      between |= c.ends_with(" · End of 1st");
+    }
+    CHECK(clock && between);
+    Device b;
+    const std::vector<std::string> lost = watch_game(b, recorded("nhl_live_overtime", b.now + 700), false);
+    CHECK(saw(lost, "We lost, 4–5") && saw(lost, "Lost 4–5. Next time"));
+  }
+  {  // Slavia Prague at Bayern: eight goals, halftime as "HT", the clock counting up past 45 minutes.
+    Device d;
+    const std::vector<std::string> seen = watch_game(d, recorded("ucl_live", d.now + 700), false);
+    int goals = 0;
+    bool stoppage = false;
+    for (const std::string &c : seen) goals += c.starts_with("GOAL!"), stoppage |= c.ends_with(" · 45'+2'");
+    CHECK(goals == 5 && saw(seen, "Ugh. 0–1") && saw(seen, "GOAL! Tied 1–1") && saw(seen, "GOAL! 5–3"));
+    CHECK(saw(seen, "Halftime · SLP 3–1 MUN") && saw(seen, "WE WIN! 5–3") && stoppage);
+  }
+  {  // Spurs at Memphis: halftime and the ends of quarters, from the scoreboard's status names.
+    Device d;
+    const std::vector<std::string> seen = watch_game(d, recorded("nba_live", d.now + 700), false);
+    CHECK(saw(seen, "Here we go!") && saw(seen, "WE WIN! 109–91"));
+    bool half = false, end = false;
+    for (const std::string &c : seen) half |= c.starts_with("Halftime · SA "), end |= c.ends_with(" · End of 1st");
+    CHECK(half && end);
+  }
+  // A baseball game as the scoreboard shows it, for the delays.
+  auto ball = [](Phase phase, const char *detail, int inning, int home, int away) {
+    static const games::League *mlb = games::find_league("baseball/mlb");
+    Game g;
+    g.id = "1";
+    g.league = mlb;
+    g.home = {"15", "ATL", "Braves"}, g.away = {"26", "SF", "Giants"};
+    g.regulation = 9;
+    g.phase = phase, g.detail = detail, g.period = inning, g.home_score = home, g.away_score = away;
+    g.half = games::half_of(detail);
+    return g;
+  };
+  {  // Rain before the first pitch: the anticipation goes on, saying why, and "Here we go!" comes once, with play.
+    Device d;
+    game_show::Watch w("15", true);
+    Game pre = ball(Phase::pre, "6/16 - 7:15 PM EDT", 0, 0, 0);
+    pre.start = d.now + 300;
+    game_show::play(w.update(pre, d.now), d.director, d.now);
+    d.pass(400);
+    Game rain = ball(Phase::delay, "Rain Delay, Top 1st", 1, 0, 0);
+    rain.start = pre.start;
+    auto u = w.update(rain, d.now);
+    CHECK(u.moments.empty() && u.happening && u.happening->before.caption == "Braves vs Giants · Rain delay");
+    game_show::play(u, d.director, d.now);
+    d.pass(30);
+    CHECK(d.get("caption") == "Braves vs Giants · Rain delay" && happening(d, "phase") == "before");
+    Game play = ball(Phase::live, "Top 1st", 1, 0, 0);
+    play.start = pre.start;
+    u = w.update(play, d.now);
+    CHECK(u.moments.size() == 1 && u.moments[0].face.caption == "Here we go!");
+    CHECK(w.update(play, d.now + 30).moments.empty());
+  }
+  {  // Delayed in the 2nd, a run scored just before: the run counts, the delay is a bored pause, play resumes quietly,
+     // and a suspension forgets the game.
+    Device d;
+    game_show::Watch w("15", true);
+    w.update(ball(Phase::live, "Top 2nd", 2, 2, 3), d.now);
+    auto u = w.update(ball(Phase::delay, "Delayed, Bottom 2nd", 2, 3, 3), d.now);
+    CHECK(u.moments.size() == 1 && u.moments[0].face.caption == "Run! Tied 3–3");
+    CHECK(u.happening && u.happening->during.state == "bored" && u.happening->during.caption == "Delayed · ATL 3–3 SF");
+    CHECK(games::tension(ball(Phase::delay, "Delayed, Bottom 2nd", 2, 3, 3)) == 0);
+    u = w.update(ball(Phase::live, "Bot 2nd", 2, 3, 3), d.now);
+    CHECK(u.moments.empty() && u.happening->during.caption == "ATL 3–3 SF · Bot 2nd");
+    w.update(ball(Phase::delay, "Rain Delay, Top 3rd", 3, 3, 3), d.now);
+    CHECK(w.update(ball(Phase::off, "Suspended", 3, 3, 3), d.now).forget);
+    // First seen in a delay with runs on the board: under way, not a late start.
+    game_show::Watch late("15", true);
+    u = late.update(ball(Phase::delay, "Delayed, Bottom 2nd", 2, 2, 3), d.now);
+    CHECK(u.happening && u.happening->during.caption == "Delayed · ATL 2–3 SF" && u.moments.empty());
+  }
+  {  // Spoiler-free: the start and halftime without scores, no score moments, "Game over"; Show me plays the result.
+    Device d;
+    const auto polls = recorded("nfl_comeback", d.now + 700);
+    game_show::Watch w(polls[0].home.id, true, true);
+    std::vector<std::string> seen;
+    for (const Game &g : polls) {
+      const auto u = w.update(g, d.now);
+      for (const auto &m : u.moments) seen.push_back(m.face.caption);
+      if (u.happening && g.phase != Phase::pre) seen.push_back(u.happening->during.caption);
+      game_show::play(u, d.director, d.now);
+      d.pass(60);
+    }
+    bool spoiled = false;
+    for (const std::string &c : seen) spoiled |= c.find_first_of("0123456789") != std::string::npos && !c.starts_with("Game on · ");
+    CHECK(!spoiled && saw(seen, "Here we go!") && saw(seen, "Halftime") && saw(seen, "Game on · Q1 11:30") && saw(seen, "Game over"));
+    d.pass(30);
+    CHECK(d.get("caption") == "Game over · score hidden");
+    const auto shown = w.reveal(d.now);
+    CHECK(shown.moments.size() == 1 && shown.moments[0].face.caption == "WE WIN! 26–23" && !w.hidden());
+    game_show::play(shown, d.director, d.now);
+    d.pass(2);
+    CHECK(d.get("caption") == "WE WIN! 26–23");
+    d.pass(15);
+    CHECK(d.get("caption") == "We won 26–23");
+    CHECK(w.reveal(d.now).moments.empty());  // once
+  }
+  {  // The night: with buddy mode, a game wakes Buddy only if it starts in Buddy's day.
+    CHECK(game_show::may_wake(true, std::nullopt, 23 * 60) && !game_show::may_wake(false, std::nullopt, 12 * 60));
+    const std::pair<int, int> day{7 * 60, 21 * 60 + 30};
+    CHECK(game_show::may_wake(true, day, 19 * 60) && !game_show::may_wake(true, day, 22 * 60) && !game_show::may_wake(true, day, 6 * 60));
+    const std::pair<int, int> owl{10 * 60, 1 * 60};  // up until 1 am
+    CHECK(game_show::may_wake(true, owl, 23 * 60 + 30) && game_show::may_wake(true, owl, 30) && !game_show::may_wake(true, owl, 2 * 60));
+  }
+  {  // The TV's delay holds polls back, in order.
+    game_show::Held held(90);
+    Game a, b;
+    a.id = "a", b.id = "b";
+    held.push(a, 0), held.push(b, 30);
+    CHECK(held.due(89).empty() && held.due(90).size() == 1 && held.due(119).empty());
+    const auto rest = held.due(500);
+    CHECK(rest.size() == 1 && rest[0].id == "b" && held.empty());
+  }
+}
+
+}  // namespace
+
+// A client that sends the same face again every couple of minutes, as Talaria does for a working agent, must not keep
+// Buddy awake: only a message that changes something counts as use.
+void repeats() {
+  Device d;
+  d.director.set_idle(900);
+  const char *focused = R"({"state":"focused","caller":"Talaria"})";
+  for (int i = 0; i < 10; i++) d.send(focused).wait(120);
+  CHECK(d.get("asleep") == "true" && d.get("requested_state") == "focused");
+  CHECK(std::stod(d.get("last_message_ms")) > 1000000);  // the repeats are not counted as messages either
+  d.send(focused);
+  CHECK(d.get("asleep") == "true");  // nor do they wake it
+
+  // A gesture makes it an event, which always applies.
+  d.send(R"({"state":"focused","caller":"Talaria","gesture":"nod"})");
+  CHECK(d.get("asleep") == "false" && d.get("requested_state") == "focused");
+  for (int i = 0; i < 10; i++) d.send(focused).wait(120);
+  CHECK(d.get("asleep") == "true");
+
+  // A changed face wakes it, as before.
+  const char *thinking = R"({"state":"thinking","caller":"Talaria"})";
+  d.send(thinking);
+  CHECK(d.get("asleep") == "false" && d.get("requested_state") == "thinking");
+  for (int i = 0; i < 10; i++) d.send(thinking).wait(120);
+  CHECK(d.get("asleep") == "true");
+
+  // A tap wakes it to neutral, so the agent's face is gone and the next message brings it back.
+  tap(d);
+  CHECK(d.get("asleep") == "false" && d.get("requested_state") == "neutral");
+  d.send(thinking);
+  CHECK(d.get("requested_state") == "thinking");
+
+  // Another program's face in between makes it news again.
+  d.send(R"({"state":"happy","caller":"Me"})").send(thinking);
+  CHECK(d.get("requested_state") == "thinking" && d.get("caller") == "Talaria");
+
+  // After focus time, the agent's face comes back with its next message.
+  d.director.start_focus(60, "", d.now);
+  d.wait(61).wait(30);
+  d.send(thinking);
+  CHECK(d.get("requested_state") == "thinking");
+}
+
 int main() {
+  repeats();
+  game_day();
+  game_day_live();
   sky_at_rest();
   sky_events();
   happenings();

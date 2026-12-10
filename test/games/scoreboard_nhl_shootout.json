@@ -1,0 +1,238 @@
+{
+ "events": [
+  {
+   "id": "401892877",
+   "date": "2026-12-07T18:00Z",
+   "name": "Colorado Avalanche at New York Islanders",
+   "shortName": "COL @ NYI",
+   "season": {
+    "year": 2027,
+    "type": 2,
+    "slug": "regular-season"
+   },
+   "competitions": [
+    {
+     "id": "401892877",
+     "date": "2026-12-07T18:00Z",
+     "type": {
+      "id": "1",
+      "abbreviation": "STD"
+     },
+     "timeValid": true,
+     "neutralSite": false,
+     "playByPlayAvailable": true,
+     "recent": false,
+     "competitors": [
+      {
+       "id": "12",
+       "type": "team",
+       "order": 0,
+       "homeAway": "home",
+       "winner": false,
+       "team": {
+        "id": "12",
+        "location": "New York",
+        "name": "Islanders",
+        "abbreviation": "NYI",
+        "displayName": "New York Islanders",
+        "shortDisplayName": "Islanders",
+        "color": "00529b",
+        "alternateColor": "f47d31",
+        "isActive": true,
+        "logoDark": "https://a.espncdn.com/i/teamlogos/nhl/500-dark/scoreboard/nyi.png"
+       },
+       "score": "1",
+       "curatedRank": {
+        "current": 99
+       }
+      },
+      {
+       "id": "17",
+       "type": "team",
+       "order": 1,
+       "homeAway": "away",
+       "winner": true,
+       "team": {
+        "id": "17",
+        "location": "Colorado",
+        "name": "Avalanche",
+        "abbreviation": "COL",
+        "displayName": "Colorado Avalanche",
+        "shortDisplayName": "Avalanche",
+        "color": "860038",
+        "alternateColor": "005ea3",
+        "isActive": true,
+        "logoDark": "https://a.espncdn.com/i/teamlogos/nhl/500-dark/scoreboard/col.png"
+       },
+       "score": "2",
+       "curatedRank": {
+        "current": 99
+       }
+      }
+     ],
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 5,
+      "type": {
+       "id": "3",
+       "name": "STATUS_FINAL",
+       "state": "post",
+       "completed": true,
+       "description": "Final",
+       "detail": "Final/SO",
+       "shortDetail": "Final/SO",
+       "altDetail": "SO"
+      },
+      "featuredAthletes": [
+       {
+        "name": "winningGoalie",
+        "displayName": "Winning Goalie",
+        "shortDisplayName": "Winning Goalie",
+        "abbreviation": "W",
+        "playerId": 5216913,
+        "athlete": {
+         "id": "5216913",
+         "fullName": "Ilya Nabokov",
+         "displayName": "Ilya Nabokov",
+         "shortName": "I. Nabokov",
+         "jersey": "30",
+         "position": "G",
+         "team": {
+          "id": "17"
+         }
+        },
+        "team": {
+         "id": "17"
+        },
+        "projections": {
+         "$ref": "http://sports.core.api.espn.pvt/v2/sports/hockey/leagues/nhl/events/401892877/competitions/401892877/competitors/17/roster/5216913/projections?lang=en&region=us"
+        }
+       },
+       {
+        "name": "losingGoalie",
+        "displayName": "Losing Goalie",
+        "shortDisplayName": "Losing Goalie",
+        "abbreviation": "L",
+        "playerId": 3151981,
+        "athlete": {
+         "id": "3151981",
+         "fullName": "Ilya Sorokin",
+         "displayName": "Ilya Sorokin",
+         "shortName": "I. Sorokin",
+         "headshot": "https://a.espncdn.com/i/headshots/nhl/players/full/3151981.png",
+         "jersey": "30",
+         "position": "G",
+         "team": {
+          "id": "12"
+         }
+        },
+        "team": {
+         "id": "12"
+        },
+        "projections": {
+         "$ref": "http://sports.core.api.espn.pvt/v2/sports/hockey/leagues/nhl/events/401892877/competitions/401892877/competitors/12/roster/3151981/projections?lang=en&region=us"
+        }
+       },
+       {
+        "name": "firstStar",
+        "displayName": "First Star",
+        "shortDisplayName": "First Star",
+        "abbreviation": "FS",
+        "playerId": 5349,
+        "athlete": {
+         "id": "5349",
+         "fullName": "Nazem Kadri",
+         "displayName": "Nazem Kadri",
+         "shortName": "N. Kadri",
+         "headshot": "https://a.espncdn.com/i/headshots/nhl/players/full/5349.png",
+         "jersey": "91",
+         "position": "C",
+         "team": {
+          "id": "17"
+         }
+        },
+        "team": {
+         "id": "17"
+        },
+        "projections": {
+         "$ref": "http://sports.core.api.espn.pvt/v2/sports/hockey/leagues/nhl/events/401892877/competitions/401892877/competitors/17/roster/5349/projections?lang=en&region=us"
+        }
+       },
+       {
+        "name": "secondStar",
+        "displayName": "Second Star",
+        "shortDisplayName": "Second Star",
+        "abbreviation": "SS",
+        "playerId": 3151981,
+        "athlete": {
+         "id": "3151981",
+         "fullName": "Ilya Sorokin",
+         "displayName": "Ilya Sorokin",
+         "shortName": "I. Sorokin",
+         "headshot": "https://a.espncdn.com/i/headshots/nhl/players/full/3151981.png",
+         "jersey": "30",
+         "position": "G",
+         "team": {
+          "id": "12"
+         }
+        },
+        "team": {
+         "id": "12"
+        },
+        "projections": {
+         "$ref": "http://sports.core.api.espn.pvt/v2/sports/hockey/leagues/nhl/events/401892877/competitions/401892877/competitors/12/roster/3151981/projections?lang=en&region=us"
+        }
+       },
+       {
+        "name": "thirdStar",
+        "displayName": "Third Star",
+        "shortDisplayName": "Third Star",
+        "abbreviation": "TS",
+        "playerId": 5216913,
+        "athlete": {
+         "id": "5216913",
+         "fullName": "Ilya Nabokov",
+         "displayName": "Ilya Nabokov",
+         "shortName": "I. Nabokov",
+         "jersey": "30",
+         "position": "G",
+         "team": {
+          "id": "17"
+         }
+        },
+        "team": {
+         "id": "17"
+        },
+        "projections": {
+         "$ref": "http://sports.core.api.espn.pvt/v2/sports/hockey/leagues/nhl/events/401892877/competitions/401892877/competitors/17/roster/5216913/projections?lang=en&region=us"
+        }
+       }
+      ]
+     },
+     "format": {
+      "regulation": {
+       "periods": 3
+      }
+     },
+     "startDate": "2026-12-07T18:00Z"
+    }
+   ],
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0:00",
+    "period": 5,
+    "type": {
+     "id": "3",
+     "name": "STATUS_FINAL",
+     "state": "post",
+     "completed": true,
+     "description": "Final",
+     "detail": "Final/SO",
+     "shortDetail": "Final/SO",
+     "altDetail": "SO"
+    }
+   }
+  }
+ ]
+}

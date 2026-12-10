@@ -13,6 +13,7 @@ struct CharacterEntry {
   face::Character look;
   bool built_in = false;
   std::string etag = "";  // changes whenever the character does
+  bool team_colors = true;  // takes a followed team's colors on game day; "team_colors" in its file, kept only when false
 };
 
 class Characters {

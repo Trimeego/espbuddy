@@ -28,6 +28,8 @@
 #include "saved.h"
 #include "self_update.h"
 #include "settings.h"
+#include "game.h"
+#include "game_watch.h"
 #include "sky_show.h"
 #include "sky_watch.h"
 #include "stage.h"
@@ -244,6 +246,7 @@ esp_err_t post_mcp(httpd_req_t *request) {
     return done;
   };
   tools.sky = [](JsonObject sky) { sky_watch::write(sky); };
+  tools.games = [](JsonObject games) { game_watch::write(games); };
   tools.install_update = [](JsonObject update) {
     const std::string why = self_update::install();
     self_update::write(update);
@@ -312,6 +315,48 @@ esp_err_t post_sky_rehearse(httpd_req_t *request) {
   });
   body["starts_s"] = 10;
   body["seconds"] = 60;
+  return send(request, "200 OK", body);
+}
+
+// A recorded game replayed at about 60 times its speed, in three minutes, to see what game day does (plans/game-day-plan.md, phase 1):
+// Houston's overtime comeback against Baltimore. Optionally {"side": "away"} to be on Baltimore's side and lose.
+esp_err_t post_games_rehearse(httpd_req_t *request) {
+  JsonDocument options, body;
+  if (request->content_len > 0 && !read_body(request, options)) return ESP_OK;
+  const std::string side = options["side"].is<const char *>() ? options["side"].as<const char *>() : "home";
+  if (side != "home" && side != "away") return fail(request, "400 Bad Request", "invalid", "must be home or away", "side");
+  if (refused_for_focus(request)) return ESP_OK;
+  const double seconds = game_watch::rehearse(side == "home");
+  if (seconds <= 0) return fail(request, "503 Service Unavailable", "busy", "couldn't start the rehearsal", "");
+  body["starts_s"] = game_watch::kRehearsalLead;
+  body["seconds"] = seconds;
+  return send(request, "200 OK", body);
+}
+
+esp_err_t get_games(httpd_req_t *request) {
+  JsonDocument body;
+  game_watch::write(body.to<JsonObject>());
+  return send(request, "200 OK", body);
+}
+
+// A league's teams for the app to pick from: GET /api/games/teams?league=hockey/nhl.
+esp_err_t get_games_teams(httpd_req_t *request) {
+  char query[96] = {}, league[64] = {};
+  if (httpd_req_get_url_query_str(request, query, sizeof query) != ESP_OK || httpd_query_key_value(query, "league", league, sizeof league) != ESP_OK)
+    return fail(request, "400 Bad Request", "invalid", "say which league: ?league=hockey/nhl", "league");
+  std::string path = league;
+  for (size_t at; (at = path.find("%2F")) != std::string::npos || (at = path.find("%2f")) != std::string::npos;) path.replace(at, 3, "/");
+  std::string json, error;
+  if (!games::find_league(path)) return fail(request, "400 Bad Request", "invalid", "not a league Buddy follows", "league");
+  if (!game_watch::teams(path, json, error)) return fail(request, "502 Bad Gateway", "unavailable", error, "");
+  httpd_resp_set_type(request, "application/json");
+  return httpd_resp_send(request, json.data(), static_cast<ssize_t>(json.size()));
+}
+
+// Spoiler-free mode's Show me: the scores of the games being shown, from now on.
+esp_err_t post_games_reveal(httpd_req_t *request) {
+  JsonDocument body;
+  body["revealed"] = game_watch::reveal();
   return send(request, "200 OK", body);
 }
 
@@ -723,6 +768,10 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_DELETE, "/api/demo", stop_demo},
       {HTTP_GET, "/api/sky", get_sky},
       {HTTP_POST, "/api/sky/rehearse", post_sky_rehearse},
+      {HTTP_POST, "/api/games/rehearse", post_games_rehearse},
+      {HTTP_GET, "/api/games", get_games},
+      {HTTP_GET, "/api/games/teams", get_games_teams},
+      {HTTP_POST, "/api/games/reveal", post_games_reveal},
       {HTTP_POST, "/api/sleep", sleep_or_wake},
       {HTTP_DELETE, "/api/sleep", sleep_or_wake},
       {HTTP_GET, "/api/characters", get_characters},

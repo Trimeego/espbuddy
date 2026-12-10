@@ -15,6 +15,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "saved.h"
+#include "game_watch.h"
 #include "sky_watch.h"
 #include "stage.h"
 #include "updater.h"
@@ -228,7 +229,8 @@ updates::Moment moment() {
   m.idle_seconds = (st["last_message_ms"] | 0.0) / 1000;
   m.busy = stage::first_run() || doze::dozing() || !st["held_by"].isNull() || st["demo"] == true || st["playing"] == true ||
            source == "message" || source == "show" || source == "happening" || !st["focus"].isNull() ||
-           sky_watch::pass_soon(20 * 60);  // installing restarts Buddy, which would lose the pass
+           sky_watch::pass_soon(20 * 60) ||  // installing restarts Buddy, which would lose the pass,
+           game_watch::game_soon(20 * 60);   // or the game, even one shown to nobody at night
   return m;
 }
 

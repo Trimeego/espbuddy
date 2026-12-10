@@ -153,6 +153,21 @@ void files() {
   const Characters restarted(kFolder, skipped);
   for (const CharacterEntry &c : restarted.all()) later += c.id + " ";
   CHECK(order == later && order.ends_with(" ant owl owl_2 "));
+
+  // A character can keep its own colors on game day; that is kept in its file only when it does.
+  CharacterEntry fan;
+  warnings.clear();
+  CHECK(read(R"({"name":"Fan","team_colors":false})", fan, warnings).empty() && !fan.team_colors && warnings.empty());
+  CHECK(read(R"({"name":"Fan","team_colors":"no"})", fan, warnings) == "team_colors");
+  CHECK(read(R"({"name":"Fan"})", fan, warnings).empty() && fan.team_colors);
+  fan.id = "fan";
+  fan.team_colors = false;
+  CHECK(all.save(fan) && !Characters(kFolder, skipped).find("fan")->team_colors);
+  JsonDocument out;
+  write_character(*all.find("fan"), out.to<JsonObject>());
+  CHECK(out["team_colors"] == false);
+  std::ifstream file(kFolder + "/ant.json");
+  CHECK(std::string(std::istreambuf_iterator<char>(file), {}).find("team_colors") == std::string::npos);
 }
 
 }  // namespace

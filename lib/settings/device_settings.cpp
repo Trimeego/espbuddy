@@ -1,11 +1,13 @@
 #include "device_settings.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string_view>
 
+#include "game.h"
 #include "time_zones.gen.h"
 
 namespace {
@@ -21,6 +23,7 @@ constexpr struct {
     {"wake_time", &Settings::wake_time, 0, 1439, 1},
     {"bedtime", &Settings::bedtime, 0, 1439, 1},
     {"sky_min_height", &Settings::sky_min_height, 10, 80, 1},
+    {"games_delay", &Settings::games_delay, 0, 180, 1},
 };
 
 bool valid_name(std::string_view name) {
@@ -81,11 +84,28 @@ std::optional<Problem> read_settings(JsonObjectConst in, Settings &settings) {
     if (key == "weather_units") continue;
     static constexpr std::pair<const char *, bool Settings::*> kSwitches[] = {
         {"weather", &Settings::weather}, {"weather_reactions", &Settings::weather_reactions}, {"buddy_mode", &Settings::buddy_mode},
-        {"auto_update", &Settings::auto_update}, {"sky", &Settings::sky}, {"sky_wake", &Settings::sky_wake}};
+        {"auto_update", &Settings::auto_update}, {"sky", &Settings::sky}, {"sky_wake", &Settings::sky_wake},
+        {"games_spoilers", &Settings::games_spoilers}, {"games_wake", &Settings::games_wake}};
     if (const auto s = std::find_if(std::begin(kSwitches), std::end(kSwitches), [&](const auto &w) { return key == w.first; });
         s != std::end(kSwitches)) {
       if (!pair.value().is<bool>()) return Problem{key, "must be true or false"};
       next.*s->second = pair.value().as<bool>();
+      continue;
+    }
+    if (key == "games_teams") {
+      constexpr const char *kTeams = "must be a list of at most 3 teams, each {\"league\": a league such as \"hockey/nhl\", \"team\": its id}, with none twice";
+      if (!pair.value().is<JsonArrayConst>() || pair.value().size() > 3) return Problem{key, kTeams};
+      std::vector<Settings::Team> teams;
+      for (JsonVariantConst t : pair.value().as<JsonArrayConst>()) {
+        const std::string league = t["league"] | "", team = t["team"] | "";
+        const bool id = !team.empty() && team.size() <= 12 &&
+                        std::all_of(team.begin(), team.end(), [](char c) { return std::isalnum(static_cast<unsigned char>(c)); });
+        if (!t.is<JsonObjectConst>() || t.size() != 2 || !games::find_league(league) || !id) return Problem{key, kTeams};
+        const Settings::Team followed{league, team};
+        if (std::find(teams.begin(), teams.end(), followed) != teams.end()) return Problem{key, kTeams};
+        teams.push_back(followed);
+      }
+      next.games_teams = std::move(teams);
       continue;
     }
     if (key == "sky_facing") {
@@ -163,6 +183,14 @@ void write_settings(const Settings &settings, JsonObject out) {
   out["sky"] = settings.sky;
   out["sky_facing"] = settings.sky_facing;
   out["sky_wake"] = settings.sky_wake;
+  JsonArray teams = out["games_teams"].to<JsonArray>();
+  for (const Settings::Team &t : settings.games_teams) {
+    JsonObject j = teams.add<JsonObject>();
+    j["league"] = t.league;
+    j["team"] = t.team;
+  }
+  out["games_spoilers"] = settings.games_spoilers;
+  out["games_wake"] = settings.games_wake;
 }
 
 const char *time_zone_rule(std::string_view name) {

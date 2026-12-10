@@ -308,6 +308,8 @@ Positions are in pixels on the 480 × 480 display. Eyes and mouth are measured f
 | `cloud` | `#c9d3de` | Clouds; darker in rain, snow and storms |
 | `weather` | `#9fb3c8` | Wind, fog, rain, snow |
 
+During a followed team's [game](#game-day), `eye` and `feature` take the team's color and `iris` and `fx` its second color. A character that should keep its own colors sets `"team_colors": false` beside its sections: `{"name": "Night Owl", "team_colors": false, "palette": {…}}`. The Character Lab's palette and the app's editor, under Colors, have the switch.
+
 ### Personality
 
 | Field | Range | Default | Effect |
@@ -390,12 +392,66 @@ The app's Sky page lists what's coming, and can play a pretend pass, meteor show
 with [`GET /api/sky`](api.md#sky), and agents with the `get_sky` tool. While one shows, `/api/state` has
 `"source": "happening"`.
 
+## Game day
+
+Buddy can watch your team's games with you. Pick up to three teams in the app, under **Settings › Game day**, from the
+NFL, NBA, WNBA, NHL, MLB, college football and basketball, and the big soccer leagues. Nothing is fetched until a team
+is chosen. Scores come from ESPN's public scoreboard, which is **unofficial**: ESPN offers no terms for it, and it could
+change or stop working without warning. Buddy shows team colors and abbreviations, never logos.
+
+**Before the game.** Ten minutes before the start Buddy gets eager, counting down: *"Red Wings vs Devils in 8 min"*.
+If the start slips, it says *"starting soon"* until play begins, and names a rain delay.
+
+**During the game.** *"Here we go!"* at the start, then a steady face that follows the game. It is content with a lead,
+proud when it's safe, and focused while level or a little behind. It grows nervous, then scared, as a close game runs
+out. At halftime and in a rain delay it is bored. The caption is the score from your side and the time:
+*"HOU 13–20 BAL · Q3 3:32"*.
+
+**Moments.** Each score of yours is a cheer (*"TOUCHDOWN! 13–20"*, *"GOAL!"*, *"Run!"*), with *"We lead"* or *"Tied"*
+when it changes who leads. Theirs is *"Ugh. 6–20"*. Overtime gets its own moment, and so do baseball's extra innings. Basketball scores too often for every
+basket, so only second-half baskets that change who leads, or come late in a close game, get one.
+
+**The result.** *"WE WIN!"* for ten seconds, then a proud *"We won 26–23"* for ten minutes. A loss is sad for half a
+minute, then *"Lost 23–26. Next time"*. A draw is *"Drew"*.
+
+**Team colors.** From the countdown until an hour after the final, the character wears the team's colors: the main
+color on the eyes, brows and mouth, the second on the iris and effects. They stay whatever shows over the game, a
+program's face included. Buddy keeps them readable: the eyes take whichever color stands out more against the
+character's background, and a color too close to the background is lightened or darkened until it shows. A character
+can keep its own colors with `"team_colors": false` (see [Palette](#palette)).
+
+**The TV is behind.** Streams and broadcasts run up to a few minutes behind the real game. Set **The TV is behind by**, up
+to three minutes, and every reaction waits that long, so Buddy never cheers before you see the goal.
+
+**Spoiler-free.** For a game you're watching later: Buddy shows that a game is on and the time in it, but no score, no
+tension and no score moments: *"Game on · P2 4:00"*, then *"Game over · score hidden"*. **Show me**, on the app's home
+page, reveals the score from then on, and a finished game's result plays as it would have.
+
+**What wins.**
+- **A game shows over programs' faces,** even an agent's fresh one, but never over `help` or `error`. Agents send
+  faces so often that a three-hour game would otherwise show only its moments. Your face comes back when the game ends.
+- **The sky wins over a game:** a space-station pass is short and rare, and the game comes back after it.
+- **Focus time** refuses the game. Afterwards, if it held the game back for more than 45 seconds, Buddy sums up instead
+  of replaying old goals: *"While you focused: HOU 6–20 BAL · Q3 6:00"*, or *"While you focused: we won 26–23"*.
+  The same goes for sleep and a long `help`: *"While you were away: …"*. A wait of a few seconds plays the moments as
+  they were.
+
+**Sleep.** With **Wake up for games** on (the default), a game wakes Buddy from idle sleep for the countdown, and goes
+back to sleep once it's over. In buddy mode only a game starting before bedtime wakes it at night. Closed eyes and
+dozing are never woken.
+
+**Rehearse.** The app's Game day page replays a real game, Houston's overtime comeback against Baltimore, in about
+three minutes, from either side.
+
+Programs can see the games with [`GET /api/games`](api.md#game-day), and agents with the `get_games` tool. While a game
+shows, `/api/state` has `"source": "happening"`.
+
 ## Checklist for your program
 
 - **Never let the display hold your program up.** Send in the background with a timeout of about 5 seconds, and carry on if it fails. Replies usually take under 50 ms but can sometimes take 1 to 3 seconds.
 - **Send when something changes,** not on a timer. The face animates by itself.
 - **Set `caller` in every message with a `state`,** so others can see who is using the display.
-- **Share the display.** The latest message wins, and there are no priorities between programs. Only the [sky](#sky), if the owner turned it on, shows over your face: a space-station pass or a sky event, a few times a month. Before something unimportant, read `GET /api/state` and leave another caller's face alone.
+- **Share the display.** The latest message wins, and there are no priorities between programs. Only the owner's [sky](#sky) and [games](#game-day) show over your face: a space-station pass or a sky event a few times a month, and a followed team's games while they play. Before something unimportant, read `GET /api/state` and leave another caller's face alone.
 - **Use `duration_ms` for moments,** such as a success, so the face does not stay on it for hours.
 - **Read `warnings` in the reply** while developing. The device skips or corrects values it cannot use and tells you there.
 - **Respect focus time.** While the owner is in focus time, faces are refused with `423` and `retry_after_s`. Don't retry until then; send your state again after.
@@ -423,6 +479,8 @@ Your messages always win: they show at once and end any touch play. Touch play n
 After 15 minutes without a message or a touch, the face falls asleep and the display dims. The owner can change that time.
 
 - A message with a `state` wakes it and shows what you asked for. Any other message wakes it to neutral.
+- The same message again changes nothing, so it doesn't count: a program that restates its face every few minutes
+  doesn't keep Buddy awake. A message with a `gesture`, `duration_ms`, `speak` or `hold_ms` always counts.
 - `help`, and `error` under any of its names, stay on the display. To keep another face up, send `"stay_awake":true`.
 - While it sleeps, `/api/state` reports `"asleep": true` and still has the last state a program set.
 - The first touch only wakes it, to neutral.

@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <ctime>
 
+#include "game_watch.h"
 #include "live_weather.h"
 #include "self_update.h"
 #include "sky_watch.h"
@@ -43,6 +44,7 @@ void apply_settings(const Settings &settings) {
   live_weather::configure(settings);
   self_update::configure(settings);
   sky_watch::configure(settings);
+  game_watch::configure(settings);
   // Local time, for whatever needs it; the clock itself is set from the internet whenever the device is online.
   setenv("TZ", time_zone_rule(settings.time_zone) ?: "UTC0", 1);
   tzset();

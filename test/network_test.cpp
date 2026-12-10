@@ -163,6 +163,27 @@ void settings() {
     CHECK(!read_settings(saved.as<JsonObjectConst>(), restarted) && restarted.sky && restarted.sky_min_height == 40 && restarted.sky_wake);
   }
 
+  // Game day: no teams by default; up to three, each a known league and an id, none twice; the TV's delay.
+  CHECK(s.games_teams.empty() && s.games_delay == 0 && !s.games_spoilers && s.games_wake);
+  CHECK(change(R"({"games_teams":[{"league":"hockey/nhl","team":"12"},{"league":"football/nfl","team":"19"}],"games_delay":45,"games_spoilers":true})") == "");
+  CHECK(s.games_teams.size() == 2 && s.games_teams[0].league == "hockey/nhl" && s.games_teams[1].team == "19" && s.games_delay == 45 && s.games_spoilers);
+  for (const char *bad : {R"({"games_teams":[{"league":"cricket/ipl","team":"1"}]})", R"({"games_teams":[{"league":"hockey/nhl","team":""}]})",
+                          R"({"games_teams":[{"league":"hockey/nhl","team":"1"},{"league":"hockey/nhl","team":"1"}]})",
+                          R"({"games_teams":[{"league":"hockey/nhl","team":"1"},{"league":"hockey/nhl","team":"2"},{"league":"hockey/nhl","team":"3"},{"league":"hockey/nhl","team":"4"}]})",
+                          R"({"games_teams":{"league":"hockey/nhl","team":"1"}})", R"({"games_teams":[{"league":"hockey/nhl","team":"1/../2"}]})",
+                          R"({"games_teams":[{"league":"hockey/nhl","team":"1","x":2}]})"})
+    CHECK(change(bad) == "games_teams");
+  CHECK(s.games_teams.size() == 2);
+  CHECK(change(R"({"games_delay":181})") == "games_delay" && change(R"({"games_wake":1})") == "games_wake");
+  {
+    JsonDocument saved;
+    write_settings(s, saved.to<JsonObject>());
+    Settings restarted;
+    CHECK(!read_settings(saved.as<JsonObjectConst>(), restarted) && restarted.games_teams == s.games_teams && restarted.games_delay == 45);
+    CHECK(restarted.games_spoilers && restarted.games_wake);
+  }
+  CHECK(change(R"({"games_teams":[],"games_delay":0,"games_spoilers":false})") == "" && s.games_teams.empty());
+
   // Weather.
   CHECK(!s.weather && s.weather_units == 'f' && s.weather_hot == 85 && s.weather_cold == 40 && s.weather_windy == 20);
   CHECK(change(R"({"weather":true,"weather_place":"Paris, Île-de-France, FR","weather_lat":48.8534,"weather_lon":2.3488})") == "");

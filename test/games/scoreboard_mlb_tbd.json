@@ -1,0 +1,109 @@
+{
+ "events": [
+  {
+   "id": "401917876",
+   "date": "2027-02-19T05:00Z",
+   "name": "Cleveland Guardians at Cincinnati Reds",
+   "shortName": "CLE @ CIN",
+   "season": {
+    "year": 2027,
+    "type": 1,
+    "slug": "preseason"
+   },
+   "competitions": [
+    {
+     "id": "401917876",
+     "date": "2027-02-19T05:00Z",
+     "type": {
+      "id": "18",
+      "abbreviation": "EXH"
+     },
+     "timeValid": false,
+     "neutralSite": false,
+     "conferenceCompetition": false,
+     "playByPlayAvailable": false,
+     "recent": false,
+     "wasSuspended": false,
+     "competitors": [
+      {
+       "id": "17",
+       "type": "team",
+       "order": 0,
+       "homeAway": "home",
+       "team": {
+        "id": "17",
+        "location": "Cincinnati",
+        "name": "Reds",
+        "abbreviation": "CIN",
+        "displayName": "Cincinnati Reds",
+        "shortDisplayName": "Reds",
+        "color": "c6011f",
+        "alternateColor": "ffffff",
+        "isActive": true,
+        "logoDark": "https://a.espncdn.com/i/teamlogos/mlb/500-dark/scoreboard/cin.png"
+       },
+       "score": "0",
+       "hits": 0,
+       "errors": 0
+      },
+      {
+       "id": "5",
+       "type": "team",
+       "order": 1,
+       "homeAway": "away",
+       "team": {
+        "id": "5",
+        "location": "Cleveland",
+        "name": "Guardians",
+        "abbreviation": "CLE",
+        "displayName": "Cleveland Guardians",
+        "shortDisplayName": "Guardians",
+        "color": "002b5c",
+        "alternateColor": "e31937",
+        "isActive": true,
+        "logoDark": "https://a.espncdn.com/i/teamlogos/mlb/500-dark/scoreboard/cle.png"
+       },
+       "score": "0",
+       "hits": 0,
+       "errors": 0
+      }
+     ],
+     "status": {
+      "clock": 0.0,
+      "displayClock": "0:00",
+      "period": 1,
+      "type": {
+       "id": "1",
+       "name": "STATUS_SCHEDULED",
+       "state": "pre",
+       "completed": false,
+       "description": "Scheduled",
+       "detail": "Scheduled",
+       "shortDetail": "TBD"
+      }
+     },
+     "format": {
+      "regulation": {
+       "periods": 9
+      }
+     },
+     "startDate": "2027-02-19T05:00Z"
+    }
+   ],
+   "status": {
+    "clock": 0.0,
+    "displayClock": "0:00",
+    "period": 1,
+    "type": {
+     "id": "1",
+     "name": "STATUS_SCHEDULED",
+     "state": "pre",
+     "completed": false,
+     "description": "Scheduled",
+     "detail": "Scheduled",
+     "shortDetail": "TBD"
+    }
+   }
+  }
+ ]
+}

@@ -24,6 +24,10 @@ struct Fake {
   const char *sky = R"({"enabled":true,"problem":"","moon":{"name":"waxing gibbous","lit":0.78},
     "passes":[{"starts_s":3120,"seconds":290,"highest":64,"from":"WNW","to":"SE","cloudy":false},
               {"starts_s":95000,"seconds":200,"highest":31,"from":"SW","to":"E","cloudy":true}]})";
+  std::string games = R"({"enabled":true,"problem":"","teams":[{"league":"hockey/nhl","team":"12","name":"Islanders",
+    "next":{"id":"1","vs":"Flames","home":true,"starts_s":-600,"start_known":true}},{"league":"football/nfl","team":"19","name":"Giants",
+    "next":{"id":"2","vs":"Seahawks","home":false,"starts_s":15600,"start_known":true}}],
+    "games":[{"id":"1","ours":"Islanders","theirs":"Flames","phase":"live","when":"P3 1:48","hidden":false,"score":[2,3],"tension":0.81}]})";
   mcp::Tools tools() {
     mcp::Tools t;
     t.version = "1.2.3";
@@ -55,6 +59,11 @@ struct Fake {
     t.sky = [this](JsonObject out) {
       JsonDocument d;
       deserializeJson(d, sky);
+      for (const JsonPairConst p : d.as<JsonObjectConst>()) out[p.key()] = p.value();
+    };
+    t.games = [this](JsonObject out) {
+      JsonDocument d;
+      deserializeJson(d, games);
       for (const JsonPairConst p : d.as<JsonObjectConst>()) out[p.key()] = p.value();
     };
     t.characters = [](JsonArray list) {
@@ -99,13 +108,14 @@ void listing() {
   Fake f;
   const JsonDocument d = parse(mcp::handle(R"({"jsonrpc":"2.0","id":3,"method":"tools/list"})", f.tools()));
   const JsonArrayConst tools = d["result"]["tools"];
-  CHECK(tools.size() == 7);
+  CHECK(tools.size() == 8);
   CHECK(tools[0]["name"] == "express" && tools[1]["name"] == "get_state" && tools[2]["name"] == "get_catalog");
   CHECK(tools[3]["name"] == "list_characters");
   CHECK(tools[4]["name"] == "get_sky" && tools[4]["annotations"]["readOnlyHint"] == true);
-  CHECK(tools[5]["name"] == "check_for_updates" && tools[5]["annotations"]["readOnlyHint"] == true);
-  CHECK(tools[6]["name"] == "install_update" && tools[6]["annotations"]["readOnlyHint"] == false);
-  CHECK(std::string(tools[6]["description"] | "").find("Only when the user asks") != std::string::npos);
+  CHECK(tools[5]["name"] == "get_games" && tools[5]["annotations"]["readOnlyHint"] == true);
+  CHECK(tools[6]["name"] == "check_for_updates" && tools[6]["annotations"]["readOnlyHint"] == true);
+  CHECK(tools[7]["name"] == "install_update" && tools[7]["annotations"]["readOnlyHint"] == false);
+  CHECK(std::string(tools[7]["description"] | "").find("Only when the user asks") != std::string::npos);
   for (const char *field : {"then", "escalate", "speak", "gaze"}) CHECK(!tools[0]["inputSchema"]["properties"][field].isNull());
   for (const JsonObjectConst t : tools) CHECK(t["inputSchema"]["type"] == "object" && !t["description"].isNull());
   // the names come from the face's vocabulary
@@ -249,7 +259,23 @@ void watching_the_sky() {
   CHECK(say(f, "get_sky") == "Buddy isn't watching the sky: The sky is off. It stays off until the owner turns on its sky setting.");
 }
 
+void following_games() {
+  Fake f;
+  CHECK(say(f, "get_games") == "The Islanders trail the Flames 3\u20132, P3 1:48. It's close and late: Buddy is nervous. Next: Giants at "
+                               "Seahawks in 4 h 20 min.");
+  f.games = R"({"enabled":true,"problem":"","teams":[],"games":[{"ours":"Islanders","theirs":"Flames","phase":"live","when":"P2 4:00","hidden":true}]})";
+  const std::string hidden = say(f, "get_games");
+  CHECK(hidden.find("spoiler-free") != std::string::npos && hidden.find("(P2 4:00)") != std::string::npos);
+  f.games = R"({"enabled":true,"problem":"","teams":[],"games":[{"ours":"Islanders","theirs":"Flames","phase":"final","hidden":false,"score":[4,2]}]})";
+  CHECK(say(f, "get_games") == "The Islanders beat the Flames 4\u20132.");
+  f.games = R"({"enabled":true,"problem":"ESPN answered 503","teams":[{"name":"Arsenal","next":{"vs":"Bournemouth","home":true,"starts_s":400000,"start_known":true}}],"games":[]})";
+  CHECK(say(f, "get_games") == "Next: Arsenal vs Bournemouth in 4 days. (ESPN answered 503.)");
+  f.games = R"({"enabled":false,"problem":"No team is chosen"})";
+  CHECK(say(f, "get_games") == "Buddy follows no teams. The owner picks up to three in its Game day settings.");
+}
+
 int main() {
+  following_games();
   watching_the_sky();
   expressive();
   connecting();

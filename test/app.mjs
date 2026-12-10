@@ -1,4 +1,4 @@
-// Uses the app in a browser against a running device. Usage: node test/app.mjs [chromium|firefox|webkit]
+// Uses the app in a browser against a running device. Usage: [APP_TESTS=games,places] node test/app.mjs [chromium|firefox|webkit]
 // Requests go through curl, because macOS keeps other programs off the local network until someone allows them.
 // The place search is answered here, from a saved Open-Meteo reply, so the test needs no internet.
 // Leaves the device as it was: settings, the face showing, and only characters whose id starts with app_test.
@@ -55,7 +55,7 @@ const text = (page, selector) => page.textContent(selector);
 
 async function places(page, width) {
   for (const hash of ['#/home', '#/characters', '#/characters/buddy_duck', '#/characters/buddy_duck/edit', '#/play', '#/play/demo', '#/play/focus',
-    '#/settings', '#/settings/buddy', '#/settings/screen', '#/settings/weather', '#/settings/sky', '#/settings/safety', '#/settings/developers', '#/settings/about', '#/settings/maker']) {
+    '#/settings', '#/settings/buddy', '#/settings/screen', '#/settings/weather', '#/settings/sky', '#/settings/games', '#/settings/safety', '#/settings/developers', '#/settings/about', '#/settings/maker']) {
     await go(page, hash);
     const bad = await page.evaluate(() => ({wide: document.documentElement.scrollWidth > innerWidth + 1,
       small: [...document.querySelectorAll('button,a,input,select,summary')].filter(e => { const r = e.getBoundingClientRect(); return r.width && r.height && r.height < 44 && !e.closest('p,small,.pill,.ends,label.switch') && e.type !== 'range' && !e.matches('.skip'); }).map(e => e.outerHTML.slice(0, 50))}));
@@ -292,19 +292,50 @@ async function sky(page) {
   for (let i = 0; i < 50 && (await get('state')).happening; i++) await sleep(2000);
 }
 
+// Game day: a league's teams come from ESPN through the device; following one, the TV's delay, spoiler-free and
+// waking; removing it. The rehearsal isn't played: it lingers ten minutes over programs' faces.
+async function games(page) {
+  if (!('games_teams' in (await get('settings')))) return check(false, 'the device has game day settings');
+  const had = (await get('settings')).games_teams;
+  await go(page, '#/settings');
+  check(await page.isVisible('a[href="#/settings/games"]'), 'the settings list game day');
+  await go(page, '#/settings/games'); await sleep(800);
+  if (had.length === 3) { await page.click('[data-do=dropteam][data-v="0"]'); await sleep(3500); }
+  await page.selectOption('#league', 'hockey/nhl');
+  await page.waitForSelector('#team', {timeout: 20000}).catch(() => {});
+  const names = await page.$$eval('#team option', os => os.map(o => o.textContent));
+  check(names.length >= 30 && names.includes('New York Islanders'), `lists the NHL's teams from ESPN (${names.length})`);
+  if (!names.includes('New York Islanders') || (await get('settings')).games_teams.some(t => t.team === '12' && t.league === 'hockey/nhl')) return;
+  await page.selectOption('#team', '12'); await page.click('[data-do=addteam]'); await sleep(4000);
+  const teams = (await get('settings')).games_teams, i = teams.findIndex(t => t.league === 'hockey/nhl' && t.team === '12');
+  check(i >= 0 && last(page, '/api/settings').body?.games_teams?.length === teams.length, 'follows the Islanders');
+  check(/Islanders/.test(await text(page, 'main')) && /(vs|at) |No game coming up/.test(await text(page, 'main')), 'shows the team and its next game: ' + (await text(page, '.passes')).trim().slice(0, 80));
+  await page.selectOption('[data-set=games_delay]', '45'); await sleep(900);
+  check((await get('settings')).games_delay === 45, 'sets the TV delay');
+  await page.check('[data-set=games_spoilers]'); await sleep(900);
+  check((await get('settings')).games_spoilers === true, 'turns spoiler-free on');
+  await page.uncheck('[data-set=games_wake]'); await sleep(900);
+  check((await get('settings')).games_wake === false, 'stops waking for games');
+  check(await page.isVisible('[data-do=rehearsegame][data-v=away]'), 'offers a rehearsal from either side');
+  await go(page, '#/home'); await sleep(2500);
+  check(/Game day/.test(await text(page, 'main')) && /Islanders/.test(await text(page, 'main')), 'Home has a game day card');
+  await go(page, '#/settings/games'); await sleep(500);
+  await page.click(`[data-do=dropteam][data-v="${i}"]`); await sleep(3500);
+  check(!(await get('settings')).games_teams.some(t => t.team === '12' && t.league === 'hockey/nhl'), 'removes the team');
+}
+
 await removeMine();
 const before = await get('settings'), shown = await get('state');
 const restore = {...before};
 try {
+  // APP_TESTS=games,places runs only those, as when a program keeps sending faces and the others can't hold the display.
+  const only = process.env.APP_TESTS?.split(','), want = name => !only || only.includes(name);
   const page = await open({width: 390, height: 844});
-  await home(page);
-  await settings(page);
-  await characters(page);
-  await follow(page);
-  await play(page);
-  await sky(page);
-  await places(page, 390);
-  await places(await open({width: 1280, height: 860}), 1280);
+  for (const [name, test] of Object.entries({home, settings, characters, follow, play, sky, games})) if (want(name)) await test(page);
+  if (want('places')) {
+    await places(page, 390);
+    await places(await open({width: 1280, height: 860}), 1280);
+  }
   if ('source' in shown) {
     await express({state: 'happy', caller: 'Test Agent'});
     check((await get('state')).source === 'message', 'state says a message is showing');
