@@ -1,0 +1,26 @@
+{
+  "about": "Scenes for buddies to act out together, for filming (plans/conversations-plan.md). Each part is played by one buddy, left to right as placed. A line's 'say' is its caption (40 characters at most, so it fits every board); 'to' is who it's said to; 'react' gives the others a feeling meanwhile; 'ms' overrides how long it lasts; 'look' can be 'camera'. 'who' may be '*' for everyone at once.",
+  "scenes": [
+    {
+      "id": "disturbance",
+      "title": "A disturbance",
+      "blurb": "The Wizard senses something. The Huntsman knows exactly what it was.",
+      "parts": {
+        "A": {"label": "The Wizard", "character": "wizard"},
+        "B": {"label": "The Huntsman", "character": "huntsman"}
+      },
+      "lines": [
+        {"who": "A", "state": "thinking", "say": "Hush. I sense… a disturbance.", "look": "camera", "react": {"B": "curious"}},
+        {"who": "B", "state": "curious", "say": "A disturbance? Where?", "to": "A"},
+        {"who": "A", "state": "skeptical", "say": "Close. Very close. Too close.", "to": "B", "react": {"B": "scared"}},
+        {"who": "B", "state": "embarrassed", "say": "Oh. That was my lunch.", "to": "A"},
+        {"who": "A", "state": "angry", "gesture": "eyeroll", "ms": 1800, "react": {"B": "embarrassed"}},
+        {"who": "B", "state": "happy", "say": "Venison stew! Want some?", "gesture": "bounce", "to": "A"},
+        {"who": "A", "state": "skeptical", "say": "…Is there bread?", "to": "B", "react": {"B": "excited"}},
+        {"who": "B", "state": "excited", "say": "There is ALWAYS bread.", "gesture": "nod", "to": "A"},
+        {"who": "A", "state": "smug", "say": "Then the disturbance is forgiven.", "look": "camera", "react": {"B": "love"}},
+        {"who": "*", "state": "happy", "gesture": "bounce", "ms": 2200}
+      ]
+    }
+  ]
+}

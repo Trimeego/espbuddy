@@ -91,6 +91,10 @@ for name, path in (("app", "/"), ("lab", "/lab"), ("setup", "/setup")):
 ideas = json.dumps(json.loads((WEB / "ideas.json").read_text()), ensure_ascii=False, separators=(",", ":"))
 (ROOT / "build/ideas.json").write_text(ideas)
 files.append(("/ideas.json", "application/json", ideas.encode(), True))
+# The same for the scenes buddies act out together (plans/conversations-plan.md).
+scenes = json.dumps(json.loads((WEB / "conversations.json").read_text()), ensure_ascii=False, separators=(",", ":"))
+(ROOT / "build/conversations.json").write_text(scenes)
+files.append(("/conversations.json", "application/json", scenes.encode(), True))
 for name in ("guide", "api"):
     text = (ROOT / f"docs/{name}.md").read_text()
     title = re.match(r"# (.*)", text)[1]
