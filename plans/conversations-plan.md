@@ -1,6 +1,9 @@
 # Conversations between buddies
 
-Status: phase 1 built 2026-12-11 (peers and peer origins); the stage and playback are next.
+Status: shipped in v1.4.0 (2026-12-11): peers and peer origins, the stage and playback, the starter library of 12
+scenes, uploads of the owner's own (`/api/scenes`, in place of an editor for now), docs and the Ideas card. All five
+two-buddy scenes played on the original and the 4B. Left: the gaze rule tuned on real boards (step 3), an editor in the
+app, and the open questions below. `node tools/play_scene.mjs <scene id>` plays one without the app.
 
 Two to four buddies on the same network act out a canned conversation, looking at whoever is speaking, so it can be
 filmed. The app conducts it; the buddies only show faces. Decided with the owner:
