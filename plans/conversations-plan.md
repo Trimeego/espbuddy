@@ -1,6 +1,6 @@
 # Conversations between buddies
 
-Status: planned 2026-12-11, not started.
+Status: phase 1 built 2026-12-11 (peers and peer origins); the stage and playback are next.
 
 Two to four buddies on the same network act out a canned conversation, looking at whoever is speaking, so it can be
 filmed. The app conducts it; the buddies only show faces. Decided with the owner:

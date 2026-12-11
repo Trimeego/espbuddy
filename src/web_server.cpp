@@ -86,14 +86,37 @@ std::string query(httpd_req_t *request, const char *name) {
 
 bool from_hotspot(httpd_req_t *request) { return wifi::from_hotspot(httpd_req_to_sockfd(request)); }
 
+const char *method_name(int method) {
+  switch (method) {
+    case HTTP_GET: return "GET";
+    case HTTP_POST: return "POST";
+    case HTTP_PUT: return "PUT";
+    case HTTP_PATCH: return "PATCH";
+    case HTTP_DELETE: return "DELETE";
+    case HTTP_OPTIONS: return "OPTIONS";
+    default: return "";
+  }
+}
+
+// The Origin of a request from another buddy's page, when it may reach this path (lib/network/peers.h), or "".
+std::string peer_asking(httpd_req_t *request) {
+  const std::string origin = header(request, "Origin"), host = header(request, "Host");
+  const std::string_view uri = request->uri, path = uri.substr(0, uri.find('?'));
+  if (origin.empty() || strcasecmp(origin.c_str(), ("http://" + host).c_str()) == 0) return "";
+  if (!open_to_peers(method_name(request->method), path)) return "";
+  // A buddy that has just come on the network may not be known yet: ask again, which wifi::peers() keeps from
+  // happening more than every 10 seconds.
+  return peer_origin(origin, wifi::peers()) || peer_origin(origin, wifi::peers(true)) ? origin : "";
+}
+
 // Other websites must not reach the device through a visitor's browser: by its real address, they would send their own
-// Origin; by a name that points here, they would send that name as Host.
-bool allowed(httpd_req_t *request) {
+// Origin; by a name that points here, they would send that name as Host. Another buddy's page may reach a few paths.
+bool allowed(httpd_req_t *request, bool peer = false) {
   const std::string host = header(request, "Host"), name = host.substr(0, host.find(':'));
   const std::string local = wifi::hostname() + ".local";
   if (name != wifi::address() && !(from_hotspot(request) && name == wifi::hotspot_address()) && strcasecmp(name.c_str(), local.c_str()) != 0) return false;
   const std::string origin = header(request, "Origin");
-  return request->method == HTTP_GET || origin.empty() || strcasecmp(origin.c_str(), ("http://" + host).c_str()) == 0;
+  return peer || request->method == HTTP_GET || origin.empty() || strcasecmp(origin.c_str(), ("http://" + host).c_str()) == 0;
 }
 
 // Reads a JSON object. Answers the request and returns false if there is none.
@@ -378,6 +401,19 @@ esp_err_t post_sound(httpd_req_t *request) {
   voice.wobble = options["wobble"] | voice.wobble;
   speaker::play(*name, voice, options["volume"].is<int>() ? std::clamp(options["volume"].as<int>(), 0, 100) : -1, synthesized ? "" : who);
   body["sound"] = sound::name_of(*name);
+  return send(request, "200 OK", body);
+}
+
+// The other buddies on the network, for a filmed conversation: {"peers": [{"name": "espbuddy", "address": "…"}]}.
+// ?fresh=1 looks again rather than answering from the last minute's list, and takes up to 1.5 seconds.
+esp_err_t get_peers(httpd_req_t *request) {
+  JsonDocument body;
+  JsonArray list = body["peers"].to<JsonArray>();
+  for (const Peer &p : wifi::peers(query(request, "fresh") == "1")) {
+    JsonObject o = list.add<JsonObject>();
+    o["name"] = p.name;
+    o["address"] = p.address;
+  }
   return send(request, "200 OK", body);
 }
 
@@ -859,7 +895,21 @@ esp_err_t handle(httpd_req_t *request) {
     httpd_resp_set_hdr(request, "Location", page.c_str());
     return httpd_resp_sendstr(request, "Set up ESPBuddy");  // iPhones ignore an empty reply
   }
-  if (!allowed(request)) return fail(request, "403 Forbidden", "forbidden", "Use the device's own address");
+  // Another buddy's page, for a filmed conversation (plans/conversations-plan.md): the browser may read the reply.
+  static std::string peer;  // the server answers one request at a time; the header must outlive this function
+  peer = peer_asking(request);
+  if (!allowed(request, !peer.empty())) return fail(request, "403 Forbidden", "forbidden", "Use the device's own address");
+  if (!peer.empty()) {
+    httpd_resp_set_hdr(request, "Access-Control-Allow-Origin", peer.c_str());
+    httpd_resp_set_hdr(request, "Vary", "Origin");
+    if (request->method == HTTP_OPTIONS) {  // the browser asking first, before a JSON body
+      httpd_resp_set_hdr(request, "Access-Control-Allow-Methods", "GET, POST");
+      httpd_resp_set_hdr(request, "Access-Control-Allow-Headers", "Content-Type");
+      httpd_resp_set_hdr(request, "Access-Control-Max-Age", "600");
+      httpd_resp_set_status(request, "204 No Content");
+      return httpd_resp_send(request, nullptr, 0);
+    }
+  }
   const std::string_view uri = request->uri, path = uri.substr(0, uri.find('?'));
   // A recording streams to storage, so it may be bigger than a JSON body; its handler checks its own limit.
   const bool recording = request->method == HTTP_PUT && path.starts_with("/api/characters/") && path.find("/sounds/") != std::string_view::npos;
@@ -908,6 +958,7 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_POST, "/api/mute", mute},
       {HTTP_DELETE, "/api/mute", mute},
       {HTTP_DELETE, "/api/sleep", sleep_or_wake},
+      {HTTP_GET, "/api/peers", get_peers},
       {HTTP_GET, "/api/characters", get_characters},
       {HTTP_GET, "/api/weather", get_weather},
       {HTTP_POST, "/api/weather", post_weather},
@@ -956,7 +1007,7 @@ void start_web_server(Characters &all_characters) {
   config.keep_alive_enable = true;  // notices when a client has gone away
   config.uri_match_fn = httpd_uri_match_wildcard;
   ESP_ERROR_CHECK(httpd_start(&server, &config));
-  for (const httpd_method_t method : {HTTP_GET, HTTP_POST, HTTP_PUT, HTTP_PATCH, HTTP_DELETE}) {
+  for (const httpd_method_t method : {HTTP_GET, HTTP_POST, HTTP_PUT, HTTP_PATCH, HTTP_DELETE, HTTP_OPTIONS}) {
     httpd_uri_t all = {};
     all.uri = "/*";
     all.method = method;

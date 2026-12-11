@@ -259,6 +259,12 @@ On boards with a speaker, any character, built-in or your own, can swap any of i
 
 Deleting a character deletes its recordings. `POST /api/sound` plays the recording of the character showing, or of `"character"` if given, unless a voice (`pitch`, `timbre`, `speed`, `wobble`) is asked for.
 
+## Other buddies
+
+`GET /api/peers` lists the other buddies on the same network, found by the `_espbuddy._tcp` service each one advertises: `{"peers": [{"name": "espbuddy", "address": "192.168.1.20"}]}`. The list is remembered for a minute; `?fresh=1` looks again, which takes up to 1.5 seconds and happens at most every 10 seconds.
+
+A page served by another buddy (`http://<name>.local` or `http://<address>`, as listed) may read `GET /api/info` and `GET /api/state` and send `POST /api/express`, so one buddy's app can conduct a conversation between several. The reply carries `Access-Control-Allow-Origin` for that page only. Everything else stays reachable only from a buddy's own pages, and a page from anywhere else is refused with `403` `forbidden` as before.
+
 ## Mute
 
 On boards with a speaker, `POST /api/mute` mutes Buddy and `DELETE /api/mute` unmutes it. Both reply with the state, whose `muted` says which. On the display, a two-finger tap mutes: two fingers down and up together, without sliding (a slide closes or opens the eyes). While muted, a small crossed-out speaker shows in the top-left corner; a tap on it unmutes. Muting leaves the `sound` setting alone and lasts until unmuted or restarted.
