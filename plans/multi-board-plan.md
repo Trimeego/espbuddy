@@ -101,7 +101,7 @@ the renderer, characters, director, app and every library carry over unchanged.
 | Touch | GT911, I2C on 19/45 | GT911, I2C on 47/48, shared with everything below |
 | Speaker | none | ES8311 codec, amplifier switched by expander pin 3, MX1.25 plug for 8 Ω up to 2 W |
 | Microphone | none | Two microphones (MIC1 and MIC2, at opposite corners of the board) into the ES7210, and an "AEC" path feeding it the speaker's signal as an echo reference. Read from the board drawing and schematic; which ES7210 channel carries what is checked at bring-up |
-| Power | USB only | AXP2101: battery charging, fuel gauge; PH2.0 plug for a 3.7 V cell. The power key (PWRKEY) most likely goes to the AXP2101, not a GPIO: checked at bring-up |
+| Power | USB-C, and a charger for one 3.7 V cell on P6 `BAT`: a 1.25 mm JST-type plug on the same edge as the 4-pin P1 socket, B+ the pin nearer P1 (enclosure/README.md, from the vendor schematic and board photos). A charger only: nothing the firmware reads | AXP2101: battery charging, fuel gauge; PH2.0 plug for a 3.7 V cell. The power key (PWRKEY) most likely goes to the AXP2101, not a GPIO: checked at bring-up |
 | Clock | none | PCF85063, kept by the battery |
 | Motion | none | QMI8658, accelerometer and gyroscope |
 | USB | one port, through a serial bridge; the chip's own USB is lost to display pins | two ports: serial bridge and the chip's own USB |
