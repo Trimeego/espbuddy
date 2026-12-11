@@ -246,7 +246,7 @@ curl -X POST http://espbuddy.local/api/sound -d '{"sound": "chirp"}'
 curl -X POST http://espbuddy.local/api/sound -d '{"sound": "purr", "pitch": 1.3, "timbre": 0.1, "speed": 0.8, "volume": 60}'
 ```
 
-`sound` is one of `chirp`, `boop`, `sigh`, `yawn`, `purr`, `cheer`, `groan`, `gasp`, `giggle` and `alarm`. They are synthesized on the board, not recorded. The voice is optional: `pitch` and `speed` multiply (0.5 to 2), `timbre` goes from a pure tone (0) to a buzzy one (1), and `wobble` from a steady voice (0) to a quavering one (1). Without them, the character showing lends its own voice. `volume` (0 to 100) is for this sound only; without it, the [`volume`](#settings) setting applies. A new sound cuts off one playing. On a board without a speaker the reply is `404` with `unsupported`.
+`sound` is one of `chirp`, `boop`, `sigh`, `yawn`, `purr`, `cheer`, `groan`, `gasp`, `giggle` and `alarm`. They are synthesized on the board, unless the character has a [recording](#a-characters-recordings) of that sound. The voice is optional: `pitch` and `speed` multiply (0.5 to 2), `timbre` goes from a pure tone (0) to a buzzy one (1), and `wobble` from a steady voice (0) to a quavering one (1). Without them, the character showing lends its own voice. `volume` (0 to 100) is for this sound only; without it, the [`volume`](#settings) setting applies. A new sound cuts off one playing. On a board without a speaker the reply is `404` with `unsupported`.
 
 
 ## A character's recordings

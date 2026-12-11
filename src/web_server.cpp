@@ -950,6 +950,9 @@ void start_web_server(Characters &all_characters) {
   config.task_priority = 4;
   config.stack_size = 10240;
   config.lru_purge_enable = true;  // a forgotten connection must not lock others out
+  // A browser opens six connections at once, and each response in flight holds network buffers in internal memory: on
+  // the 4B, whose speaker leaves it less of that, seven at once took it down to a few hundred bytes. More wait their turn.
+  config.max_open_sockets = 4;
   config.keep_alive_enable = true;  // notices when a client has gone away
   config.uri_match_fn = httpd_uri_match_wildcard;
   ESP_ERROR_CHECK(httpd_start(&server, &config));
