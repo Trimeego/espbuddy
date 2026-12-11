@@ -333,6 +333,16 @@ esp_err_t post_games_rehearse(httpd_req_t *request) {
   return send(request, "200 OK", body);
 }
 
+// Stops a rehearsal, a game's or the sky's, at once.
+esp_err_t stop_rehearsal(httpd_req_t *request) {
+  JsonDocument body;
+  stage::with_director([&](Director &d, double now) {
+    d.stop_rehearsals(now);
+    d.write_state(body.to<JsonObject>(), now);
+  });
+  return send(request, "200 OK", body);
+}
+
 esp_err_t get_games(httpd_req_t *request) {
   JsonDocument body;
   game_watch::write(body.to<JsonObject>());
@@ -769,6 +779,8 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_GET, "/api/sky", get_sky},
       {HTTP_POST, "/api/sky/rehearse", post_sky_rehearse},
       {HTTP_POST, "/api/games/rehearse", post_games_rehearse},
+      {HTTP_DELETE, "/api/games/rehearse", stop_rehearsal},
+      {HTTP_DELETE, "/api/sky/rehearse", stop_rehearsal},
       {HTTP_GET, "/api/games", get_games},
       {HTTP_GET, "/api/games/teams", get_games_teams},
       {HTTP_POST, "/api/games/reveal", post_games_reveal},

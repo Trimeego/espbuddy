@@ -409,13 +409,16 @@ struct Job {
   uint32_t n;
   bool home;
   std::vector<games::Game> polls;
+  double started = 0;
 };
 
 void replay(void *arg) {
   Job *job = static_cast<Job *>(arg);
   game_show::Watch watch(job->home ? job->polls[0].home.id : job->polls[0].away.id, true);
-  for (size_t i = 0; i < job->polls.size() && rehearsal == job->n; i++) {
+  bool stopped = false;
+  for (size_t i = 0; i < job->polls.size() && rehearsal == job->n && !stopped; i++) {
     stage::with_director([&](Director &d, double now) {
+      if ((stopped = d.rehearsals_stopped() >= job->started)) return;  // put away by a tap, or asked to stop
       games::Game g = job->polls[i];
       g.id = "rehearsal";
       game_show::play(watch.update(g, now), d, now);
@@ -582,6 +585,7 @@ double rehearse(bool home) {
   Job *job = new Job{++rehearsal, home, {}};
   stage::with_director([&](Director &, double now) {
     job->polls = games::read_recording(doc.as<JsonVariantConst>(), now + kRehearsalLead);
+    job->started = now;
   });
   if (job->polls.empty()) {
     delete job;

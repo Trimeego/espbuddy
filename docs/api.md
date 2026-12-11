@@ -160,6 +160,8 @@ curl -X POST --json '{"what":"sun","facing":"NW"}' http://espbuddy.local/api/sky
 
 It answers `{"starts_s": 10, "seconds": 60}`, `400` for a wrong `what` or `facing`, and `423` during focus time.
 
+A rehearsal is pretend, so it goes as soon as you want: a tap on the display puts it away, or `curl -X DELETE http://espbuddy.local/api/sky/rehearse`, which answers with the state.
+
 ## Game day
 
 With up to three teams in the `games_teams` setting, Buddy follows their games: it counts down to each, wears the team's colors, reacts to every score and to the result. The [guide](guide.md#game-day) says what it shows and when. Scores come from ESPN's public scoreboard, which is unofficial and undocumented: it can change or stop at any time.
@@ -221,6 +223,8 @@ curl -X POST --json '{"side":"away"}' http://espbuddy.local/api/games/rehearse
 ```
 
 It answers `{"starts_s": 10, "seconds": 786}`, the rehearsal's length with its linger, `400` for another `side`, and `423` during focus time.
+
+After a real game, a tap on the display puts the final score away too. To stop a rehearsal, with its linger, tap the display or `curl -X DELETE http://espbuddy.local/api/games/rehearse`, which answers with the state. Either stops a sky rehearsal too.
 
 ## Put it to sleep
 
