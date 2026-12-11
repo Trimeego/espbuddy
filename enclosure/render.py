@@ -8,7 +8,8 @@ import imageio.v3 as iio
 
 COLORS = {"mint": (152, 222, 196), "black": (40, 40, 44), "yellow": (250, 204, 60), "white": (238, 238, 232),
           "navy": (40, 52, 110), "orange": (245, 130, 40), "red": (210, 50, 50), "brown": (120, 80, 50),
-          "pink": (245, 150, 190), "green": (90, 170, 80), "blue": (50, 110, 210), "gold": (230, 180, 40), "grey": (150, 150, 150)}
+          "pink": (245, 150, 190), "green": (90, 170, 80), "blue": (50, 110, 210), "gold": (230, 180, 40), "grey": (150, 150, 150),
+          "maroon": (115, 22, 30), "cream": (240, 232, 208)}
 
 
 def view(m, yaw=0.0, pitch=0.0):
@@ -146,7 +147,7 @@ if __name__ == "__main__":
         raise SystemExit
     # the picture at the top of the README
     looks = [("tuft", "duck"), ("party_hat", "sneaker"), ("top_hat", "duck"), ("propeller_cap", "sneaker"), ("crown", "duck"),
-             ("baseball_cap", "sneaker")]
+             ("baseball_cap", "sneaker"), ("hunter_cap", "duck")]
     img = row([picture([(c, view(m, 20, 8)) for c, m in buddy(h, s)], px=3, pad=3) for h, s in looks], 10)
     # and the three outfits, each from the front and the side
     outfits = [("cat_ears", "cat_paw"), ("wizard_hat", "wizard_boot"), ("bike_helmet", "bike_shoe")]
