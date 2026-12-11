@@ -540,17 +540,18 @@ esp_err_t delete_character(httpd_req_t *request, std::string_view id) {
 }
 
 // A character's recordings, under /api/characters/<id>/sounds, on boards with a speaker: GET lists which sounds are
-// recorded, PUT /<sound> stores one (16-bit little-endian mono at 16 kHz, no header, at most 2 seconds) and DELETE
+// recorded, and which have a recording built into the firmware, PUT /<sound> stores one (16-bit little-endian mono at 16 kHz, no header, at most 2 seconds) and DELETE
 // /<sound> removes it. Built-in characters can have recordings too: they aren't part of the recipe.
 esp_err_t handle_sounds(httpd_req_t *request, std::string_view id, std::string_view rest) {
   if constexpr (!board::kBoard.features.sound) return fail(request, "404 Not Found", "unsupported", "this board has no speaker", "");
   if (rest.empty() || rest == "/") {
     if (request->method != HTTP_GET) return wrong_method(request);
     JsonDocument body;
-    JsonArray recorded = body["sounds"].to<JsonArray>();
+    JsonArray recorded = body["sounds"].to<JsonArray>(), built_in = body["built_in"].to<JsonArray>();
     for (int i = 0; i < static_cast<int>(sound::Name::count); i++) {
       const auto name = static_cast<sound::Name>(i);
       if (FILE *f = fopen(speaker::clip_path(id, name).c_str(), "rb")) fclose(f), recorded.add(sound::name_of(name));
+      if (speaker::has_built_in(id, name)) built_in.add(sound::name_of(name));
     }
     body["max_bytes"] = speaker::kClipMaxBytes;
     body["rate"] = sound::kRate;

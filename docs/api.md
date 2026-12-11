@@ -253,9 +253,9 @@ curl -X POST http://espbuddy.local/api/sound -d '{"sound": "purr", "pitch": 1.3,
 
 On boards with a speaker, any character, built-in or your own, can swap any of its ten sounds for a recording. The character page in the app does this from an audio file. Sounds without a recording stay synthesized in the character's voice.
 
-- `GET /api/characters/<id>/sounds` lists the recorded sounds: `{"sounds": ["sigh"], "max_bytes": 64000, "rate": 16000}`.
+- `GET /api/characters/<id>/sounds` lists the sounds you recorded, and those with a recording built into the firmware (the Wizard's, on the 4B): `{"sounds": ["sigh"], "built_in": ["chirp", "sigh"], "max_bytes": 64000, "rate": 16000}`. Your recording wins over a built-in one.
 - `PUT /api/characters/<id>/sounds/<sound>` stores one. The body is raw 16-bit little-endian mono samples at 16 kHz, with no header, at most 2 seconds (64,000 bytes). It replies 204, or 507 when storage is full.
-- `DELETE /api/characters/<id>/sounds/<sound>` goes back to the synthesized sound.
+- `DELETE /api/characters/<id>/sounds/<sound>` removes your recording: the built-in recording plays again if there is one, otherwise the synthesized sound.
 
 Deleting a character deletes its recordings. `POST /api/sound` plays the recording of the character showing, or of `"character"` if given, unless a voice (`pitch`, `timbre`, `speed`, `wobble`) is asked for.
 

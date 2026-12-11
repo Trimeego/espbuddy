@@ -354,12 +354,13 @@ const SOUND_FOR = {chirp: 'Happy', boop: 'Curious', sigh: 'Sad', yawn: 'Sleepy',
 ui.sounds = {};
 function soundsCard(id) {
   const have = ui.sounds[id];
-  if (!have) api(`characters/${id}/sounds`).then(r => { ui.sounds[id] = r.sounds; render(); }).catch(() => {});
+  const built = ui.builtIn?.[id] ?? [];
+  if (!have) api(`characters/${id}/sounds`).then(r => { ui.sounds[id] = r.sounds; (ui.builtIn ??= {})[id] = r.built_in ?? []; render(); }).catch(() => {});
   return `<section class="card"><h2>Sounds</h2><p class="mute">Swap any sound for a recording of your own: a voice memo, a sound effect, up to 2 seconds. Silence at the ends is trimmed. Sounds you don't record keep ${esc(S.chars[id].name)}'s own voice.</p>
-   ${have ? SOUNDS.map(n => `<div class="row" style="align-items:center"><span style="min-width:7.5em"><b>${cap(n)}</b><br><small class="mute">${SOUND_FOR[n]}${have.includes(n) ? ' · recorded' : ''}</small></span>
+   ${have ? SOUNDS.map(n => `<div class="row" style="align-items:center"><span style="min-width:7.5em"><b>${cap(n)}</b><br><small class="mute">${SOUND_FOR[n]}${have.includes(n) ? ' · your recording' : built.includes(n) ? ' · built-in recording' : ''}</small></span>
     <button data-do="hearsound" data-v="${n}" data-c="${esc(id)}">Play</button>
     <label class="btn">${have.includes(n) ? 'Replace' : 'Choose a recording'}<input type="file" accept="audio/*" hidden data-change="recording" data-v="${n}" data-c="${esc(id)}"></label>
-    ${have.includes(n) ? `<button class="quiet" data-do="unrecord" data-v="${n}" data-c="${esc(id)}">Use the voice</button>` : ''}</div>`).join('') : '<p class="mute">Loading…</p>'}</section>`;
+    ${have.includes(n) ? `<button class="quiet" data-do="unrecord" data-v="${n}" data-c="${esc(id)}">${built.includes(n) ? 'Back to the built-in one' : 'Use the voice'}</button>` : ''}</div>`).join('') : '<p class="mute">Loading…</p>'}</section>`;
 }
 // A recording, made ready for the board: mono at 16 kHz, quiet ends trimmed, at most 2 seconds, loud but not clipped.
 async function toClip(file) {
@@ -389,7 +390,7 @@ const SOUND_DO = {
       await api('sound', {sound: n, character: id});
       return `${cap(n)} recorded, ${(clip.length / 16000).toFixed(1)} s. Playing it now.`;
     }); },
-  unrecord: (n, el) => act(async () => { const id = el.dataset.c; await api(`characters/${id}/sounds/${n}`, undefined, 'DELETE'); ui.sounds[id] = ui.sounds[id].filter(x => x !== n); render(); }, 'Back to the voice.'),
+  unrecord: (n, el) => act(async () => { const id = el.dataset.c; await api(`characters/${id}/sounds/${n}`, undefined, 'DELETE'); ui.sounds[id] = ui.sounds[id].filter(x => x !== n); render(); }, 'Removed your recording.'),
 };
 
 /* the simple editor */

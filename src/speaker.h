@@ -19,6 +19,9 @@ void play(sound::Name name, const sound::Voice &voice, int volume = -1, std::str
 inline constexpr const char *kClipFolder = "/characters/sounds";
 inline constexpr size_t kClipMaxBytes = 2 * sound::kRate * 2;  // 2 seconds
 std::string clip_path(std::string_view character, sound::Name name);
+// Whether the firmware has a built-in recording of the sound for the character (sounds/README.md): an owner's own
+// recording wins over it.
+bool has_built_in(std::string_view character, sound::Name name);
 // The volume for sounds that aren't loud, 0 to 100.
 void set_volume(int percent);
 // Stops any sound, before a doze; the amplifier goes off once it is quiet.
