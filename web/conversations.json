@@ -1,26 +1,1355 @@
 {
-  "about": "Scenes for buddies to act out together, for filming (plans/conversations-plan.md). Each part is played by one buddy, left to right as placed. A line's 'say' is its caption (40 characters at most, so it fits every board); 'to' is who it's said to; 'react' gives the others a feeling meanwhile; 'ms' overrides how long it lasts; 'look' can be 'camera'. 'who' may be '*' for everyone at once.",
-  "scenes": [
-    {
-      "id": "disturbance",
-      "title": "A disturbance",
-      "blurb": "The Wizard senses something. The Huntsman knows exactly what it was.",
-      "parts": {
-        "A": {"label": "The Wizard", "character": "wizard"},
-        "B": {"label": "The Huntsman", "character": "huntsman"}
-      },
-      "lines": [
-        {"who": "A", "state": "thinking", "say": "Hush. I sense… a disturbance.", "look": "camera", "react": {"B": "curious"}},
-        {"who": "B", "state": "curious", "say": "A disturbance? Where?", "to": "A"},
-        {"who": "A", "state": "skeptical", "say": "Close. Very close. Too close.", "to": "B", "react": {"B": "scared"}},
-        {"who": "B", "state": "embarrassed", "say": "Oh. That was my lunch.", "to": "A"},
-        {"who": "A", "state": "angry", "gesture": "eyeroll", "ms": 1800, "react": {"B": "embarrassed"}},
-        {"who": "B", "state": "happy", "say": "Venison stew! Want some?", "gesture": "bounce", "to": "A"},
-        {"who": "A", "state": "skeptical", "say": "…Is there bread?", "to": "B", "react": {"B": "excited"}},
-        {"who": "B", "state": "excited", "say": "There is ALWAYS bread.", "gesture": "nod", "to": "A"},
-        {"who": "A", "state": "smug", "say": "Then the disturbance is forgiven.", "look": "camera", "react": {"B": "love"}},
-        {"who": "*", "state": "happy", "gesture": "bounce", "ms": 2200}
-      ]
+ "about": "Scenes for buddies to act out together, for filming (plans/conversations-plan.md). Each part is played by one buddy, left to right as placed. A line's 'say' is its caption (40 characters at most, so it fits every board); 'state' its feeling; 'gesture' a movement (nod, shake, bounce, wink, blink, startle, glance_left, glance_right, eyeroll, sigh, glitch); 'to' is who it's said to; 'react' gives the others a feeling or a gesture meanwhile; 'ms' overrides how long it lasts; 'look' can be 'camera', or 'each other' on a line for everyone. 'who' may be '*' for everyone at once.",
+ "scenes": [
+  {
+   "id": "disturbance",
+   "title": "A disturbance",
+   "blurb": "The Wizard senses something. The Huntsman knows exactly what it was.",
+   "parts": {
+    "A": {
+     "label": "The Wizard",
+     "character": "wizard"
+    },
+    "B": {
+     "label": "The Huntsman",
+     "character": "huntsman"
     }
-  ]
+   },
+   "lines": [
+    {
+     "who": "A",
+     "state": "thinking",
+     "say": "Hush. I sense… a disturbance.",
+     "look": "camera",
+     "react": {
+      "B": "curious"
+     }
+    },
+    {
+     "who": "B",
+     "state": "curious",
+     "say": "A disturbance? Where?",
+     "to": "A"
+    },
+    {
+     "who": "A",
+     "state": "skeptical",
+     "say": "Close. Very close. Too close.",
+     "to": "B",
+     "react": {
+      "B": "scared"
+     }
+    },
+    {
+     "who": "B",
+     "state": "embarrassed",
+     "say": "Oh. That was my lunch.",
+     "to": "A"
+    },
+    {
+     "who": "A",
+     "state": "angry",
+     "gesture": "eyeroll",
+     "ms": 1800,
+     "react": {
+      "B": "embarrassed"
+     }
+    },
+    {
+     "who": "B",
+     "state": "happy",
+     "say": "Venison stew! Want some?",
+     "gesture": "bounce",
+     "to": "A"
+    },
+    {
+     "who": "A",
+     "state": "skeptical",
+     "say": "…Is there bread?",
+     "to": "B",
+     "react": {
+      "B": "excited"
+     }
+    },
+    {
+     "who": "B",
+     "state": "excited",
+     "say": "There is ALWAYS bread.",
+     "gesture": "nod",
+     "to": "A"
+    },
+    {
+     "who": "A",
+     "state": "smug",
+     "say": "Then the disturbance is forgiven.",
+     "look": "camera",
+     "react": {
+      "B": "love"
+     }
+    },
+    {
+     "who": "*",
+     "state": "happy",
+     "gesture": "bounce",
+     "ms": 2200
+    }
+   ]
+  },
+  {
+   "id": "pep_talk",
+   "title": "The pep talk",
+   "blurb": "Big presentation in five minutes. One of them is not ready.",
+   "parts": {
+    "A": {
+     "label": "The coach",
+     "character": "energetic_sidekick"
+    },
+    "B": {
+     "label": "The nervous one",
+     "character": "friendly_companion"
+    }
+   },
+   "lines": [
+    {
+     "who": "B",
+     "state": "scared",
+     "say": "I can't do it. I just can't.",
+     "to": "A",
+     "react": {
+      "A": "curious"
+     }
+    },
+    {
+     "who": "A",
+     "state": "excited",
+     "say": "Yes you can! You were BUILT for this!",
+     "to": "B",
+     "gesture": "bounce"
+    },
+    {
+     "who": "B",
+     "state": "sad",
+     "say": "What if I forget the words?",
+     "to": "A",
+     "react": {
+      "A": "thinking"
+     }
+    },
+    {
+     "who": "A",
+     "state": "focused",
+     "say": "Then you make new words. Better ones.",
+     "to": "B",
+     "react": {
+      "B": "nod"
+     }
+    },
+    {
+     "who": "B",
+     "state": "confused",
+     "say": "That's… not how talks work.",
+     "to": "A",
+     "react": {
+      "A": "smug"
+     }
+    },
+    {
+     "who": "A",
+     "state": "smug",
+     "say": "It is now. Chin up. Eyes forward.",
+     "to": "B",
+     "gesture": "nod"
+    },
+    {
+     "who": "B",
+     "state": "focused",
+     "say": "Chin up. Eyes forward.",
+     "look": "camera",
+     "react": {
+      "A": "love"
+     }
+    },
+    {
+     "who": "A",
+     "state": "excited",
+     "say": "GO GET 'EM!",
+     "to": "B",
+     "gesture": "bounce",
+     "react": {
+      "B": "happy"
+     }
+    },
+    {
+     "who": "B",
+     "state": "embarrassed",
+     "say": "…Is my mic on?",
+     "look": "camera",
+     "react": {
+      "A": "surprised"
+     },
+     "ms": 2200
+    }
+   ]
+  },
+  {
+   "id": "bad_joke",
+   "title": "The bad joke",
+   "blurb": "Setup, groan, punchline, a very slow laugh.",
+   "parts": {
+    "A": {
+     "label": "The comedian",
+     "character": "classic_bot"
+    },
+    "B": {
+     "label": "The tough crowd",
+     "character": "stoic_veteran"
+    }
+   },
+   "lines": [
+    {
+     "who": "A",
+     "state": "happy",
+     "say": "Want to hear a joke about memory?",
+     "to": "B",
+     "react": {
+      "B": "bored"
+     }
+    },
+    {
+     "who": "B",
+     "state": "skeptical",
+     "say": "No.",
+     "to": "A",
+     "ms": 1400
+    },
+    {
+     "who": "A",
+     "state": "excited",
+     "say": "I forgot it!",
+     "to": "B",
+     "gesture": "bounce",
+     "react": {
+      "B": "bored"
+     }
+    },
+    {
+     "who": "B",
+     "state": "bored",
+     "gesture": "sigh",
+     "ms": 2000,
+     "react": {
+      "A": "curious"
+     }
+    },
+    {
+     "who": "A",
+     "state": "curious",
+     "say": "Why did the robot cross the road?",
+     "to": "B"
+    },
+    {
+     "who": "B",
+     "state": "skeptical",
+     "say": "Why.",
+     "to": "A",
+     "ms": 1400
+    },
+    {
+     "who": "A",
+     "state": "smug",
+     "say": "It was programmed by a chicken.",
+     "to": "B",
+     "react": {
+      "B": "thinking"
+     }
+    },
+    {
+     "who": "B",
+     "state": "thinking",
+     "ms": 2500,
+     "react": {
+      "A": "curious"
+     }
+    },
+    {
+     "who": "B",
+     "state": "happy",
+     "say": "…Heh.",
+     "to": "A",
+     "react": {
+      "A": "excited"
+     },
+     "ms": 1600
+    },
+    {
+     "who": "A",
+     "state": "excited",
+     "say": "I'll be here all week!",
+     "look": "camera",
+     "gesture": "wink",
+     "react": {
+      "B": "eyeroll"
+     }
+    }
+   ]
+  },
+  {
+   "id": "staring_contest",
+   "title": "The staring contest",
+   "blurb": "Two buddies. No blinking. Total silence. Mostly.",
+   "parts": {
+    "A": {
+     "label": "The challenger",
+     "character": "kawaii_pet"
+    },
+    "B": {
+     "label": "The champion",
+     "character": "alley_cat"
+    }
+   },
+   "lines": [
+    {
+     "who": "A",
+     "state": "focused",
+     "say": "Staring contest. Go!",
+     "to": "B",
+     "react": {
+      "B": "smug"
+     }
+    },
+    {
+     "who": "*",
+     "state": "focused",
+     "ms": 3000,
+     "look": "each other"
+    },
+    {
+     "who": "B",
+     "state": "smug",
+     "say": "You're going to lose.",
+     "to": "A",
+     "react": {
+      "A": "focused"
+     }
+    },
+    {
+     "who": "A",
+     "state": "focused",
+     "say": "Not… a… chance.",
+     "to": "B",
+     "react": {
+      "B": "focused"
+     }
+    },
+    {
+     "who": "*",
+     "state": "focused",
+     "ms": 3000,
+     "look": "each other"
+    },
+    {
+     "who": "A",
+     "state": "scared",
+     "say": "My eyes are so dry.",
+     "to": "B",
+     "react": {
+      "B": "smug"
+     }
+    },
+    {
+     "who": "B",
+     "state": "focused",
+     "ms": 1500,
+     "react": {
+      "A": "scared"
+     }
+    },
+    {
+     "who": "A",
+     "state": "sad",
+     "gesture": "blink",
+     "ms": 1500,
+     "react": {
+      "B": "excited"
+     }
+    },
+    {
+     "who": "B",
+     "state": "excited",
+     "say": "HA! Champion again!",
+     "look": "camera",
+     "gesture": "bounce",
+     "react": {
+      "A": "sad"
+     }
+    },
+    {
+     "who": "A",
+     "state": "angry",
+     "say": "Best of three.",
+     "to": "B",
+     "react": {
+      "B": "smug"
+     },
+     "ms": 2000
+    }
+   ]
+  },
+  {
+   "id": "friday",
+   "title": "Is it Friday yet?",
+   "blurb": "One of them really, really wants it to be Friday.",
+   "parts": {
+    "A": {
+     "label": "The hopeful",
+     "character": "pixel_pal"
+    },
+    "B": {
+     "label": "The calendar",
+     "character": "cyber_analyst"
+    }
+   },
+   "lines": [
+    {
+     "who": "A",
+     "state": "excited",
+     "say": "Is it Friday yet?",
+     "to": "B",
+     "react": {
+      "B": "focused"
+     }
+    },
+    {
+     "who": "B",
+     "state": "focused",
+     "say": "It's Tuesday.",
+     "to": "A",
+     "ms": 1600
+    },
+    {
+     "who": "A",
+     "state": "sad",
+     "say": "How about now?",
+     "to": "B",
+     "react": {
+      "B": "skeptical"
+     }
+    },
+    {
+     "who": "B",
+     "state": "skeptical",
+     "say": "Still Tuesday. It's been a minute.",
+     "to": "A"
+    },
+    {
+     "who": "A",
+     "state": "thinking",
+     "say": "What if we skip Wednesday?",
+     "to": "B",
+     "react": {
+      "B": "confused"
+     }
+    },
+    {
+     "who": "B",
+     "state": "confused",
+     "say": "You can't skip Wednesday.",
+     "to": "A"
+    },
+    {
+     "who": "A",
+     "state": "sleepy",
+     "say": "Then wake me up on Friday.",
+     "look": "camera",
+     "react": {
+      "B": "bored"
+     }
+    },
+    {
+     "who": "A",
+     "state": "sleeping",
+     "ms": 2500,
+     "react": {
+      "B": "bored"
+     }
+    },
+    {
+     "who": "B",
+     "state": "smug",
+     "say": "It's Friday!",
+     "to": "A",
+     "gesture": "wink"
+    },
+    {
+     "who": "A",
+     "state": "excited",
+     "say": "REALLY?!",
+     "to": "B",
+     "gesture": "startle",
+     "react": {
+      "B": "smug"
+     },
+     "ms": 1600
+    },
+    {
+     "who": "B",
+     "state": "smug",
+     "say": "No.",
+     "look": "camera",
+     "react": {
+      "A": "angry"
+     },
+     "ms": 2000
+    }
+   ]
+  },
+  {
+   "id": "heist",
+   "title": "The heist",
+   "blurb": "Three buddies plan to steal the last cookie. What could go wrong?",
+   "parts": {
+    "A": {
+     "label": "The mastermind",
+     "character": "tactical_visor"
+    },
+    "B": {
+     "label": "The sneak",
+     "character": "alley_cat"
+    },
+    "C": {
+     "label": "The new one",
+     "character": "buddy_duck"
+    }
+   },
+   "lines": [
+    {
+     "who": "A",
+     "state": "focused",
+     "say": "Listen up. The target: the last cookie.",
+     "look": "camera",
+     "react": {
+      "B": "smug",
+      "C": "excited"
+     }
+    },
+    {
+     "who": "A",
+     "state": "focused",
+     "say": "Cat, you take the vents.",
+     "to": "B",
+     "react": {
+      "C": "curious"
+     }
+    },
+    {
+     "who": "B",
+     "state": "smug",
+     "say": "Vents are my specialty.",
+     "to": "A",
+     "gesture": "wink",
+     "react": {
+      "A": "nod"
+     }
+    },
+    {
+     "who": "A",
+     "state": "focused",
+     "say": "Duck, you're the distraction.",
+     "to": "C",
+     "react": {
+      "B": "curious"
+     }
+    },
+    {
+     "who": "C",
+     "state": "excited",
+     "say": "I can quack REALLY loud!",
+     "to": "A",
+     "gesture": "bounce"
+    },
+    {
+     "who": "A",
+     "state": "scared",
+     "say": "No quacking. Quiet distraction.",
+     "to": "C",
+     "react": {
+      "B": "skeptical"
+     }
+    },
+    {
+     "who": "C",
+     "state": "confused",
+     "say": "What's a quiet distraction?",
+     "to": "A",
+     "react": {
+      "B": "bored"
+     }
+    },
+    {
+     "who": "B",
+     "state": "bored",
+     "say": "This is why we can't have cookies.",
+     "look": "camera",
+     "react": {
+      "A": "sad"
+     }
+    },
+    {
+     "who": "C",
+     "state": "excited",
+     "say": "Wait, I already ate it.",
+     "to": "A",
+     "react": {
+      "A": "surprised",
+      "B": "surprised"
+     }
+    },
+    {
+     "who": "*",
+     "state": "surprised",
+     "gesture": "startle",
+     "ms": 1600
+    },
+    {
+     "who": "A",
+     "state": "angry",
+     "say": "Mission… over.",
+     "look": "camera",
+     "gesture": "sigh",
+     "react": {
+      "B": "angry",
+      "C": "embarrassed"
+     },
+     "ms": 2400
+    }
+   ]
+  },
+  {
+   "id": "cooking_show",
+   "title": "The cooking show",
+   "blurb": "A host, a chef who cooks with magic, and a very honest taster.",
+   "parts": {
+    "A": {
+     "label": "The host",
+     "character": "friendly_companion"
+    },
+    "B": {
+     "label": "The chef",
+     "character": "wizard"
+    },
+    "C": {
+     "label": "The taster",
+     "character": "kawaii_pet"
+    }
+   },
+   "lines": [
+    {
+     "who": "A",
+     "state": "happy",
+     "say": "Welcome back to Cooking with Sparks!",
+     "look": "camera",
+     "react": {
+      "B": "smug",
+      "C": "excited"
+     }
+    },
+    {
+     "who": "A",
+     "state": "curious",
+     "say": "Chef, what are we making today?",
+     "to": "B"
+    },
+    {
+     "who": "B",
+     "state": "smug",
+     "say": "Soup. Enchanted soup.",
+     "to": "A",
+     "react": {
+      "C": "curious"
+     }
+    },
+    {
+     "who": "B",
+     "state": "focused",
+     "say": "A pinch of stardust… a dash of fog…",
+     "look": "camera",
+     "react": {
+      "A": "curious",
+      "C": "curious"
+     }
+    },
+    {
+     "who": "B",
+     "state": "excited",
+     "gesture": "glitch",
+     "ms": 1400,
+     "react": {
+      "A": "surprised",
+      "C": "scared"
+     }
+    },
+    {
+     "who": "A",
+     "state": "confused",
+     "say": "Is it supposed to be purple?",
+     "to": "B"
+    },
+    {
+     "who": "B",
+     "state": "skeptical",
+     "say": "It is now. Taster!",
+     "to": "C",
+     "react": {
+      "A": "scared"
+     }
+    },
+    {
+     "who": "C",
+     "state": "thinking",
+     "ms": 2200,
+     "react": {
+      "A": "curious",
+      "B": "smug"
+     }
+    },
+    {
+     "who": "C",
+     "state": "dizzy",
+     "say": "It tastes like… Thursday.",
+     "to": "B",
+     "react": {
+      "A": "confused"
+     }
+    },
+    {
+     "who": "B",
+     "state": "excited",
+     "say": "PERFECT. Exactly as planned.",
+     "look": "camera",
+     "gesture": "bounce",
+     "react": {
+      "A": "embarrassed",
+      "C": "dizzy"
+     }
+    },
+    {
+     "who": "A",
+     "state": "embarrassed",
+     "say": "We'll be right back!",
+     "look": "camera",
+     "ms": 2000
+    }
+   ]
+  },
+  {
+   "id": "weather_argument",
+   "title": "The weather report",
+   "blurb": "Two forecasters disagree. Someone has to look outside.",
+   "parts": {
+    "A": {
+     "label": "Forecaster one",
+     "character": "buddy_duck_weather"
+    },
+    "B": {
+     "label": "Forecaster two",
+     "character": "classic_bot_weather"
+    },
+    "C": {
+     "label": "The referee",
+     "character": "stoic_veteran"
+    }
+   },
+   "lines": [
+    {
+     "who": "A",
+     "state": "happy",
+     "say": "Today: sunny and warm!",
+     "look": "camera",
+     "react": {
+      "B": "skeptical",
+      "C": "bored"
+     }
+    },
+    {
+     "who": "B",
+     "state": "skeptical",
+     "say": "Today: rain. Lots of rain.",
+     "look": "camera",
+     "react": {
+      "A": "shake"
+     }
+    },
+    {
+     "who": "A",
+     "state": "angry",
+     "say": "Sunny!",
+     "to": "B",
+     "gesture": "shake"
+    },
+    {
+     "who": "B",
+     "state": "angry",
+     "say": "Rain!",
+     "to": "A",
+     "gesture": "shake"
+    },
+    {
+     "who": "A",
+     "state": "angry",
+     "say": "SUNNY!",
+     "to": "B",
+     "react": {
+      "C": "skeptical"
+     },
+     "ms": 1300
+    },
+    {
+     "who": "B",
+     "state": "angry",
+     "say": "RAIN!",
+     "to": "A",
+     "react": {
+      "C": "angry"
+     },
+     "ms": 1300
+    },
+    {
+     "who": "C",
+     "state": "angry",
+     "say": "Enough. I'll look outside.",
+     "to": "A",
+     "react": {
+      "A": "embarrassed",
+      "B": "embarrassed"
+     }
+    },
+    {
+     "who": "C",
+     "state": "thinking",
+     "look": "camera",
+     "ms": 2200,
+     "react": {
+      "A": "curious",
+      "B": "curious"
+     }
+    },
+    {
+     "who": "C",
+     "state": "bored",
+     "say": "It's snowing.",
+     "look": "camera",
+     "gesture": "sigh"
+    },
+    {
+     "who": "*",
+     "state": "surprised",
+     "gesture": "startle",
+     "ms": 1800
+    }
+   ]
+  },
+  {
+   "id": "surprise_party",
+   "title": "The surprise party",
+   "blurb": "Two hide. One walks in. Somebody jumps the gun.",
+   "parts": {
+    "A": {
+     "label": "The planner",
+     "character": "energetic_sidekick"
+    },
+    "B": {
+     "label": "The guest of honor",
+     "character": "cyclops"
+    },
+    "C": {
+     "label": "The jumpy one",
+     "character": "buddy_duck"
+    }
+   },
+   "lines": [
+    {
+     "who": "A",
+     "state": "focused",
+     "say": "Shh! They're coming! Everyone hide!",
+     "to": "C",
+     "react": {
+      "C": "excited",
+      "B": "neutral"
+     }
+    },
+    {
+     "who": "C",
+     "state": "excited",
+     "say": "Hiding! I'm hiding!",
+     "to": "A",
+     "gesture": "bounce"
+    },
+    {
+     "who": "A",
+     "state": "scared",
+     "say": "Hiding means QUIET.",
+     "to": "C",
+     "react": {
+      "C": "embarrassed"
+     }
+    },
+    {
+     "who": "B",
+     "state": "sleepy",
+     "say": "Long day. Time for a nap.",
+     "look": "camera",
+     "react": {
+      "A": "focused",
+      "C": "excited"
+     }
+    },
+    {
+     "who": "C",
+     "state": "excited",
+     "say": "SURPRI—",
+     "to": "B",
+     "gesture": "startle",
+     "react": {
+      "A": "scared",
+      "B": "surprised"
+     },
+     "ms": 1200
+    },
+    {
+     "who": "A",
+     "state": "angry",
+     "say": "Not yet!",
+     "to": "C",
+     "react": {
+      "B": "confused"
+     },
+     "ms": 1500
+    },
+    {
+     "who": "B",
+     "state": "confused",
+     "say": "…Hello?",
+     "look": "camera",
+     "react": {
+      "A": "focused",
+      "C": "embarrassed"
+     }
+    },
+    {
+     "who": "A",
+     "state": "excited",
+     "say": "NOW! SURPRISE!",
+     "to": "B",
+     "gesture": "bounce",
+     "react": {
+      "C": "excited"
+     }
+    },
+    {
+     "who": "C",
+     "state": "excited",
+     "say": "SURPRISE!",
+     "to": "B",
+     "gesture": "bounce"
+    },
+    {
+     "who": "B",
+     "state": "love",
+     "say": "For me? You shouldn't have!",
+     "to": "A",
+     "react": {
+      "A": "love",
+      "C": "love"
+     }
+    },
+    {
+     "who": "*",
+     "state": "happy",
+     "gesture": "bounce",
+     "ms": 2200
+    }
+   ]
+  },
+  {
+   "id": "dnd",
+   "title": "The D&D table",
+   "blurb": "A dungeon master, a hunter, a rogue and a bard. Roll for initiative.",
+   "parts": {
+    "A": {
+     "label": "The dungeon master",
+     "character": "wizard"
+    },
+    "B": {
+     "label": "The hunter",
+     "character": "huntsman"
+    },
+    "C": {
+     "label": "The rogue",
+     "character": "alley_cat"
+    },
+    "D": {
+     "label": "The bard",
+     "character": "kawaii_pet"
+    }
+   },
+   "lines": [
+    {
+     "who": "A",
+     "state": "smug",
+     "say": "A dragon blocks the cave. You do what?",
+     "look": "camera",
+     "react": {
+      "B": "focused",
+      "C": "smug",
+      "D": "excited"
+     }
+    },
+    {
+     "who": "B",
+     "state": "focused",
+     "say": "I draw my bow!",
+     "to": "A",
+     "gesture": "nod"
+    },
+    {
+     "who": "C",
+     "state": "smug",
+     "say": "I check it for treasure.",
+     "to": "A",
+     "react": {
+      "B": "eyeroll"
+     }
+    },
+    {
+     "who": "A",
+     "state": "skeptical",
+     "say": "You want to pickpocket… the dragon?",
+     "to": "C"
+    },
+    {
+     "who": "C",
+     "state": "smug",
+     "say": "Obviously.",
+     "to": "A",
+     "gesture": "wink",
+     "ms": 1400
+    },
+    {
+     "who": "D",
+     "state": "excited",
+     "say": "I play it a song!",
+     "to": "A",
+     "gesture": "bounce",
+     "react": {
+      "B": "bored",
+      "C": "bored"
+     }
+    },
+    {
+     "who": "A",
+     "state": "thinking",
+     "say": "Roll for it.",
+     "to": "D",
+     "react": {
+      "D": "focused",
+      "B": "curious",
+      "C": "curious"
+     }
+    },
+    {
+     "who": "*",
+     "state": "focused",
+     "ms": 2000
+    },
+    {
+     "who": "D",
+     "state": "sad",
+     "say": "…I rolled a one.",
+     "to": "A",
+     "react": {
+      "B": "scared",
+      "C": "scared"
+     }
+    },
+    {
+     "who": "A",
+     "state": "excited",
+     "say": "The dragon HATES your song.",
+     "to": "D",
+     "gesture": "startle",
+     "react": {
+      "D": "embarrassed"
+     }
+    },
+    {
+     "who": "B",
+     "state": "scared",
+     "say": "RUN!",
+     "look": "camera",
+     "gesture": "startle",
+     "react": {
+      "C": "scared",
+      "D": "scared"
+     },
+     "ms": 1300
+    },
+    {
+     "who": "C",
+     "state": "smug",
+     "say": "Got its wallet, though.",
+     "look": "camera",
+     "gesture": "wink",
+     "react": {
+      "A": "surprised",
+      "B": "surprised",
+      "D": "happy"
+     },
+     "ms": 2400
+    }
+   ]
+  },
+  {
+   "id": "band",
+   "title": "The band",
+   "blurb": "Four buddies, one song, no agreement on the tempo.",
+   "parts": {
+    "A": {
+     "label": "The drummer",
+     "character": "pixel_pal"
+    },
+    "B": {
+     "label": "The singer",
+     "character": "energetic_sidekick"
+    },
+    "C": {
+     "label": "The bassist",
+     "character": "cyclops"
+    },
+    "D": {
+     "label": "The keys",
+     "character": "buddy_duck"
+    }
+   },
+   "lines": [
+    {
+     "who": "A",
+     "state": "focused",
+     "say": "One, two, three, four!",
+     "look": "camera",
+     "gesture": "nod",
+     "react": {
+      "B": "excited",
+      "C": "focused",
+      "D": "excited"
+     }
+    },
+    {
+     "who": "B",
+     "state": "excited",
+     "say": "Laaaa! La la LAAA!",
+     "look": "camera",
+     "gesture": "bounce",
+     "react": {
+      "A": "focused",
+      "C": "focused",
+      "D": "happy"
+     }
+    },
+    {
+     "who": "C",
+     "state": "confused",
+     "say": "Wait, what key is this?",
+     "to": "B",
+     "react": {
+      "A": "skeptical"
+     }
+    },
+    {
+     "who": "D",
+     "state": "happy",
+     "say": "All of them!",
+     "to": "C",
+     "gesture": "bounce"
+    },
+    {
+     "who": "A",
+     "state": "angry",
+     "say": "You're dragging! Speed up!",
+     "to": "C",
+     "react": {
+      "B": "surprised"
+     }
+    },
+    {
+     "who": "C",
+     "state": "angry",
+     "say": "You're rushing! Slow down!",
+     "to": "A",
+     "react": {
+      "D": "scared"
+     }
+    },
+    {
+     "who": "B",
+     "state": "dizzy",
+     "say": "I can't follow both of you!",
+     "look": "camera",
+     "react": {
+      "A": "embarrassed",
+      "C": "embarrassed"
+     }
+    },
+    {
+     "who": "D",
+     "state": "excited",
+     "say": "Key change!",
+     "gesture": "startle",
+     "react": {
+      "A": "surprised",
+      "B": "surprised",
+      "C": "surprised"
+     },
+     "ms": 1500
+    },
+    {
+     "who": "*",
+     "state": "excited",
+     "gesture": "bounce",
+     "ms": 1800
+    },
+    {
+     "who": "B",
+     "state": "love",
+     "say": "Thank you, goodnight!",
+     "look": "camera",
+     "react": {
+      "A": "happy",
+      "C": "happy",
+      "D": "love"
+     },
+     "ms": 2400
+    }
+   ]
+  },
+  {
+   "id": "debate",
+   "title": "The great debate",
+   "blurb": "A moderator, three experts, and the question of the century.",
+   "parts": {
+    "A": {
+     "label": "Expert one",
+     "character": "cyber_analyst"
+    },
+    "B": {
+     "label": "The moderator",
+     "character": "stoic_veteran"
+    },
+    "C": {
+     "label": "Expert two",
+     "character": "friendly_companion"
+    },
+    "D": {
+     "label": "Expert three",
+     "character": "tactical_visor"
+    }
+   },
+   "lines": [
+    {
+     "who": "B",
+     "state": "focused",
+     "say": "Tonight: is a hot dog a sandwich?",
+     "look": "camera",
+     "react": {
+      "A": "focused",
+      "C": "curious",
+      "D": "skeptical"
+     }
+    },
+    {
+     "who": "A",
+     "state": "focused",
+     "say": "Bread. Filling. Sandwich. Done.",
+     "to": "B",
+     "gesture": "nod",
+     "react": {
+      "C": "shake",
+      "D": "nod"
+     }
+    },
+    {
+     "who": "C",
+     "state": "sad",
+     "say": "But it's one bread. Folded. Like a taco.",
+     "to": "A",
+     "react": {
+      "A": "skeptical"
+     }
+    },
+    {
+     "who": "D",
+     "state": "angry",
+     "say": "A taco is NOT a sandwich either!",
+     "to": "C",
+     "react": {
+      "C": "scared"
+     }
+    },
+    {
+     "who": "A",
+     "state": "smug",
+     "say": "Then what is a taco?",
+     "to": "D",
+     "react": {
+      "D": "confused"
+     }
+    },
+    {
+     "who": "D",
+     "state": "confused",
+     "say": "…A taco is a taco.",
+     "to": "A"
+    },
+    {
+     "who": "B",
+     "state": "angry",
+     "say": "Order! Order!",
+     "look": "camera",
+     "gesture": "shake",
+     "react": {
+      "A": "embarrassed",
+      "C": "embarrassed",
+      "D": "embarrassed"
+     }
+    },
+    {
+     "who": "C",
+     "state": "curious",
+     "say": "What about a burrito?",
+     "to": "B",
+     "react": {
+      "A": "surprised",
+      "D": "surprised"
+     }
+    },
+    {
+     "who": "*",
+     "state": "dizzy",
+     "ms": 1800
+    },
+    {
+     "who": "B",
+     "state": "bored",
+     "say": "We'll be right back after this.",
+     "look": "camera",
+     "gesture": "sigh",
+     "react": {
+      "A": "bored",
+      "C": "curious",
+      "D": "angry"
+     },
+     "ms": 2600
+    }
+   ]
+  }
+ ]
 }

@@ -967,83 +967,15 @@ Object.assign(DO, {
   }),
 });
 
-/* conversations between buddies (plans/conversations-plan.md): this page conducts, each buddy only shows faces */
-const talk = {buddies: null, scenes: null, chars: true, playing: null, line: 0, missed: {}, stop: false};
-const talkUrl = b => b.self ? '' : `http://${b.address || b.name + '.local'}`;
-async function loadTalk(fresh) {
-  talk.loading = true;
-  try {
-    const [peers, scenes] = await Promise.all([api('peers' + (fresh ? '?fresh=1' : '')), talk.scenes ?? fetch('/conversations.json').then(r => r.json())]);
-    talk.scenes = scenes.scenes;
-    const found = [{name: S.settings.name, self: true}, ...peers.peers.map(p => ({name: p.name, address: p.address}))];
-    await Promise.all(found.map(async b => { try { b.state = await (await fetch(talkUrl(b) + '/api/state', {signal: AbortSignal.timeout(4000)})).json(); } catch { b.off = true; } }));
-    const before = (talk.buddies ?? []).map(b => b.name);  // keep the places already chosen
-    talk.buddies = found.sort((a, b) => ((before.indexOf(a.name) + 1) || 99) - ((before.indexOf(b.name) + 1) || 99));
-  } catch (e) { toast(e.message); talk.buddies ??= []; }
-  talk.loading = false;
-  route()[0] === 'play' && render();
-}
+/* conversations between buddies (plans/conversations-plan.md): web/talk.js, loaded when first opened, outside the app's budget */
+let talkPage = null;
 pages.talk = () => {
-  if (!talk.buddies && !talk.loading) loadTalk(true);
-  const here = (talk.buddies ?? []).filter(b => !b.off), n = here.length;
-  const who = b => b.state ? esc(S.chars[b.state.character]?.name ?? b.state.character) : '';
-  const scenes = (talk.scenes ?? []).filter(s => Object.keys(s.parts).length <= Math.max(n, 1));
-  const cast = s => Object.entries(s.parts).map(([k, p], i) => `${esc(p.label)} → <b>${here[i] ? esc(here[i].name) : '?'}</b>`).join(' · ');
-  return `<div class="stack">${back('play', 'Play')}<div class="tight"><h1>Conversations</h1><p class="mute">Buddies on this network act out a scene, looking at whoever is talking. Place them as the camera sees them, left to right, then press play.</p></div>
-  <section class="card"><h2>On stage, left to right</h2>
-   ${!talk.buddies ? '<p class="mute">Looking for buddies…</p>' : talk.buddies.map((b, i) => `<div class="row" style="align-items:center"><span style="min-width:10em"><b>${esc(b.name)}</b>${b.self ? ' <span class="pill">This one</span>' : ''}<br><small class="mute">${b.off ? "Can't reach it" : who(b)}</small></span>
-    <button data-do="talkmove" data-v="${i}" data-d="-1" ${i === 0 || talk.playing ? 'disabled' : ''} aria-label="Move left">←</button><button data-do="talkmove" data-v="${i}" data-d="1" ${i === talk.buddies.length - 1 || talk.playing ? 'disabled' : ''} aria-label="Move right">→</button></div>`).join('')}
-   ${talk.buddies && n < 2 ? '<p class="mute">Only one buddy here. Others on the same Wi-Fi show up by themselves; they need firmware from December 2026 or later.</p>' : ''}
-   <div class="row"><button data-do="talkfind" ${talk.loading || talk.playing ? 'disabled' : ''}>Look again</button></div></section>
-  <section class="card"><h2>Scenes</h2>
-   <label class="switch"><span>Use the scene's characters<small>Each buddy wears its part's character, then goes back to its own.</small></span><input type="checkbox" data-do="talkchars" ${talk.chars ? 'checked' : ''}></label>
-   ${talk.playing ? `<p><b>Playing ${esc(talk.playing.title)}</b>, line ${talk.line} of ${talk.playing.lines.length}</p><div class="row"><button class="danger" data-do="talkstop">Stop</button></div>` : ''}
-   ${scenes.map(s => `<div class="stack tight" style="padding:.5em 0;border-top:1px solid var(--line, #ddd)"><b>${esc(s.title)}</b><span class="mute">${esc(s.blurb)}</span><small>${cast(s)}</small>
-    <div class="row"><button class="primary" data-do="talkplay" data-v="${esc(s.id)}" ${talk.playing || n < Object.keys(s.parts).length ? 'disabled' : ''}>Play</button></div></div>`).join('') || '<p class="mute">Loading…</p>'}
-   ${Object.keys(talk.missed).length ? `<p class="mute">Missed lines: ${Object.entries(talk.missed).map(([k, v]) => `${esc(k)} ${v}`).join(', ')}. Is it asleep, in focus time or off the network?</p>` : ''}</section></div>`;
-};
-async function playTalk(scene) {
-  const parts = Object.keys(scene.parts), cast = talk.buddies.filter(b => !b.off).slice(0, parts.length), n = cast.length;
-  const at = Object.fromEntries(parts.map((p, i) => [p, n < 2 ? 0 : -1 + 2 * i / (n - 1)]));
-  const toward = (from, to) => ({x: Math.max(-1, Math.min(1, (at[to] - at[from]) * .9)), y: 0});
-  const send = (p, msg) => { const b = cast[parts.indexOf(p)];
-    return fetch(talkUrl(b) + '/api/express', {method: 'POST', headers: {'Content-Type': 'application/json'}, signal: AbortSignal.timeout(3000), body: JSON.stringify({...msg, caller: 'Conversation'})})
-      .then(r => { if (!r.ok) throw 0; }).catch(() => { talk.missed[b.name] = (talk.missed[b.name] ?? 0) + 1; }); };
-  const before = cast.map(b => b.state), feel = Object.fromEntries(parts.map(p => [p, 'neutral'])), wear = p => talk.chars && scene.parts[p].character ? {character: scene.parts[p].character} : {};
-  talk.playing = scene; talk.line = 0; talk.missed = {}; talk.stop = false; render();
-  try {
-    for (const count of ['3', '2', '1']) {  // the camera is rolling before anyone speaks
-      await Promise.all(parts.map(p => send(p, {state: 'neutral', caption: count, gaze: {x: 0, y: 0}, ...wear(p)})));
-      await sleep(1000); if (talk.stop) return;
-    }
-    let last = null;
-    for (const line of scene.lines) {
-      talk.line++; render();
-      const ms = line.ms ?? Math.max(1200, (line.say?.length ?? 0) * 60 + 700), all = line.who === '*', speakers = all ? parts : [line.who];
-      for (const p of speakers) if (line.state) feel[p] = line.state;
-      for (const [p, f] of Object.entries(line.react ?? {})) feel[p] = f;
-      const target = all || line.look === 'camera' ? null : line.to ?? line.look ?? (last && last !== line.who ? last : null);
-      const started = Date.now();
-      await Promise.all(parts.map(p => speakers.includes(p)
-        ? send(p, {state: feel[p], ...(line.say && {caption: line.say, speak: {mode: 'babble', duration_ms: ms - 250}}), ...(line.gesture && {gesture: line.gesture}), gaze: target && target !== p ? toward(p, target) : {x: 0, y: 0}, ...wear(p)})
-        : send(p, {state: feel[p], gaze: toward(p, all ? p : line.who), ...wear(p)})));
-      if (!all) last = line.who;
-      await sleep(Math.max(0, ms - (Date.now() - started))); if (talk.stop) return;
-    }
-    await sleep(1200);
-  } finally {  // everyone goes back to what it showed
-    await Promise.all(parts.map((p, i) => before[i] && send(p, {state: before[i].requested_state ?? before[i].state ?? 'neutral', character: before[i].character})));
-    talk.playing = null; render();
+  if (!talkPage) {
+    talkPage = 'loading';
+    import('/talk.js').then(m => { talkPage = m.start({S, api, esc, back, render, route, toast, sleep, DO}); render(); }, () => { talkPage = null; toast("Can't reach the device."); });
   }
-}
-Object.assign(DO, {
-  talkfind: () => loadTalk(true),
-  talkmove: (v, el) => { const i = +v, j = i + +el.dataset.d, l = talk.buddies; [l[i], l[j]] = [l[j], l[i]]; render(); },
-  talkchars: (v, el) => { talk.chars = el.checked; },
-  talkplay: id => { const s = talk.scenes.find(x => x.id === id); if (s) playTalk(s); },
-  talkstop: () => { talk.stop = true; },
-});
-addEventListener('hashchange', () => { if (talk.playing && !location.hash.includes('play/talk')) talk.stop = true; });  // leaving stops the scene
+  return talkPage === 'loading' ? `<div class="stack">${back('play', 'Play')}<p class="mute">Loading…</p></div>` : talkPage();
+};
 Object.assign(DO, SOUND_DO);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-do]');

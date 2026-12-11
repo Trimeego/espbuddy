@@ -95,6 +95,7 @@ files.append(("/ideas.json", "application/json", ideas.encode(), True))
 scenes = json.dumps(json.loads((WEB / "conversations.json").read_text()), ensure_ascii=False, separators=(",", ":"))
 (ROOT / "build/conversations.json").write_text(scenes)
 files.append(("/conversations.json", "application/json", scenes.encode(), True))
+files.append(("/talk.js", "text/javascript", (WEB / "talk.js").read_bytes(), True))  # the app imports it when needed
 for name in ("guide", "api"):
     text = (ROOT / f"docs/{name}.md").read_text()
     title = re.match(r"# (.*)", text)[1]

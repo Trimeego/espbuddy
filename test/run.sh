@@ -15,4 +15,5 @@ for name in characters director first_run games mcp network sky updates weather;
 done
 c++ $FLAGS lib/sound/*.cpp test/sound_test.cpp -o build/sound_test
 build/sound_test
+node test/conversations_check.mjs
 exec node test/faces.mjs "$@"

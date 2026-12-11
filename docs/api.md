@@ -265,6 +265,16 @@ Deleting a character deletes its recordings. `POST /api/sound` plays the recordi
 
 A page served by another buddy (`http://<name>.local` or `http://<address>`, as listed) may read `GET /api/info` and `GET /api/state` and send `POST /api/express`, so one buddy's app can conduct a conversation between several. The reply carries `Access-Control-Allow-Origin` for that page only. Everything else stays reachable only from a buddy's own pages, and a page from anywhere else is refused with `403` `forbidden` as before.
 
+## Your own scenes
+
+Conversations (Play → Conversations in the app) act out scenes from `web/conversations.json`, which the app serves at `/conversations.json`, and the owner's own, kept on the buddy in the same format:
+
+- `GET /api/scenes` gives the owner's file, or `{"scenes": []}`.
+- `PUT /api/scenes` replaces it with a JSON object holding a `scenes` list, up to 32 KB. The app checks every scene first (`checkScenes` in `web/talk.js`); the buddy only keeps the file.
+- `DELETE /api/scenes` removes it.
+
+A scene has an `id`, a `title`, a `blurb`, `parts` A to B, C or D (each with a `label` and optionally a `character` to wear), and `lines`. A line has `who` (a part, or `*` for everyone), and any of `say` (a caption, 40 characters at most), `state`, `gesture` (`nod`, `shake`, `bounce`, `wink`, `blink`, `startle`, `glance_left`, `glance_right`, `eyeroll`, `sigh`, `glitch`), `to` (who it's said to), `react` (a feeling or a gesture for each listener, such as `{"B": "nod"}`), `look` (`camera`, a part, or `each other` on a line for everyone) and `ms` (how long it lasts, 300 to 10000; otherwise worked out from the words). A line without words or a gesture needs `ms`. Listeners look toward whoever is talking.
+
 ## Mute
 
 On boards with a speaker, `POST /api/mute` mutes Buddy and `DELETE /api/mute` unmutes it. Both reply with the state, whose `muted` says which. On the display, a two-finger tap mutes: two fingers down and up together, without sliding (a slide closes or opens the eyes). While muted, a small crossed-out speaker shows in the top-left corner; a tap on it unmutes. Muting leaves the `sound` setting alone and lasts until unmuted or restarted.

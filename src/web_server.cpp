@@ -404,6 +404,48 @@ esp_err_t post_sound(httpd_req_t *request) {
   return send(request, "200 OK", body);
 }
 
+// The owner's own scenes for conversations, in the conversations.json format (web/conversations.json): GET gives the
+// file, or no scenes; PUT replaces it, up to 32 KB; DELETE removes it. The app checks each scene; this only keeps it.
+constexpr const char *kScenes = "/characters/scenes.json";
+constexpr size_t kScenesMax = 32 * 1024;
+esp_err_t scenes(httpd_req_t *request) {
+  if (request->method == HTTP_GET) {
+    FILE *f = fopen(kScenes, "rb");
+    httpd_resp_set_type(request, "application/json");
+    if (!f) return httpd_resp_sendstr(request, "{\"scenes\":[]}");
+    char chunk[1024];
+    size_t got;
+    esp_err_t result = ESP_OK;
+    while (result == ESP_OK && (got = fread(chunk, 1, sizeof chunk, f)) > 0) result = httpd_resp_send_chunk(request, chunk, got);
+    fclose(f);
+    return result == ESP_OK ? httpd_resp_send_chunk(request, nullptr, 0) : result;
+  }
+  if (request->method == HTTP_DELETE) {
+    std::remove(kScenes);
+  } else {
+    std::string text(request->content_len, '\0');
+    for (size_t at = 0; at < text.size();) {
+      const int got = httpd_req_recv(request, text.data() + at, text.size() - at);
+      if (got <= 0) return ESP_FAIL;
+      at += got;
+    }
+    JsonDocument doc;
+    if (deserializeJson(doc, text) || !doc["scenes"].is<JsonArray>())
+      return fail(request, "400 Bad Request", "invalid", "must be a JSON object with a scenes list, as conversations.json is", "scenes");
+    const std::string draft = std::string(kScenes) + ".new";
+    FILE *f = fopen(draft.c_str(), "wb");
+    const bool ok = f && fwrite(text.data(), 1, text.size(), f) == text.size();
+    if (f) fclose(f);
+    std::remove(kScenes);
+    if (!ok || std::rename(draft.c_str(), kScenes) != 0) {
+      std::remove(draft.c_str());
+      return fail(request, "500 Internal Server Error", "storage", "The scenes could not be stored", "");
+    }
+  }
+  httpd_resp_set_status(request, "204 No Content");
+  return httpd_resp_send(request, nullptr, 0);
+}
+
 // The other buddies on the network, for a filmed conversation: {"peers": [{"name": "espbuddy", "address": "…"}]}.
 // ?fresh=1 looks again rather than answering from the last minute's list, and takes up to 1.5 seconds.
 esp_err_t get_peers(httpd_req_t *request) {
@@ -913,9 +955,10 @@ esp_err_t handle(httpd_req_t *request) {
   const std::string_view uri = request->uri, path = uri.substr(0, uri.find('?'));
   // A recording streams to storage, so it may be bigger than a JSON body; its handler checks its own limit.
   const bool recording = request->method == HTTP_PUT && path.starts_with("/api/characters/") && path.find("/sounds/") != std::string_view::npos;
-  if (request->content_len > (path == "/api/update" ? updater::kMaxSize : recording ? speaker::kClipMaxBytes : kMaxBody)) {
+  const bool scene_file = request->method == HTTP_PUT && path == "/api/scenes";
+  if (request->content_len > (path == "/api/update" ? updater::kMaxSize : recording ? speaker::kClipMaxBytes : scene_file ? kScenesMax : kMaxBody)) {
     httpd_resp_set_hdr(request, "Connection", "close");
-    fail(request, "413 Content Too Large", "too_large", path == "/api/update" ? "Firmware may be up to 4 MB" : recording ? "A recording may be up to 2 seconds" : "The body may be up to 8 KB");
+    fail(request, "413 Content Too Large", "too_large", path == "/api/update" ? "Firmware may be up to 4 MB" : recording ? "A recording may be up to 2 seconds" : scene_file ? "Scenes may be up to 32 KB" : "The body may be up to 8 KB");
     // The server reads the rest so that the caller gets the reply, unless that would take long.
     return request->content_len > 8 * kMaxBody ? ESP_FAIL : ESP_OK;
   }
@@ -959,6 +1002,9 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_DELETE, "/api/mute", mute},
       {HTTP_DELETE, "/api/sleep", sleep_or_wake},
       {HTTP_GET, "/api/peers", get_peers},
+      {HTTP_GET, "/api/scenes", scenes},
+      {HTTP_PUT, "/api/scenes", scenes},
+      {HTTP_DELETE, "/api/scenes", scenes},
       {HTTP_GET, "/api/characters", get_characters},
       {HTTP_GET, "/api/weather", get_weather},
       {HTTP_POST, "/api/weather", post_weather},
