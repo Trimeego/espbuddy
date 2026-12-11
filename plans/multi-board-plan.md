@@ -31,7 +31,16 @@ The design came out of an interview with the owner on 2026-12-10, and they agree
 
 ## Progress
 
-Nothing built yet.
+- **Phase 1 built, 2026-12-10.** `src/board.h` describes a board: display timing and pins, backlight and its polarity,
+  touch bus and turn, and the extras it has. `src/boards/s3_4848s040.h` describes the original board as constants;
+  `src/boards/s3_4848s040.cpp` keeps the display controller's commands, sent bit by bit over three pins. `panel.cpp`,
+  `touch.cpp` and `doze.cpp` read the description. The 480 and the pixel clock now live there only, and a compile-time
+  check holds the panel to the renderer's 480 × 480. The build picks the board with `-DBUDDY_BOARD_S3_4848S040`.
+  `GET /api/info` gives `board` and `features`.
+  - **On the board,** build 142e6c8f: 30.5 frames a second, touch found, a 30 s doze (96 % in light sleep) and back. The
+    image is the same size (2,902,256 bytes). Host tests: 0 failures, 0 different pictures.
+  - **Moved to phase 2:** renaming the PlatformIO environment, which the release workflow and `ota_upload.py` name too.
+  - **Still to see:** a day of use.
 
 ## The two boards
 

@@ -79,7 +79,7 @@ extern "C" void app_main() {
   static Characters characters(storage.base_path, skipped);
   for (const std::string &file : skipped) ESP_LOGW("main", "%s is not a readable character", file.c_str());
 
-  panel::init(16000000);  // its interrupt runs on this core (0); drawing runs on the other
+  panel::init();  // its interrupt runs on this core (0); drawing runs on the other
   const Settings settings = load_settings();
   // A device set up before the first run existed has a network, and never sees it.
   if (saved::get("setup") != "done" && !saved::get("network").empty()) saved::set("setup", "done");

@@ -15,7 +15,6 @@ namespace doze {
 namespace {
 
 constexpr char kTag[] = "doze";
-constexpr uint32_t kPixelClock = 16000000;
 TaskHandle_t task;
 std::atomic<bool> asked, sleeping;
 std::atomic<int64_t> started;
@@ -63,7 +62,7 @@ void run(void *) {
     sleeping = false;
     started = 0;
     asked = false;  // a request made while it dozed is old
-    panel::init(kPixelClock);
+    panel::init();
     wifi::resume();
     stage::resume();
   }

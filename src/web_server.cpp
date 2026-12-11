@@ -10,6 +10,7 @@
 #include <string_view>
 
 #include "auth.h"
+#include "board.h"
 #include "doze.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
@@ -140,7 +141,16 @@ esp_err_t get_info(httpd_req_t *request) {
   body["frames"] = stage::frames();
   body["api"] = 1;
   body["uptime_s"] = esp_timer_get_time() / 1000000;
+  body["board"]["id"] = board::kBoard.id;
+  body["board"]["name"] = board::kBoard.name;
+  const board::Features &has = board::kBoard.features;
   body["features"]["touch"] = touch::found();
+  body["features"]["sound"] = has.sound;
+  body["features"]["microphone"] = has.microphone;
+  body["features"]["motion"] = has.motion;
+  body["features"]["clock"] = has.clock;
+  body["features"]["battery"] = has.battery;
+  body["features"]["power_key"] = has.power_key;
   body["limits"]["request_bytes"] = kMaxBody;
   body["limits"]["saved_characters"] = Characters::kMostSaved;
   body["saved_characters"] = characters->saved();
