@@ -259,6 +259,8 @@ The trust model is a home network: anyone on it can show faces and manage charac
 
 Pin sources: [ESPHome](https://devices.esphome.io/devices/guition-esp32-s3-4848s040) and [HomeDing](https://homeding.github.io/boards/esp32s3/panel-4848S040.htm). Boards sold under this name vary between revisions.
 
+In the firmware these values live in one place, `src/boards/s3_4848s040.h`, behind the board layer `src/board.h`. Other boards are planned in [plans/multi-board-plan.md](../plans/multi-board-plan.md).
+
 ### 4.2. Architecture
 
 C++ on ESP-IDF 5.5, built with PlatformIO.

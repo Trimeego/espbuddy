@@ -819,6 +819,35 @@ void happenings() {
     d.send(R"({"state":"help","caption":"Need you"})").wait(Director::kMessageFresh + 1);
     CHECK(d.get("caption") == "Need you");
   }
+  {  // A rehearsal goes at once on a tap, with nothing after; a real happening stays, and a tap only startles.
+    Device d;
+    d.send(R"({"state":"focused","caller":"Talaria"})");
+    d.director.happen(sky_show::rehearsal(d.now, std::nullopt), d.now);
+    d.pass(15);
+    CHECK(d.director.happening_shown() == "sky:rehearsal");
+    d.director.touch(face::Point{240, 400}, 0, d.now);
+    d.pass(.1);
+    d.director.touch({}, 0, d.now);
+    CHECK(d.director.happening_shown().empty() && d.get("caller") == "Talaria" && d.director.rehearsals_stopped() == d.now);
+    d.pass(120);
+    CHECK(d.director.happening_shown().empty() && d.get("moments_waiting") == "0");
+    d.director.happen(*sky_show::rehearse_event("meteors", d.now, std::nullopt), d.now);
+    d.pass(15);
+    d.director.stop_rehearsals(d.now);
+    CHECK(d.director.happening_shown().empty());
+    d.director.happen(game(d.now - 1, d.now + 3600), d.now);
+    d.pass(1);
+    d.director.touch(face::Point{240, 400}, 0, d.now);
+    d.pass(.1);
+    d.director.touch({}, 0, d.now);
+    CHECK(d.director.happening_shown() == "game:nyg");
+    d.pass(3600);  // over: the final score lingers, until a tap
+    CHECK(d.director.happening_shown() == "game:nyg");
+    d.director.touch(face::Point{240, 400}, 0, d.now);
+    d.pass(.1);
+    d.director.touch({}, 0, d.now);
+    CHECK(d.director.happening_shown().empty() && d.get("caller") == "Talaria");
+  }
   {  // A pass shows over agents' fresh faces (never help or error); a game's moments do too; a missed pass leaves nothing.
     Device d;
     d.send(R"({"state":"focused","caller":"Talaria"})");
@@ -1576,7 +1605,111 @@ void repeats() {
   CHECK(d.get("requested_state") == "thinking");
 }
 
+// Sounds: a new feeling or a gesture leaves a cue for the speaker, the feeling over the gesture; busy and calm feelings
+// are silent; celebrations and errors are loud; nothing with the sound off, or quiet while the eyes are closed or in
+// focus time.
+void sounds() {
+  using sound::Name;
+  Device d;
+  d.wait(.1);
+  d.director.take_cue();
+  auto heard = [&](std::optional<Name> name, bool loud = false) {
+    const std::optional<Director::Cue> c = d.director.take_cue();
+    if (!name) return !c;
+    return c && c->sound == *name && c->loud == loud;
+  };
+  const double gap = Director::kFeelingSoundGap + .5;
+  d.send(R"({"state": "happy"})").wait(.1);
+  CHECK(heard(Name::chirp));
+  CHECK(heard(std::nullopt));  // taken once
+  d.pass(gap);
+  d.send(R"({"state": "happy", "caption": "still happy"})").wait(.1);
+  CHECK(heard(std::nullopt));  // the same feeling again is not new
+  d.send(R"({"state": "thinking"})").wait(.1);
+  CHECK(heard(std::nullopt));
+  d.send(R"({"gesture": "startle"})").wait(.1);
+  CHECK(heard(Name::gasp));  // gestures play however soon
+  d.send(R"({"state": "sad", "gesture": "bounce"})").wait(.1);
+  CHECK(heard(Name::sigh));
+  // A busy agent: feelings in quick succession make one sound in each gap.
+  d.send(R"({"state": "curious"})").wait(.1);
+  CHECK(heard(std::nullopt));
+  d.pass(gap);
+  d.send(R"({"state": "surprised"})").wait(.1);
+  CHECK(heard(Name::gasp));
+  d.pass(gap);
+  d.send(R"({"state": "angry", "intensity": 0.2})").wait(.1);
+  CHECK(heard(std::nullopt));  // too faint to be heard
+  d.send(R"({"state": "error"})").wait(.1);
+  CHECK(heard(Name::alarm, true));  // loud ones never wait
+  d.pass(gap);
+  d.director.set_sound(false, true);
+  d.send(R"({"state": "excited"})").wait(.1);
+  CHECK(heard(std::nullopt));
+  d.director.set_sound(true, true);
+  d.send(R"({"state": "neutral"})").wait(.1);
+  d.director.close_eyes(true, d.now);
+  d.pass(2);
+  d.director.take_cue();
+  d.send(R"({"state": "love"})").wait(.1);
+  CHECK(heard(std::nullopt));
+  d.director.close_eyes(false, d.now);
+  d.pass(gap);
+  d.director.take_cue();
+  // Focus time is quiet, and its celebration loud.
+  d.director.start_focus(60, "", d.now);
+  d.pass(1);
+  CHECK(heard(std::nullopt));
+  d.pass(60);
+  CHECK(d.director.focus() == Director::Focus::celebrating);
+  CHECK(heard(Name::cheer, true));
+}
+
+// Muting: a two-finger tap, still and short, on a board with a speaker; a tap on the muted speaker unmutes.
+void muting() {
+  auto two_tap = [](Device &d, float move) {
+    for (int i = 0; i <= 4; i++) {
+      const float y = 240 + move * i / 4;
+      d.director.touch(face::Point{200, y}, 0, d.now, face::Point{280, y});
+      d.wait(.05);
+    }
+    d.director.touch({}, 0, d.now);
+    d.wait(.05);
+  };
+  {
+    Device d;  // no speaker
+    two_tap(d, 0);
+    CHECK(!d.director.muted());
+  }
+  Device d;
+  d.director.set_speaker(true);
+  d.pass(Director::kFeelingSoundGap + 1);
+  d.director.take_cue();
+  two_tap(d, 0);
+  CHECK(d.director.muted() && d.get("muted") == "true" && !d.director.shut());
+  d.send(R"({"state": "happy", "gesture": "startle"})").wait(.1);
+  CHECK(!d.director.take_cue());
+  // A tap elsewhere doesn't unmute; a tap on the speaker does.
+  tap(d);
+  CHECK(d.director.muted());
+  drag(d, {60, 60}, {60, 60}, .1);
+  CHECK(!d.director.muted());
+  d.send(R"({"gesture": "startle"})").wait(.1);
+  CHECK(d.director.take_cue().has_value());
+  // Two fingers swiping down still close the eyes, without muting.
+  two_tap(d, 200);
+  CHECK(d.director.shut() && !d.director.muted());
+  d.director.close_eyes(false, d.now);
+  d.pass(2);
+  d.director.mute(true);
+  CHECK(d.director.muted());
+  d.director.mute(false);
+  CHECK(!d.director.muted());
+}
+
 int main() {
+  sounds();
+  muting();
   repeats();
   game_day();
   game_day_live();

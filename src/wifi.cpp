@@ -241,6 +241,36 @@ void start(const std::string &name) {
   xTaskCreatePinnedToCore(answer_names, "names", 3072, nullptr, 3, nullptr, 0);
 }
 
+std::vector<Peer> peers(bool fresh) {
+  static std::mutex guard;
+  static std::vector<Peer> known;
+  static int64_t asked_us = 0;
+  const std::lock_guard hold(guard);
+  const int64_t now = esp_timer_get_time(), since = now - asked_us;
+  if (asked_us && (since < 10'000'000 || (!fresh && since < 60'000'000))) return known;
+  if (!up) return known;
+  asked_us = now;
+  mdns_result_t *results = nullptr;
+  if (mdns_query_ptr("_espbuddy", "_tcp", 1500, 8, &results) != ESP_OK) return known;
+  known.clear();
+  const std::string me = hostname();
+  for (const mdns_result_t *r = results; r; r = r->next) {
+    if (!r->hostname || strcasecmp(r->hostname, me.c_str()) == 0) continue;
+    if (std::any_of(known.begin(), known.end(), [&](const Peer &p) { return strcasecmp(p.name.c_str(), r->hostname) == 0; })) continue;
+    Peer peer{r->hostname, ""};
+    for (const mdns_ip_addr_t *a = r->addr; a; a = a->next)
+      if (a->addr.type == ESP_IPADDR_TYPE_V4) {
+        char text[16];
+        esp_ip4addr_ntoa(&a->addr.u_addr.ip4, text, sizeof text);
+        peer.address = text;
+        break;
+      }
+    known.push_back(std::move(peer));
+  }
+  mdns_query_results_free(results);
+  return known;
+}
+
 void set_name(const std::string &name) {
   esp_netif_set_hostname(station, name.c_str());
   mdns_hostname_set(name.c_str());

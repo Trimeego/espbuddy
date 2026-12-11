@@ -14,6 +14,9 @@ struct Pose : Params {
   float effort = 0;  // the intensity after the character's expressiveness
   Glyph glyph = Glyph::none;
   Fx fx = Fx::none;
+  Antenna antenna = Antenna::none;  // what an antenna does, if the character has one
+  Orbit orbit = Orbit::none;  // what orbiting stars do (none: circle calmly)
+  Runes runes = Runes::none;  // what floating runes do (none: glow softly)
   uint32_t glitch = 0;  // random seed for the glitch bars; 0 draws none
 };
 
@@ -61,11 +64,16 @@ inline constexpr int kFocusMinutes[4] = {10, 25, 45, 60};
 inline constexpr Box kFocusClose = {380, 20, 80, 80};
 inline constexpr float kFocusCloseSlack = 20;  // a finger anywhere in the corner counts
 Box focus_button(int i);  // for kFocusMinutes[i], 0 to 3
+// The muted speaker, in the corner opposite focus time's close button: a tap there unmutes.
+inline constexpr Box kMuteButton = {20, 20, 80, 80};
+inline constexpr float kMuteButtonSlack = 20;
 // A point on the panel, turned upright as the drawing is.
 Point upright(Point at, int quarter_turns);
 // The picker, in place of the face.
 void draw_focus_picker(Canvas &canvas, const Character &character, int quarter_turns = 0);
 // The close button, after draw().
 void draw_focus_close(Canvas &canvas, const Character &character);
+// The muted speaker, after draw().
+void draw_muted(Canvas &canvas, const Character &character);
 
 }  // namespace face

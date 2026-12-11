@@ -71,7 +71,12 @@ int compare(const Version &a, const Version &b) {
   return compare_pre(a.pre, b.pre);
 }
 
-std::optional<Release> read_manifest(std::string_view text, size_t max_size, std::string &problem) {
+std::string manifest_for(std::string_view board) {
+  const std::string latest = "https://github.com/Trimeego/espbuddy/releases/latest/download/";
+  return board == kOriginalBoard ? latest + "manifest.json" : latest + "manifest-" + std::string(board) + ".json";
+}
+
+std::optional<Release> read_manifest(std::string_view text, size_t max_size, std::string_view board, std::string &problem) {
   JsonDocument doc;
   if (deserializeJson(doc, text.data(), text.size()) || !doc.is<JsonObject>()) {
     problem = "The release's manifest isn't JSON";
@@ -83,9 +88,11 @@ std::optional<Release> read_manifest(std::string_view text, size_t max_size, std
   r.url = doc["url"] | "";
   r.sha256 = doc["sha256"] | "";
   r.notes = doc["notes"] | "";
+  r.board = doc["board"] | kOriginalBoard;
   if (r.notes.size() > 200) r.notes.resize(200);
   const long long size = doc["size"] | -1LL;
-  if (!parse_version(r.version)) problem = "The release's version isn't one Buddy understands";
+  if (r.board != board) problem = "The release is for another board (" + r.board.substr(0, 40) + ")";
+  else if (!parse_version(r.version)) problem = "The release's version isn't one Buddy understands";
   // http only for test servers: whatever is downloaded must still be signed with the maker's key.
   else if (!(r.url.starts_with("https://") || r.url.starts_with("http://")) || r.url.size() > 300) problem = "The release's download address isn't a web address";
   else if (size <= 0 || static_cast<unsigned long long>(size) > max_size) problem = "The release's firmware is missing or too big";

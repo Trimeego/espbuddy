@@ -65,6 +65,13 @@ for (const id in lab.PRESETS) for (const state in lab.ST) pictures.push([id, sta
 for (const [part, values] of Object.entries(lab.PARTS)) for (const value of values) for (const open of [0, .7])
   pictures.push(['friendly_companion', 'neutral', 1, 2.1, {[part]: value, mouthOpen: open, mouthCurve: open ? -.4 : .8, mouthSkew: .3, gazeX: .4, browCurve: .5, blush: .5}]);
 for (const cheeks of lab.PARTS.cheeks) pictures.push(['cyclops', 'happy', .7, 1.3, {cheeks}]);
+// Every beard, on a character with two eyes and on one with one.
+for (const beard of lab.PARTS.beard) for (const id of ['friendly_companion', 'cyclops']) pictures.push([id, 'happy', .6, 1.3, {beard}]);
+// Every nose, over a mustache and on one eye.
+for (const nose of lab.PARTS.nose) for (const [id, more] of [['friendly_companion', {beard: 'mustache'}], ['cyclops', {}]]) pictures.push([id, 'happy', .6, 1.3, {nose, ...more}]);
+// Each flair in the states that set it off, on a character with two eyes and on one with one.
+for (const [flair, states] of [['antenna', ['neutral', 'thinking', 'excited', 'sad']], ['steam', ['angry']], ['fireworks', ['excited', 'happy']], ['feathers', ['scared']], ['orbit', ['neutral', 'excited', 'surprised', 'dizzy', 'sleepy']], ['runes', ['neutral', 'thinking', 'surprised', 'angry', 'sad']], ['arcane', ['happy']]])
+  for (const state of states) for (const [id, t] of [['classic_bot', 1.3], ['cyclops', 2.45]]) pictures.push([id, state, 1, t, {flair}]);
 for (const id in lab.PRESETS) {
   pictures.push([id, 'angry', .6, 3.7, {rotation: 30, faceScale: .8, faceX: 20, headRot: -10, blink: .5}]);
   pictures.push([id, 'sad', .8, 5.2, {faceScale: 1.3, blink: .96, gazeX: -.8}]);
@@ -132,7 +139,9 @@ for (const [id, state, intensity, t, changes] of pictures) {
   usage.forEach((n, i) => { most[i] = Math.max(most[i], n); });
   check(complete, `${name}: too many shapes for the canvas`);
   const r = await page.evaluate(({id, state, intensity, t, changes, raw, FAR}) => {
-    const S = 480, recipe = structuredClone(lab.PRESETS[id]), pose = lab.targetsFor(state, intensity, recipe);
+    const S = 480, recipe = structuredClone(lab.PRESETS[id]);
+    for (const [k, v] of Object.entries(changes)) if (k in lab.PARTS) recipe.parts[k] = v;  // parts first: flair changes the pose
+    const pose = lab.targetsFor(state, intensity, recipe);
     let sky = null;
     const layout = lab.LAYOUT.flatMap(s => s[2].map(f => f[0]));
     for (const [k, v] of Object.entries(changes)) {

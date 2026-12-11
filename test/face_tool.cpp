@@ -76,6 +76,11 @@ int picture(int count, char **args) {
   const StateWord *word = find_state(args[1]);
   if (!found || !word) return 2;
   Character character = found->character;
+  // Parts first: flair changes the pose.
+  for (int i = 4; i < count; i++) {
+    const std::string arg = args[i];
+    set_part(character.parts, arg.substr(0, arg.find('=')), arg.substr(arg.find('=') + 1));
+  }
   Pose pose = pose_for(word->state, std::strtof(args[2], nullptr), character);
   const double t = std::strtod(args[3], nullptr);
   int turns = 0;

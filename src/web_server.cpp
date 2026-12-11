@@ -10,11 +10,13 @@
 #include <string_view>
 
 #include "auth.h"
+#include "board.h"
 #include "doze.h"
 #include "esp_app_desc.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_littlefs.h"
+#include <sys/stat.h>
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "mbedtls/base64.h"
@@ -32,6 +34,7 @@
 #include "game_watch.h"
 #include "sky_show.h"
 #include "sky_watch.h"
+#include "speaker.h"
 #include "stage.h"
 #include "touch.h"
 #include "updater.h"
@@ -83,14 +86,37 @@ std::string query(httpd_req_t *request, const char *name) {
 
 bool from_hotspot(httpd_req_t *request) { return wifi::from_hotspot(httpd_req_to_sockfd(request)); }
 
+const char *method_name(int method) {
+  switch (method) {
+    case HTTP_GET: return "GET";
+    case HTTP_POST: return "POST";
+    case HTTP_PUT: return "PUT";
+    case HTTP_PATCH: return "PATCH";
+    case HTTP_DELETE: return "DELETE";
+    case HTTP_OPTIONS: return "OPTIONS";
+    default: return "";
+  }
+}
+
+// The Origin of a request from another buddy's page, when it may reach this path (lib/network/peers.h), or "".
+std::string peer_asking(httpd_req_t *request) {
+  const std::string origin = header(request, "Origin"), host = header(request, "Host");
+  const std::string_view uri = request->uri, path = uri.substr(0, uri.find('?'));
+  if (origin.empty() || strcasecmp(origin.c_str(), ("http://" + host).c_str()) == 0) return "";
+  if (!open_to_peers(method_name(request->method), path)) return "";
+  // A buddy that has just come on the network may not be known yet: ask again, which wifi::peers() keeps from
+  // happening more than every 10 seconds.
+  return peer_origin(origin, wifi::peers()) || peer_origin(origin, wifi::peers(true)) ? origin : "";
+}
+
 // Other websites must not reach the device through a visitor's browser: by its real address, they would send their own
-// Origin; by a name that points here, they would send that name as Host.
-bool allowed(httpd_req_t *request) {
+// Origin; by a name that points here, they would send that name as Host. Another buddy's page may reach a few paths.
+bool allowed(httpd_req_t *request, bool peer = false) {
   const std::string host = header(request, "Host"), name = host.substr(0, host.find(':'));
   const std::string local = wifi::hostname() + ".local";
   if (name != wifi::address() && !(from_hotspot(request) && name == wifi::hotspot_address()) && strcasecmp(name.c_str(), local.c_str()) != 0) return false;
   const std::string origin = header(request, "Origin");
-  return request->method == HTTP_GET || origin.empty() || strcasecmp(origin.c_str(), ("http://" + host).c_str()) == 0;
+  return peer || request->method == HTTP_GET || origin.empty() || strcasecmp(origin.c_str(), ("http://" + host).c_str()) == 0;
 }
 
 // Reads a JSON object. Answers the request and returns false if there is none.
@@ -140,7 +166,25 @@ esp_err_t get_info(httpd_req_t *request) {
   body["frames"] = stage::frames();
   body["api"] = 1;
   body["uptime_s"] = esp_timer_get_time() / 1000000;
+  body["board"]["id"] = board::kBoard.id;
+  body["board"]["name"] = board::kBoard.name;
+  const board::Features &has = board::kBoard.features;
   body["features"]["touch"] = touch::found();
+  body["features"]["sound"] = has.sound;
+  body["features"]["microphone"] = has.microphone;
+  body["features"]["motion"] = has.motion;
+  body["features"]["clock"] = has.clock;
+  body["features"]["battery"] = has.battery;
+  body["features"]["power_key"] = has.power_key;
+  if constexpr (board::kBoard.features.sound) {
+    const board::SpeakerReport r = board::speaker_report();
+    JsonObject sp = body["speaker"].to<JsonObject>();
+    sp["opened"] = r.opened;
+    sp["open_failures"] = r.open_failures;
+    sp["writes"] = r.writes;
+    sp["write_failures"] = r.write_failures;
+    sp["last_error"] = r.last_error;
+  }
   body["limits"]["request_bytes"] = kMaxBody;
   body["limits"]["saved_characters"] = Characters::kMostSaved;
   body["saved_characters"] = characters->saved();
@@ -333,6 +377,110 @@ esp_err_t post_games_rehearse(httpd_req_t *request) {
   return send(request, "200 OK", body);
 }
 
+// Plays one of Buddy's sounds, on boards with a speaker: {"sound": "chirp"}, and optionally the voice ("pitch",
+// "timbre", "speed", "wobble") and "volume" (0 to 100, for this sound only). The sound plays as the reply goes.
+esp_err_t post_sound(httpd_req_t *request) {
+  if constexpr (!board::kBoard.features.sound) return fail(request, "404 Not Found", "unsupported", "this board has no speaker", "");
+  JsonDocument options, body;
+  if (!read_body(request, options)) return ESP_OK;
+  const std::optional<sound::Name> name = sound::name_from(options["sound"] | "");
+  if (!name) return fail(request, "400 Bad Request", "invalid", "must be chirp, boop, sigh, yawn, purr, cheer, groan, gasp, giggle or alarm", "sound");
+  sound::Voice voice;
+  std::string who;
+  stage::with_director([&](Director &d, double) {
+    const face::Sound &v = d.character().sound;  // the character showing lends its voice, and its recordings
+    voice = {v.pitch, v.timbre, v.speed, v.wobble};
+    who = d.character_id();
+  });
+  // A voice asked for is the synthesized sound; otherwise a character's recording plays if it has one.
+  if (options["character"].is<const char *>()) who = options["character"].as<const char *>();
+  const bool synthesized = options["pitch"].is<float>() || options["timbre"].is<float>() || options["speed"].is<float>() || options["wobble"].is<float>();
+  voice.pitch = options["pitch"] | voice.pitch;
+  voice.timbre = options["timbre"] | voice.timbre;
+  voice.speed = options["speed"] | voice.speed;
+  voice.wobble = options["wobble"] | voice.wobble;
+  speaker::play(*name, voice, options["volume"].is<int>() ? std::clamp(options["volume"].as<int>(), 0, 100) : -1, synthesized ? "" : who);
+  body["sound"] = sound::name_of(*name);
+  return send(request, "200 OK", body);
+}
+
+// The owner's own scenes for conversations, in the conversations.json format (web/conversations.json): GET gives the
+// file, or no scenes; PUT replaces it, up to 32 KB; DELETE removes it. The app checks each scene; this only keeps it.
+constexpr const char *kScenes = "/characters/scenes.json";
+constexpr size_t kScenesMax = 32 * 1024;
+esp_err_t scenes(httpd_req_t *request) {
+  if (request->method == HTTP_GET) {
+    FILE *f = fopen(kScenes, "rb");
+    httpd_resp_set_type(request, "application/json");
+    if (!f) return httpd_resp_sendstr(request, "{\"scenes\":[]}");
+    char chunk[1024];
+    size_t got;
+    esp_err_t result = ESP_OK;
+    while (result == ESP_OK && (got = fread(chunk, 1, sizeof chunk, f)) > 0) result = httpd_resp_send_chunk(request, chunk, got);
+    fclose(f);
+    return result == ESP_OK ? httpd_resp_send_chunk(request, nullptr, 0) : result;
+  }
+  if (request->method == HTTP_DELETE) {
+    std::remove(kScenes);
+  } else {
+    std::string text(request->content_len, '\0');
+    for (size_t at = 0; at < text.size();) {
+      const int got = httpd_req_recv(request, text.data() + at, text.size() - at);
+      if (got <= 0) return ESP_FAIL;
+      at += got;
+    }
+    JsonDocument doc;
+    if (deserializeJson(doc, text) || !doc["scenes"].is<JsonArray>())
+      return fail(request, "400 Bad Request", "invalid", "must be a JSON object with a scenes list, as conversations.json is", "scenes");
+    const std::string draft = std::string(kScenes) + ".new";
+    FILE *f = fopen(draft.c_str(), "wb");
+    const bool ok = f && fwrite(text.data(), 1, text.size(), f) == text.size();
+    if (f) fclose(f);
+    std::remove(kScenes);
+    if (!ok || std::rename(draft.c_str(), kScenes) != 0) {
+      std::remove(draft.c_str());
+      return fail(request, "500 Internal Server Error", "storage", "The scenes could not be stored", "");
+    }
+  }
+  httpd_resp_set_status(request, "204 No Content");
+  return httpd_resp_send(request, nullptr, 0);
+}
+
+// The other buddies on the network, for a filmed conversation: {"peers": [{"name": "espbuddy", "address": "…"}]}.
+// ?fresh=1 looks again rather than answering from the last minute's list, and takes up to 1.5 seconds.
+esp_err_t get_peers(httpd_req_t *request) {
+  JsonDocument body;
+  JsonArray list = body["peers"].to<JsonArray>();
+  for (const Peer &p : wifi::peers(query(request, "fresh") == "1")) {
+    JsonObject o = list.add<JsonObject>();
+    o["name"] = p.name;
+    o["address"] = p.address;
+  }
+  return send(request, "200 OK", body);
+}
+
+// Mutes Buddy (POST) or unmutes it (DELETE), on boards with a speaker, as a two-finger tap and a tap on the muted
+// speaker do. Replies with the state.
+esp_err_t mute(httpd_req_t *request) {
+  if constexpr (!board::kBoard.features.sound) return fail(request, "404 Not Found", "unsupported", "this board has no speaker", "");
+  JsonDocument body;
+  stage::with_director([&](Director &d, double now) {
+    d.mute(request->method == HTTP_POST);
+    d.write_state(body.to<JsonObject>(), now);
+  });
+  return send(request, "200 OK", body);
+}
+
+// Stops a rehearsal, a game's or the sky's, at once.
+esp_err_t stop_rehearsal(httpd_req_t *request) {
+  JsonDocument body;
+  stage::with_director([&](Director &d, double now) {
+    d.stop_rehearsals(now);
+    d.write_state(body.to<JsonObject>(), now);
+  });
+  return send(request, "200 OK", body);
+}
+
 esp_err_t get_games(httpd_req_t *request) {
   JsonDocument body;
   game_watch::write(body.to<JsonObject>());
@@ -458,10 +606,66 @@ esp_err_t put_character(httpd_req_t *request, const CharacterEntry *old, std::st
 
 esp_err_t delete_character(httpd_req_t *request, std::string_view id) {
   if (!characters->remove(id)) return fail(request, "500 Internal Server Error", "storage", "The character could not be deleted");
+  if constexpr (board::kBoard.features.sound)
+    for (int i = 0; i < static_cast<int>(sound::Name::count); i++) std::remove(speaker::clip_path(id, static_cast<sound::Name>(i)).c_str());
   Settings settings = load_settings();
   if (settings.default_character == id) {
     settings.default_character = Settings().default_character;
     save_settings(settings);
+  }
+  httpd_resp_set_status(request, "204 No Content");
+  return httpd_resp_send(request, nullptr, 0);
+}
+
+// A character's recordings, under /api/characters/<id>/sounds, on boards with a speaker: GET lists which sounds are
+// recorded, and which have a recording built into the firmware, PUT /<sound> stores one (16-bit little-endian mono at 16 kHz, no header, at most 2 seconds) and DELETE
+// /<sound> removes it. Built-in characters can have recordings too: they aren't part of the recipe.
+esp_err_t handle_sounds(httpd_req_t *request, std::string_view id, std::string_view rest) {
+  if constexpr (!board::kBoard.features.sound) return fail(request, "404 Not Found", "unsupported", "this board has no speaker", "");
+  if (rest.empty() || rest == "/") {
+    if (request->method != HTTP_GET) return wrong_method(request);
+    JsonDocument body;
+    JsonArray recorded = body["sounds"].to<JsonArray>(), built_in = body["built_in"].to<JsonArray>();
+    for (int i = 0; i < static_cast<int>(sound::Name::count); i++) {
+      const auto name = static_cast<sound::Name>(i);
+      if (FILE *f = fopen(speaker::clip_path(id, name).c_str(), "rb")) fclose(f), recorded.add(sound::name_of(name));
+      if (speaker::has_built_in(id, name)) built_in.add(sound::name_of(name));
+    }
+    body["max_bytes"] = speaker::kClipMaxBytes;
+    body["rate"] = sound::kRate;
+    return send(request, "200 OK", body);
+  }
+  const std::optional<sound::Name> name = sound::name_from(rest.substr(1));
+  if (!name) return fail(request, "404 Not Found", "unknown_sound", "must be chirp, boop, sigh, yawn, purr, cheer, groan, gasp, giggle or alarm", "");
+  const std::string path = speaker::clip_path(id, *name);
+  if (request->method == HTTP_DELETE) {
+    std::remove(path.c_str());
+  } else if (request->method == HTTP_PUT) {
+    const size_t size = request->content_len;
+    if (size == 0 || size % 2 || size > speaker::kClipMaxBytes)
+      return fail(request, "400 Bad Request", "invalid", "must be 16-bit mono samples at 16 kHz, at most 2 seconds", "");
+    size_t total = 0, used = 0;
+    esp_littlefs_info("characters", &total, &used);
+    if (used + size + 16 * 1024 > total) return fail(request, "507 Insufficient Storage", "full", "There is no room left for recordings", "");
+    mkdir(speaker::kClipFolder, 0775);
+    const std::string draft = path + ".new";
+    FILE *f = fopen(draft.c_str(), "wb");
+    if (!f) return fail(request, "500 Internal Server Error", "storage", "The recording could not be stored", "");
+    char chunk[1024];
+    bool ok = true;
+    for (size_t at = 0; at < size && ok;) {
+      const int got = httpd_req_recv(request, chunk, std::min(sizeof chunk, size - at));
+      ok = got > 0 && fwrite(chunk, 1, got, f) == static_cast<size_t>(got);
+      at += got > 0 ? got : 0;
+    }
+    ok = fclose(f) == 0 && ok;
+    std::remove(path.c_str());
+    if (!ok || std::rename(draft.c_str(), path.c_str()) != 0) {
+      std::remove(draft.c_str());
+      return fail(request, "500 Internal Server Error", "storage", "The recording could not be stored", "");
+    }
+  } else {
+    return wrong_method(request);
   }
   httpd_resp_set_status(request, "204 No Content");
   return httpd_resp_send(request, nullptr, 0);
@@ -474,6 +678,7 @@ esp_err_t handle_character(httpd_req_t *request, std::string_view rest) {
   const bool reading = request->method == HTTP_GET, putting = request->method == HTTP_PUT;
   if (!entry && !putting) return fail(request, "404 Not Found", "unknown_character", "There is no such character");
   if (reading && what == "/image") return get_picture(request, *entry);
+  if (entry && (what == "/sounds" || what.starts_with("/sounds/"))) return handle_sounds(request, id, what.substr(7));
   if (!what.empty()) return not_found(request);
   if (reading) return send_character(request, "200 OK", *entry);
   if (!putting && request->method != HTTP_DELETE) return wrong_method(request);
@@ -732,11 +937,28 @@ esp_err_t handle(httpd_req_t *request) {
     httpd_resp_set_hdr(request, "Location", page.c_str());
     return httpd_resp_sendstr(request, "Set up ESPBuddy");  // iPhones ignore an empty reply
   }
-  if (!allowed(request)) return fail(request, "403 Forbidden", "forbidden", "Use the device's own address");
+  // Another buddy's page, for a filmed conversation (plans/conversations-plan.md): the browser may read the reply.
+  static std::string peer;  // the server answers one request at a time; the header must outlive this function
+  peer = peer_asking(request);
+  if (!allowed(request, !peer.empty())) return fail(request, "403 Forbidden", "forbidden", "Use the device's own address");
+  if (!peer.empty()) {
+    httpd_resp_set_hdr(request, "Access-Control-Allow-Origin", peer.c_str());
+    httpd_resp_set_hdr(request, "Vary", "Origin");
+    if (request->method == HTTP_OPTIONS) {  // the browser asking first, before a JSON body
+      httpd_resp_set_hdr(request, "Access-Control-Allow-Methods", "GET, POST");
+      httpd_resp_set_hdr(request, "Access-Control-Allow-Headers", "Content-Type");
+      httpd_resp_set_hdr(request, "Access-Control-Max-Age", "600");
+      httpd_resp_set_status(request, "204 No Content");
+      return httpd_resp_send(request, nullptr, 0);
+    }
+  }
   const std::string_view uri = request->uri, path = uri.substr(0, uri.find('?'));
-  if (request->content_len > (path == "/api/update" ? updater::kMaxSize : kMaxBody)) {
+  // A recording streams to storage, so it may be bigger than a JSON body; its handler checks its own limit.
+  const bool recording = request->method == HTTP_PUT && path.starts_with("/api/characters/") && path.find("/sounds/") != std::string_view::npos;
+  const bool scene_file = request->method == HTTP_PUT && path == "/api/scenes";
+  if (request->content_len > (path == "/api/update" ? updater::kMaxSize : recording ? speaker::kClipMaxBytes : scene_file ? kScenesMax : kMaxBody)) {
     httpd_resp_set_hdr(request, "Connection", "close");
-    fail(request, "413 Content Too Large", "too_large", path == "/api/update" ? "Firmware may be up to 4 MB" : "The body may be up to 8 KB");
+    fail(request, "413 Content Too Large", "too_large", path == "/api/update" ? "Firmware may be up to 4 MB" : recording ? "A recording may be up to 2 seconds" : scene_file ? "Scenes may be up to 32 KB" : "The body may be up to 8 KB");
     // The server reads the rest so that the caller gets the reply, unless that would take long.
     return request->content_len > 8 * kMaxBody ? ESP_FAIL : ESP_OK;
   }
@@ -769,11 +991,20 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_GET, "/api/sky", get_sky},
       {HTTP_POST, "/api/sky/rehearse", post_sky_rehearse},
       {HTTP_POST, "/api/games/rehearse", post_games_rehearse},
+      {HTTP_DELETE, "/api/games/rehearse", stop_rehearsal},
+      {HTTP_DELETE, "/api/sky/rehearse", stop_rehearsal},
       {HTTP_GET, "/api/games", get_games},
       {HTTP_GET, "/api/games/teams", get_games_teams},
       {HTTP_POST, "/api/games/reveal", post_games_reveal},
       {HTTP_POST, "/api/sleep", sleep_or_wake},
+      {HTTP_POST, "/api/sound", post_sound},
+      {HTTP_POST, "/api/mute", mute},
+      {HTTP_DELETE, "/api/mute", mute},
       {HTTP_DELETE, "/api/sleep", sleep_or_wake},
+      {HTTP_GET, "/api/peers", get_peers},
+      {HTTP_GET, "/api/scenes", scenes},
+      {HTTP_PUT, "/api/scenes", scenes},
+      {HTTP_DELETE, "/api/scenes", scenes},
       {HTTP_GET, "/api/characters", get_characters},
       {HTTP_GET, "/api/weather", get_weather},
       {HTTP_POST, "/api/weather", post_weather},
@@ -816,10 +1047,13 @@ void start_web_server(Characters &all_characters) {
   config.task_priority = 4;
   config.stack_size = 10240;
   config.lru_purge_enable = true;  // a forgotten connection must not lock others out
+  // A browser opens six connections at once, and each response in flight holds network buffers in internal memory: on
+  // the 4B, whose speaker leaves it less of that, seven at once took it down to a few hundred bytes. More wait their turn.
+  config.max_open_sockets = 4;
   config.keep_alive_enable = true;  // notices when a client has gone away
   config.uri_match_fn = httpd_uri_match_wildcard;
   ESP_ERROR_CHECK(httpd_start(&server, &config));
-  for (const httpd_method_t method : {HTTP_GET, HTTP_POST, HTTP_PUT, HTTP_PATCH, HTTP_DELETE}) {
+  for (const httpd_method_t method : {HTTP_GET, HTTP_POST, HTTP_PUT, HTTP_PATCH, HTTP_DELETE, HTTP_OPTIONS}) {
     httpd_uri_t all = {};
     all.uri = "/*";
     all.method = method;

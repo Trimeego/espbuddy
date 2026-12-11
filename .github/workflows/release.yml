@@ -7,6 +7,10 @@
 # A tag with a hyphen, such as v1.1.0-beta.1, makes a pre-release: Buddies skip it unless pointed at its manifest from
 # the maker page. Only the publish job can read the signing key, ESPBUDDY_SIGNING_KEY: it is a secret of the "release"
 # environment, which runs only for v* tags and only once the maker approves. Only admins can push v* tags.
+#
+# Every board is built from the same tag (plans/multi-board-plan.md). The original board's files keep the names Buddies
+# in the field already read (firmware.bin, manifest.json, ...); another board's carry its id (firmware-s3-lcd-4b.bin,
+# manifest-s3-lcd-4b.json, ...).
 name: Release
 
 on:
@@ -19,6 +23,13 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - env: device       # the original board, ESP32-S3-4848S040
+            board: s3-4848s040
+          - env: s3-lcd-4b    # the Waveshare ESP32-S3-Touch-LCD-4B
+            board: s3-lcd-4b
     steps:
       - uses: actions/checkout@v4
 
@@ -43,15 +54,30 @@ jobs:
           path: |
             ~/.platformio
             .pio/libdeps
-          key: pio-${{ runner.os }}-${{ hashFiles('platformio.ini', 'dependencies.lock') }}
+          key: pio-${{ runner.os }}-${{ matrix.env }}-${{ hashFiles('platformio.ini', 'dependencies.lock') }}
 
       - name: Install PlatformIO
         run: pip install "platformio==6.1.19" "esptool==5.1.0"  # 6.2 brings an SCons the pioarduino platform can't build with
 
       - name: Build
-        run: pio run -e device
+        run: pio run -e ${{ matrix.env }}
 
+      # The original board's partition table can't change in the field, so its firmware must keep fitting the 4 MB slot,
+      # with room to spare.
+      - name: The image fits its slot
+        run: |
+          size=$(stat -c %s .pio/build/${{ matrix.env }}/firmware.bin)
+          echo "firmware.bin: $size bytes"
+          if [ "$size" -gt 3984588 ]; then echo "::error::The firmware is $size bytes, over 3.8 MB of its 4 MB slot."; exit 1; fi
+
+      - name: The image is for its board
+        run: |
+          python tools/manifest.py .pio/build/${{ matrix.env }}/firmware.bin https://example.invalid/f.bin > check.json
+          python -c "import json,sys; b = json.load(open('check.json'))['board']; sys.exit(None if b == '${{ matrix.board }}' else f'The image is for {b}')"
+
+      # The host tests don't depend on the board: once is enough.
       - name: Test
+        if: matrix.board == 's3-4848s040'
         run: |
           npm ci || npm install
           test/run.sh
@@ -60,12 +86,12 @@ jobs:
       # empty otadata, so the device starts from the first slot.
       - uses: actions/upload-artifact@v4
         with:
-          name: unsigned-firmware
+          name: unsigned-${{ matrix.board }}
           path: |
-            .pio/build/device/firmware.bin
-            .pio/build/device/bootloader.bin
-            .pio/build/device/partitions.bin
-            .pio/build/device/ota_data_initial.bin
+            .pio/build/${{ matrix.env }}/firmware.bin
+            .pio/build/${{ matrix.env }}/bootloader.bin
+            .pio/build/${{ matrix.env }}/partitions.bin
+            .pio/build/${{ matrix.env }}/ota_data_initial.bin
           if-no-files-found: error
 
   publish:
@@ -87,9 +113,10 @@ jobs:
       - name: Install esptool, for signing
         run: pip install "esptool==5.1.0"
 
+      # One folder per board: unsigned/s3-4848s040, unsigned/s3-lcd-4b.
       - uses: actions/download-artifact@v4
         with:
-          name: unsigned-firmware
+          pattern: unsigned-*
           path: unsigned
 
       - name: Sign
@@ -99,15 +126,25 @@ jobs:
           if [ -z "$ESPBUDDY_SIGNING_KEY" ]; then echo "::error::The ESPBUDDY_SIGNING_KEY secret is missing from the release environment."; exit 1; fi
           umask 077
           printf '%s\n' "$ESPBUDDY_SIGNING_KEY" > "$RUNNER_TEMP/release.pem"
-          ESPBUDDY_KEY_FILES="$RUNNER_TEMP/release.pem" python tools/sign.py unsigned/firmware.bin firmware.bin
+          mkdir -p files
+          for dir in unsigned/unsigned-*; do
+            board="${dir#unsigned/unsigned-}"
+            suffix=""; [ "$board" = "s3-4848s040" ] || suffix="-$board"
+            ESPBUDDY_KEY_FILES="$RUNNER_TEMP/release.pem" python tools/sign.py "$dir/firmware.bin" "files/firmware$suffix.bin"
+            for f in bootloader partitions ota_data_initial; do cp "$dir/$f.bin" "files/$f$suffix.bin"; done
+          done
           rm "$RUNNER_TEMP/release.pem"
+          ls -l files
 
-      - name: Write the manifest
+      - name: Write the manifests
         run: |
           notes="$(git for-each-ref --format='%(contents:subject)' "refs/tags/${GITHUB_REF_NAME}")"
-          python tools/manifest.py firmware.bin \
-            "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/firmware.bin" "$notes" > manifest.json
-          cat manifest.json
+          for firmware in files/firmware*.bin; do
+            name="$(basename "$firmware")"; suffix="${name#firmware}"; suffix="${suffix%.bin}"
+            python tools/manifest.py "$firmware" \
+              "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/$name" "$notes" > "files/manifest$suffix.json"
+            cat "files/manifest$suffix.json"
+          done
 
       - name: Publish
         env:
@@ -115,6 +152,5 @@ jobs:
         run: |
           notes="$(git for-each-ref --format='%(contents)' "refs/tags/${GITHUB_REF_NAME}")"
           pre=""; case "${GITHUB_REF_NAME}" in *-*) pre="--prerelease";; esac
-          gh release create "${GITHUB_REF_NAME}" firmware.bin manifest.json \
-            unsigned/bootloader.bin unsigned/partitions.bin unsigned/ota_data_initial.bin $pre \
+          gh release create "${GITHUB_REF_NAME}" files/* $pre \
             --title "${GITHUB_REF_NAME}" --notes "${notes:-Firmware ${GITHUB_REF_NAME}.}"

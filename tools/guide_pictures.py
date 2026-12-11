@@ -85,8 +85,12 @@ for part, spec in VOCABULARY["parts"].items():
         save(part, sheet(wrap(cells, 6), 150))
     elif part not in ("highlight", "flair"):
         who, more = {"eye": ("classic_bot", {}), "mouth": (MODEL, {"mouthOpen": 0.35}), "cheeks": (MODEL, {"blush": 0.6})}.get(part, (MODEL, {}))
-        cells = [(v, draw(who, **{part: v}, **more)) for v in spec["values"]]
+        state = "happy" if part in ("beard", "nose") else "neutral"
+        cells = [(v, draw(who, state, **{part: v}, **more)) for v in spec["values"]]
         save(part, sheet(wrap(cells, 6), 150))
+# Each flair in a feeling that sets it off.
+FLAIR_STATES = {"feathers": "scared", "antenna": "thinking", "steam": "angry", "fireworks": "excited", "orbit": "excited", "runes": "thinking", "arcane": "happy"}
+save("flair", sheet(wrap([(f"{f}, {s}", draw("classic_bot", s, 1, flair=f)) for f, s in FLAIR_STATES.items()], 4), 180))
 speakers = ["friendly_companion", "alley_cat", "pixel_pal", "classic_bot"]
 movie("speaking", [[(c, tool("animate", c, "happy", 0.5, 45, "speak")) for c in speakers]], 180, 45)
 movie("gestures", wrap([(g, tool("animate", MODEL, "neutral", 0.7, 27, g)) for g in VOCABULARY["gestures"]], 6), 150, 27)

@@ -38,7 +38,7 @@ $('#palette').innerHTML=Object.entries(PALETTE).map(([k,l])=>`<label>${l}<input 
 $('#palette').insertAdjacentHTML('afterend','<label class="check" id="teamrow"><input type="checkbox" id="teamcolors"> Wears a followed team\'s colors on game day</label>');
 $('#teamcolors').onchange=e=>{rec.team_colors=e.target.checked;changed()};
 // One row for each weather condition. A reaction is replaced whole, so the device never mixes old and new fields.
-const MOTIONS=['bob','bounce','sway','scan','tremble','spin','glitch'],FXS=['sparkle','hearts','dots','exclaim','question','sweat','tear','anger','zzz','feathers'];
+const MOTIONS=['bob','bounce','sway','scan','tremble','spin','glitch'],FXS=['sparkle','hearts','dots','exclaim','question','sweat','tear','anger','zzz','feathers','steam','fireworks'];
 const LOOKS={up:{x:0,y:-.8},down:{x:0,y:.8},left:{x:-.8,y:0},right:{x:.8,y:0}};
 const lookName=g=>!g?'':Object.keys(LOOKS).find(k=>LOOKS[k].x===g.x&&LOOKS[k].y===g.y)??'custom';
 $('#reactions').innerHTML=`<div class="rx head"><span></span><span>Rests on</span><span>Intensity</span><span>Effect</span><span>Adds motion</span><span>When it starts</span><span>Looks</span></div>`+
@@ -123,9 +123,9 @@ function syncControls(){
 function diff(a,b){const o={};for(const k in a){if(typeof a[k]==='object'){const d=diff(a[k],b[k]);if(Object.keys(d).length)o[k]=d}else if(a[k]!==b[k])o[k]=a[k]}return o}
 // Weather reactions differ whole, because the device replaces a condition's reaction whole.
 const wdiff=(a,b)=>Object.fromEntries(Object.keys(a).filter(k=>JSON.stringify(a[k])!==JSON.stringify(b?.[k])).map(k=>[k,a[k]]));
-function changes(){const {parts,layout,palette,personality,weather}=rec,o=diff({parts,layout,palette,personality},PRESETS[recId]),w=wdiff(weather,PRESETS[recId].weather);if(Object.keys(w).length)o.weather=w;if('team_colors' in rec&&rec.team_colors!==PRESETS[recId].team_colors)o.team_colors=rec.team_colors;return o}
+function changes(){const {parts,layout,palette,personality,sound,weather}=rec,o=diff({parts,layout,palette,personality,...(sound&&{sound})},PRESETS[recId]),w=wdiff(weather,PRESETS[recId].weather);if(Object.keys(w).length)o.weather=w;if('team_colors' in rec&&rec.team_colors!==PRESETS[recId].team_colors)o.team_colors=rec.team_colors;return o}
 const modified=()=>Object.keys(changes()).length>0;
-function recipe(){const p=PRESETS[recId];return {id:recId,name:p.name,parts:rec.parts,layout:rec.layout,palette:rec.palette,personality:rec.personality,weather:rec.weather}}
+function recipe(){const p=PRESETS[recId];return {id:recId,name:p.name,parts:rec.parts,layout:rec.layout,palette:rec.palette,personality:rec.personality,...(rec.sound&&{sound:rec.sound}),weather:rec.weather}}
 function expressMsg(){const m={character:recId,state:ui.alias||ui.state,intensity:+ui.intensity.toFixed(2)};
  if(ui.caption)m.caption=ui.caption;
  if(ui.duration){m.duration_ms=ui.duration;m.then=ui.then}
@@ -145,6 +145,8 @@ function viewFor(R,part){const L=R.layout,{h}=eyeDims(R,NEUTRAL),f=L.faceScale,X
  if(part==='mouth')return {z:2.1,x:X(L.mouthX),y:Y(L.mouthY+8)};
  if(part==='cheeks')return {z:1.5,x:X(L.eyeX),y:Y(L.eyeY+h/2+10)};
  if(part==='plate'||part==='flair')return null;
+ if(part==='beard')return {z:1.3,x:X(L.mouthX),y:Y(L.mouthY+40)};
+ if(part==='nose')return {z:1.6,x:X(L.mouthX),y:Y((L.eyeY+L.mouthY)/2)};
  const span=(L.mono?1:2*L.spacing)+EYES[R.parts.eye].w*L.eyeScale*(L.mono?1.35:1)+60;return {z:clamp(440/(span*f),1,1.6),x:X(L.eyeX),y:Y(L.eyeY-(part==='brow'?28:12))}}
 function thumb(cv,R,state,inten,view,sky){const S=Math.round(cv.clientWidth*dpr)||200;if(cv.width!==S){cv.width=S;cv.height=S}
  const P=targetsFor(state,inten,R);drawFace(cv.getContext('2d'),S,R,P,1.3,{view:view===undefined?viewFor(R):view,sky})}

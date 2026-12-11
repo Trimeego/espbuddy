@@ -31,12 +31,12 @@ const char *kGood = R"({"version":"1.1.0","build":"2069dc2d","url":"https://gith
 
 void manifests() {
   std::string problem;
-  const auto r = updates::read_manifest(kGood, 4 << 20, problem);
+  const auto r = updates::read_manifest(kGood, 4 << 20, updates::kOriginalBoard, problem);
   CHECK(r && r->version == "1.1.0" && r->size == 2496511 && r->notes == "Hats" && problem.empty());
   CHECK(r && r->sha256 == "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789");  // lowercased
   const auto broken = [&](std::string text, const char *expect) {
     std::string why;
-    if (updates::read_manifest(text, 4 << 20, why) || why.find(expect) == std::string::npos)
+    if (updates::read_manifest(text, 4 << 20, updates::kOriginalBoard, why) || why.find(expect) == std::string::npos)
       failures++, std::printf("FAIL manifest %s gave \"%s\"\n", expect, why.c_str());
   };
   const std::string good = kGood;
@@ -45,11 +45,24 @@ void manifests() {
   broken("[1]", "isn't JSON");
   broken(with("\"1.1.0\"", "\"next\""), "version");
   broken(with("https://github.com", "ftp://github.com"), "web address");
-  CHECK(updates::read_manifest(with("https://github.com", "http://192.168.1.5"), 4 << 20, problem));
+  CHECK(updates::read_manifest(with("https://github.com", "http://192.168.1.5"), 4 << 20, updates::kOriginalBoard, problem));
   broken(with("2496511", "0"), "too big");
   broken(with("2496511", "9999999"), "too big");
   broken(with("ABCDEF0123456789", "xyz"), "checksum");
-  CHECK(updates::read_manifest(with("\"Hats\"", '"' + std::string(500, 'n') + '"'), 4 << 20, problem)->notes.size() == 200);
+  CHECK(updates::read_manifest(with("\"Hats\"", '"' + std::string(500, 'n') + '"'), 4 << 20, updates::kOriginalBoard, problem)->notes.size() == 200);
+
+  // Each board reads its own manifest, and refuses one for another board. A manifest without a board, as every one
+  // before boards came, is the original board's.
+  CHECK(updates::manifest_for("s3-4848s040") == "https://github.com/Trimeego/espbuddy/releases/latest/download/manifest.json");
+  CHECK(updates::manifest_for("s3-lcd-4b") == "https://github.com/Trimeego/espbuddy/releases/latest/download/manifest-s3-lcd-4b.json");
+  CHECK(r && r->board == "s3-4848s040");
+  CHECK(!updates::read_manifest(kGood, 4 << 20, "s3-lcd-4b", problem) && problem.find("another board (s3-4848s040)") != std::string::npos);
+  const std::string for_4b = with("\"Hats\"", "\"Hats\",\"board\":\"s3-lcd-4b\"");
+  problem.clear();
+  CHECK(updates::read_manifest(for_4b, 4 << 20, "s3-lcd-4b", problem) && problem.empty());
+  CHECK(!updates::read_manifest(for_4b, 4 << 20, updates::kOriginalBoard, problem) && problem.find("another board (s3-lcd-4b)") != std::string::npos);
+  problem.clear();
+  CHECK(updates::read_manifest(with("\"Hats\"", "\"Hats\",\"board\":\"s3-4848s040\""), 4 << 20, updates::kOriginalBoard, problem));
 }
 
 void choosing() {

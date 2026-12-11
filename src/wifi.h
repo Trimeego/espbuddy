@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "connection.h"
+#include "peers.h"
 
 namespace wifi {
 
@@ -43,6 +44,10 @@ std::string hostname();         // such as espbuddy, without ".local"
 // Held through each download over https, so only one runs at a time: each takes about 6 KB of internal memory, which
 // is short. The weather, the sky's orbit and updates take turns.
 std::mutex &download_turn();
+
+// The other buddies on the network, found by their mDNS service and remembered for a minute. `fresh` asks again, at most
+// every 10 seconds; asking takes up to 1.5 seconds.
+std::vector<Peer> peers(bool fresh = false);
 
 // Whether a request came from someone who joined the hotspot, so they can read the display.
 bool from_hotspot(int socket);

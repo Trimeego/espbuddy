@@ -8,8 +8,11 @@
 
 namespace updates {
 
-// Where releases are announced. The newest release that isn't a pre-release is always "latest".
-inline constexpr char kManifest[] = "https://github.com/Trimeego/espbuddy/releases/latest/download/manifest.json";
+// The original board (ESP32-S3-4848S040), whose release files keep the names Buddies in the field already read.
+inline constexpr char kOriginalBoard[] = "s3-4848s040";
+// Where releases are announced for a board: manifest.json for the original board, manifest-<board>.json for others.
+// The newest release that isn't a pre-release is always "latest".
+std::string manifest_for(std::string_view board);
 
 // A semantic version such as 1.2.3 or 1.2.3-beta.1. A pre-release comes before the release it names.
 struct Version {
@@ -23,10 +26,11 @@ int compare(const Version &a, const Version &b);
 // A release, as its manifest.json describes it.
 struct Release {
   std::string version, build, url, sha256, notes;
+  std::string board;  // whose firmware it is; manifests without one are the original board's
   size_t size = 0;
 };
-// Reads a manifest. On a problem, says what it is and returns none.
-std::optional<Release> read_manifest(std::string_view text, size_t max_size, std::string &problem);
+// Reads a manifest for `board`. On a problem, such as a release for another board, says what it is and returns none.
+std::optional<Release> read_manifest(std::string_view text, size_t max_size, std::string_view board, std::string &problem);
 
 // Whether `release` is worth installing over the running version: newer, and not the build that failed here before.
 bool wanted(const Release &release, std::string_view running, std::string_view failed_version);

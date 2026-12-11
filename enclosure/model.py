@@ -2,21 +2,64 @@
 
 Body frame: X = viewer's right, Y = up, Z = toward the viewer, front face at Z = 0.
 Shoe frame: Z = up, sole at Z = 0, toes toward -Y, ankle axis at X = Y = 0.
+
+The body fits one of two display modules, chosen by the BOARD environment variable:
+    4848s040   Guition ESP32-4848S040 (the default, and the body in print/)
+    s3-lcd-4b  Waveshare ESP32-S3-Touch-LCD-4B: two USB-C and two side keys, worked by captive sliders
 """
+import os
 import numpy as np
 from manifold3d import CrossSection, Manifold, Mesh, OpType
 from skimage.measure import marching_cubes
 
+BOARD = os.environ.get("BOARD", "4848s040")
+assert BOARD in ("4848s040", "s3-lcd-4b"), f"BOARD={BOARD}: use 4848s040 or s3-lcd-4b"
+LCD_4B = BOARD == "s3-lcd-4b"
+
 # ---- measure these on the real parts; everything else follows ----------------
-MODULE_W = 86.5          # vendor drawing
-MODULE_D = 13.6          # vendor drawing
-USB_Y = -9.25            # USB-C centre below the module's centre (scaled from photo)
-USB_Z = 8.5              # USB-C centre behind the glass (scaled from photo)
-SWITCH_Y = 0.2           # "battery control" hole (scaled from photo)
 BATTERY = (67, 50, 11)   # bay: takes 103665 (65x36x10) and 805060 (60x50x8) cells
+if not LCD_4B:
+    MODULE_W = 86.5          # vendor drawing
+    MODULE_D = 13.6          # vendor drawing
+    MODULE_R = 3.0           # corner radius
+    USB_Y = -9.25            # USB-C centre below the module's centre (scaled from photo)
+    USB_Z = 8.5              # USB-C centre behind the glass (scaled from photo)
+    SWITCH_Y = 0.2           # "battery control" hole (scaled from photo)
+else:
+    # Calipers on the module, except where it says drawing; the rest from Waveshare's 2D drawing (ESP32-S3-Touch-LCD-4B-20260115.pdf).
+    # See reference/s3-lcd-4b.md. The ports and keys are all on the right edge as you face the screen; the speaker
+    # grille is on the left edge. Positions along an edge are from the module's centre, positive up.
+    MODULE_W = 86.5          # drawing
+    MODULE_D = 14.5          # measured (the drawing agrees; the docs picture says 14.00)
+    MODULE_R = 1.4           # corner radius, scaled from the drawing
+    USB_YS = (-0.25, -16.25)  # measured, USB-C centres: native USB (OTG), then USB TO UART
+    USB_Z = 8.0              # measured, USB-C centre behind the glass
+    BUTTON_YS = {"pwrkey": 22.75, "boot": 13.25}   # measured, key centres
+    BUTTON_Z = 6.5           # measured, key centre behind the glass
+    CAP = (5.3, 3.5, 0.9)    # the housing's key caps: along the edge and front to back (drawing), proud of the edge (measured)
+    BUTTON_TRAVEL = 0.4      # measured, how far a key cap goes in before it clicks
+    MIC_YS = (29.8, -30.8)   # measured, microphone holes in the housing: MIC2, MIC1
+    MIC_Z = 6.75             # measured, their centres behind the glass
+    LED_Y, LED_Z = 8.0, 6.75  # measured, charge LED (CHG), and behind the glass
+    GRILLE_Y, GRILLE_Z = 0.0, 7.0   # measured, the speaker grille's centre, and behind the glass
+    GRILLE_SIZE = (22.0, 2.0)       # measured, the grille's holes: along the edge, front to back
 
 # ---- fits --------------------------------------------------------------------
 MODULE_GAP = 0.35        # per side, module in its pocket
+MODULE_GAP_X = MODULE_GAP   # left and right; the 4B's key sliders allow for the module moving this far
+SLIDE = 0.3              # per side, a slider in its bore (sliding fit for the U1)
+BUTTON_GAP = 0.55        # slider's inner face to the key cap, module centred: never pressing it at rest
+PROTRUDE = 2.0           # slider's round end beyond the body
+SHAFT_D, FLANGE_D, FLANGE_T = 4.0, 5.8, 1.6
+# 4B microphone channels: wide inside, a small hole at the skin, tilted toward the front to pass over the screws
+MIC_D, MIC_D_SKIN, MIC_TILT = 2.2, 1.6, 30.0
+# 4B charge LED: a small channel tilted toward the front, so it shows from in front and to the side; narrower where
+# it joins the USB slot beside the BOOT slider's flange
+LED_D, LED_D_IN, LED_TILT = 1.6, 1.2, 45.0
+# 4B speaker: slots across the left edge (front to back, so each prints with a pointed top), and a shallow chamber
+# behind them over the module's holes, so the slots needn't line up with the holes
+SPK_SLOT_W, SPK_SLOT_L, SPK_PITCH, SPK_N = 1.6, 5.0, 3.0, 9
+SPK_CHAMBER = (1.5, 4.0, 1.5)   # chamber: depth into the wall, front to back, margin beyond the row's ends
 PIN_GAP_BODY = 0.10      # per side, pin glued in the body
 PIN_GAP_SHOE = 0.20      # per side, shoes come off by hand
 RIB = 0.30               # crush ribs in the shoe socket: 0.1 mm of real squeeze on the pin
@@ -32,7 +75,8 @@ DOME = 15.0              # the top rises this much in the middle, for hats
 # window edges from the module's centre. Through a 76 mm window the panel's black border showed
 # 2.5 mm at the top, left and right and 4 mm at the bottom. The vendor's active area is 71.8 x 70.2,
 # so the measured border wins: the window may hide a few pixels at the edge
-WIN_L, WIN_R, WIN_B, WIN_T = -35.5, 35.5, -34.0, 35.5
+# The 4B's active area is 71.93 square and centred, so its window is even all round.
+WIN_L, WIN_R, WIN_B, WIN_T = -35.5, 35.5, (-35.5 if LCD_4B else -34.0), 35.5
 TILT = 15.0
 
 # ---- ankles ------------------------------------------------------------------
@@ -123,23 +167,215 @@ MODULE_FRONT = -LIP
 MODULE_BACK = -LIP - MODULE_D
 
 
-def module_ghost():
-    return prism(rrect(MODULE_W, MODULE_W, 3), MODULE_BACK, MODULE_FRONT)
+def module_ghost(dx=0.0):
+    """The module, moved dx to the right in its pocket. The 4B's key caps stand proud of its right edge."""
+    m = prism(rrect(MODULE_W, MODULE_W, MODULE_R), MODULE_BACK, MODULE_FRONT)
+    if LCD_4B:
+        for y in BUTTON_YS.values():
+            m += cap_box(y)
+    return m.translate([dx, 0, 0])
 
 
-def usb_opening(grow=0.0):
-    """One pill, through the whole side wall, for the plug's grip and the battery switch."""
-    lo, hi = USB_Y - 8.8 - grow, SWITCH_Y + 2.6 + grow
-    w = 11.5 + 2 * grow
-    pill = rrect(hi - lo, w, w / 2 - 0.01)
-    z = MODULE_FRONT - USB_Z
-    return pill.extrude(30).rotate([90, 0, 90]).translate([MODULE_W / 2 - 2, (lo + hi) / 2, z])
+def cap_box(y, grow=0.0, back=0.0):
+    """One 4B key cap, grown on every side, and stretched `back` mm toward the rear."""
+    w, t, h = CAP
+    z = MODULE_FRONT - BUTTON_Z
+    return box(MODULE_W / 2 - 1, MODULE_W / 2 + h + grow, y - w / 2 - grow, y + w / 2 + grow,
+               z - t / 2 - grow - back, z + t / 2 + grow)
 
 
-def plug_ghost():
-    """Largest overmold the USB-C specification allows, 12.35 x 6.5, pushed home."""
-    g = rrect(12.35, 6.5, 2).extrude(30).rotate([90, 0, 90])
-    return g.translate([MODULE_W / 2 + 0.3, USB_Y, MODULE_FRONT - USB_Z])
+def side_bore(cs, x0, x1, y, z):
+    """Extrude a cross-section (u across, v up when the front prints face down) from x0 to x1 along +X at (y, z)."""
+    m = cs.extrude(x1 - x0)
+    # (u, v, w) -> (X, Y, Z) = (w, -u, -v): w along +X, v toward -Z, which is up on the printer
+    return m.transform(np.array([[0, 0, 1, x0], [-1, 0, 0, y], [0, -1, 0, z]], float))
+
+
+def teardrop(r):
+    """A round hole with a 45 degree point on top, so a sideways hole prints without support."""
+    return CrossSection.batch_hull([CrossSection.circle(r, 64), CrossSection.circle(0.01, 4).translate([0, r * 2 ** 0.5])])
+
+
+if not LCD_4B:
+    def usb_opening(grow=0.0):
+        """One pill, through the whole side wall, for the plug's grip and the battery switch."""
+        lo, hi = USB_Y - 8.8 - grow, SWITCH_Y + 2.6 + grow
+        w = 11.5 + 2 * grow
+        pill = rrect(hi - lo, w, w / 2 - 0.01)
+        z = MODULE_FRONT - USB_Z
+        return pill.extrude(30).rotate([90, 0, 90]).translate([MODULE_W / 2 - 2, (lo + hi) / 2, z])
+
+    def plug_ghost():
+        """Largest overmold the USB-C specification allows, 12.35 x 6.5, pushed home."""
+        g = rrect(12.35, 6.5, 2).extrude(30).rotate([90, 0, 90])
+        return g.translate([MODULE_W / 2 + 0.3, USB_Y, MODULE_FRONT - USB_Z])
+
+    PLUG_GAP = 0.8                                    # least gap round the plug, checked
+else:
+    # each plug's slot: along the edge, across, and the corners' radius
+    USB_SLOT = (13.3, 7.4, 2.5)
+
+    def usb_opening(grow=0.0):
+        """A slot through the side wall for each plug, rounded like the plugs: 0.45 mm round the largest overmold the
+        specification allows. At 15.1 mm pitch that leaves a 1.8 mm web between them, and each roof is a short bridge."""
+        w, h, r = USB_SLOT
+        slot = rrect(w + 2 * grow, h + 2 * grow, r + grow).extrude(30).rotate([90, 0, 90])
+        z = MODULE_FRONT - USB_Z
+        return Manifold.batch_boolean([slot.translate([MODULE_W / 2 - 2, y, z]) for y in USB_YS], OpType.Add)
+
+    def plug_ghost():
+        """Two of the largest overmold the USB-C specification allows, 12.35 x 6.5, pushed home side by side."""
+        g = rrect(12.35, 6.5, 2).extrude(30).rotate([90, 0, 90])
+        return Manifold.batch_boolean([g.translate([MODULE_W / 2 + 0.3, y, MODULE_FRONT - USB_Z]) for y in USB_YS],
+                                      OpType.Add)
+
+    PLUG_GAP = 0.4
+
+    # ---- captive key sliders ------------------------------------------------------
+    # Each key gets a plunger in a bore through the side wall: a flange on its inner end, a round shaft, and a
+    # round end standing PROTRUDE proud of the body. The flange sits in a wider chamber that opens into the
+    # module's pocket, so the slider goes in from inside before the module, and can't then come out: the flange
+    # stops it going out, the module's key cap stops it going in. The key's own spring pushes it back out.
+    SLIDER_IN = MODULE_W / 2 + CAP[2] + BUTTON_GAP    # slider's inner face at rest, module centred
+
+    def button_z():
+        return MODULE_FRONT - BUTTON_Z
+
+    def skin_x(y, z):
+        """Where the body's outside is, to the right of the module, at height y and depth z."""
+        probe = pebble() ^ box(MODULE_W / 2, 99, y - 0.01, y + 0.01, z - 0.01, z + 0.01)
+        return probe.bounding_box()[3]
+
+    def slider_length(name):
+        return skin_x(BUTTON_YS[name], button_z()) + PROTRUDE - SLIDER_IN
+
+    def button_slider(name):
+        """Upright, as printed: the flange on the bed, the round end on top. 0.3 mm chamfer at the bed for squish."""
+        L, r = slider_length(name), SHAFT_D / 2
+        flange = (Manifold.cylinder(0.3, FLANGE_D / 2 - 0.3, FLANGE_D / 2, 96)
+                  + Manifold.cylinder(FLANGE_T - 0.3, FLANGE_D / 2, FLANGE_D / 2, 96).translate([0, 0, 0.3]))
+        shaft = Manifold.cylinder(L - r - FLANGE_T + 0.01, r, r, 64).translate([0, 0, FLANGE_T - 0.01])
+        return flange + shaft + Manifold.sphere(r, 64).translate([0, 0, L - r])
+
+    def slider_in_body(name, push=0.0):
+        """The slider in its bore, pushed `push` mm in from rest."""
+        m = button_slider(name)
+        return m.transform(np.array([[0, 0, 1, SLIDER_IN - push], [-1, 0, 0, BUTTON_YS[name]],
+                                     [0, -1, 0, button_z()]], float))
+
+    def button_channel(name):
+        """What comes out of the front for one key: the cap's relief, the flange's chamber and the shaft's bore."""
+        y, z = BUTTON_YS[name], button_z()
+        pocket_x = MODULE_W / 2 + MODULE_GAP_X
+        # relief for the key cap, from the seam to the cap, so the module goes in from behind past the wall
+        w, t, _ = CAP
+        relief = box(pocket_x - 1, SLIDER_IN, y - w / 2 - 0.4, y + w / 2 + 0.4, -99, z + t / 2 + 0.4)
+        # chamber: from the pocket wall to the flange's shoulder; bore: from there out through the skin
+        chamber = side_bore(teardrop(FLANGE_D / 2 + SLIDE), pocket_x - 1, SLIDER_IN + FLANGE_T, y, z)
+        bore = side_bore(teardrop(SHAFT_D / 2 + SLIDE), SLIDER_IN + FLANGE_T - 0.01, 75, y, z)
+        return relief + chamber + bore
+
+    # ---- microphones and the charge LED -----------------------------------------------
+    def tilted(m, p, tilt):
+        """Something built along +X from the origin, turned `tilt` degrees toward the front and moved to p."""
+        return m.rotate([0, -tilt, 0]).translate(p)
+
+    def rod(p, tilt, length=40):
+        """A thin rod from p, tilted toward the front: to test that a channel goes right through."""
+        return Manifold.cylinder(length, 0.05, 0.05, 8).rotate([0, 90 - tilt, 0]).translate(p)
+
+    def skin_along(p, tilt):
+        """How far from p, along a line tilted toward the front, the body's outside is."""
+        return ((pebble() ^ rod(p, tilt, 60)).bounding_box()[3] - p[0]) / np.cos(np.radians(tilt))
+
+    def tapered(r_in, r_out, s, x0=-1.5):
+        """A pointed-top channel along +X: r_in from x0, narrowing at 45 degrees to r_out just inside s (the skin)."""
+        neck = s - 1.0 - (r_in - r_out) * 1.0
+        return Manifold.batch_boolean([
+            side_bore(teardrop(r_in), x0, neck, 0, 0),
+            Manifold.batch_hull([side_bore(teardrop(r_in), neck - 0.01, neck, 0, 0),
+                                 side_bore(teardrop(r_out), neck + r_in - r_out, neck + r_in - r_out + 0.01, 0, 0)]),
+            side_bore(teardrop(r_out), neck + r_in - r_out, s + 6, 0, 0)], OpType.Add)
+
+    def mic_axis(y):
+        """Pivot of a mic channel: the housing's mic hole."""
+        return np.array([MODULE_W / 2, y, MODULE_FRONT - MIC_Z])
+
+    def mic_channel(y):
+        """A straight channel from the mic hole out through the wall: MIC_D inside so the 12 mm run doesn't muffle the
+        mic, necking to a small MIC_D_SKIN hole at the skin. Straight out it would cut into the screw pilot above (or
+        below) it; tilted toward the front it passes over."""
+        p = mic_axis(y)
+        return tilted(tapered(MIC_D / 2, MIC_D_SKIN / 2, skin_along(p, MIC_TILT)), p, MIC_TILT)
+
+    def mic_rod(y, length=40):
+        return rod(mic_axis(y), MIC_TILT, length)
+
+    def led_notch(r):
+        """Cross-section round the LED (u across, v up on the printer), joined to the native USB slot beside it:
+        on its own it would leave a web well under 1 mm to the slot. The window's top is pointed high enough that
+        its roof falls to the slot at 45 degrees or steeper, so it prints without support."""
+        dz = (MODULE_FRONT - LED_Z) - (MODULE_FRONT - USB_Z)              # LED above the slot's centre, in Z
+        top, bottom = USB_SLOT[1] / 2 - 0.7 + dz, -(USB_SLOT[1] / 2 - 0.7) + dz   # inside the slot, in v
+        u = LED_Y - (max(USB_YS) + USB_SLOT[0] / 2 - 0.85)             # a line just inside the slot's end
+        apex = max(r * 2 ** 0.5, top + u)
+        pts = [CrossSection.circle(0.01, 4).translate(p) for p in ((u, top), (u, bottom), (0, apex))]
+        return CrossSection.batch_hull([teardrop(r)] + pts)
+
+    def led_axis():
+        return np.array([MODULE_W / 2, LED_Y, MODULE_FRONT - LED_Z])
+
+    LED_MERGE = 4.5          # the LED window runs into the native USB slot for this far out from the module
+
+    def led_window():
+        """The charge LED's window: a small LED_D channel tilted LED_TILT toward the front, so the LED shows from in
+        front of Buddy and to its side, and comes out as a small round hole on the rounded edge by the face. For its
+        first LED_MERGE mm it runs beside the native USB slot, too close for a wall, so there it opens into the slot
+        (inside the body, out of sight); then it has moved forward clear of the slot."""
+        p = led_axis()
+        x0 = MODULE_W / 2 + MODULE_GAP_X - 1
+        merge = side_bore(led_notch(LED_D_IN / 2), x0, MODULE_W / 2 + LED_MERGE, p[1], p[2])
+        channel = tilted(side_bore(teardrop(LED_D / 2), -1.5, skin_along(p, LED_TILT) + 6, 0, 0), p, LED_TILT)
+        return merge + channel
+
+    def led_rod():
+        return rod(led_axis(), LED_TILT)
+
+    # ---- speaker grille, left edge ---------------------------------------------------------
+    def speaker_holes(length=0.3):
+        """The module's own speaker grille, as a short block standing on its left edge: for the checks."""
+        z, x = MODULE_FRONT - GRILLE_Z, -MODULE_W / 2
+        w, h = GRILLE_SIZE
+        return box(x - length, x + 0.01, GRILLE_Y - w / 2, GRILLE_Y + w / 2, z - h / 2, z + h / 2)
+
+    def slot_ys():
+        return [GRILLE_Y + (i - (SPK_N - 1) / 2) * SPK_PITCH for i in range(SPK_N)]
+
+    def speaker_slot():
+        """One slot's cross-section (u along the edge, v up on the printer): narrow, front to back, pointed on top."""
+        r = SPK_SLOT_W / 2
+        h = SPK_SLOT_L / 2 - r
+        return CrossSection.batch_hull([CrossSection.circle(r, 32).translate([0, -h]), CrossSection.circle(r, 32).translate([0, h]),
+                                        CrossSection.circle(0.01, 4).translate([0, h + r * 2 ** 0.5])])
+
+    def speaker_chamber():
+        """A shallow recess in the pocket's left wall over the module's holes. Its roof (deeper in the body, so up when
+        the front prints face down) slopes at 45 degrees from the pocket out to its back wall."""
+        d, h, margin = SPK_CHAMBER
+        xw = -(MODULE_W / 2 + MODULE_GAP_X)
+        xin, xb = xw + 1, xw - d
+        zc = MODULE_FRONT - GRILLE_Z
+        zf, zr = zc + h / 2, zc - h / 2
+        L = GRILLE_SIZE[0] + 2 * margin
+        cs = CrossSection([[(xin, zf), (xb, zf), (xb, zr + d), (xw, zr), (xin, zr)]])
+        # (x, y, w) -> (X, Y, Z) = (x, GRILLE_Y + L/2 - w, y): the outline is drawn in X and Z, extruded along -Y
+        return cs.extrude(L).transform(np.array([[1, 0, 0, 0], [0, 0, -1, GRILLE_Y + L / 2], [0, 1, 0, 0]], float))
+
+    def speaker_grille():
+        z = MODULE_FRONT - GRILLE_Z
+        xin = -(MODULE_W / 2 + MODULE_GAP_X) + 1
+        slots = [side_bore(speaker_slot(), -75, xin, y, z) for y in slot_ys()]
+        return Manifold.batch_boolean(slots + [speaker_chamber()], OpType.Add)
 
 
 def battery_ghost():
@@ -178,8 +414,8 @@ def body():
     front = skin ^ box(-99, 99, -99, 99, -SEAM, 5)
     rear = skin ^ box(-99, 99, -99, 99, -D - 5, -SEAM)
 
-    pocket = MODULE_W + 2 * MODULE_GAP
-    front -= prism(rrect(pocket, pocket, 3), -SEAM - 1, MODULE_FRONT)
+    pocket_x, pocket = MODULE_W + 2 * MODULE_GAP_X, MODULE_W + 2 * MODULE_GAP
+    front -= prism(rrect(pocket_x, pocket, 3 if not LCD_4B else MODULE_R + MODULE_GAP_X), -SEAM - 1, MODULE_FRONT)
     # window, flared outward so a finger reaches the edge of the picture
     front -= prism(window(), -LIP - 1, 1)
     flare = Manifold.hull_points(np.vstack([
@@ -187,13 +423,20 @@ def body():
         for c, z in ((window(), -1.6), (window(2, 4), 0.4))]))
     front -= flare
     front -= usb_opening()
+    if LCD_4B:
+        for name in BUTTON_YS:
+            front -= button_channel(name)
+        for y in MIC_YS:
+            front -= mic_channel(y)
+        front -= led_window()
+        front -= speaker_grille()
     for x, y in SCREWS:
         front -= Manifold.cylinder(9.5, 1.25, 1.25, 32).translate([x, y, -SEAM - 0.5])
 
     # rear: cavity, then a tongue that enters the pocket and presses on the module's rim
     cavity = prism(rrect(80, 80, 8), -D + 16, -SEAM + 5)
     cavity += prism(rrect(74, 74, 12), -D + 3, -D + 16.01)
-    tongue = rrect(pocket - 0.5, pocket - 0.5, 2.8) - rrect(80, 80, 8)
+    tongue = rrect(pocket_x - 0.5, pocket - 0.5, 2.8) - rrect(80, 80, 8)
     rear += prism(tongue, -SEAM - 0.01, MODULE_BACK - 0.3)
     rear -= cavity
     for x, y in SCREWS:
@@ -385,8 +628,8 @@ def sneaker(side):
     cap = box(-99, 99, -99, -2, 6.9, 30) - Manifold.cylinder(60, 30, 30, 200).translate([0, 4.5, -5])
     white = sole + (up ^ cap) + lace
     navy = up - (sole + cap + lace)
-    cut = sock + ballast((white + navy) - sock, "sneaker")
-    return {"white": tidy(white - cut), "navy": tidy(navy - cut)}
+    BBS["sneaker"] = []                               # no ballast: Buddy stands on them without BBs (tried)
+    return {"white": tidy(white - sock), "navy": tidy(navy - sock)}
 
 
 def to_world(m):

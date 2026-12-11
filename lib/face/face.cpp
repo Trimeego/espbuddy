@@ -13,6 +13,7 @@
 namespace face {
 namespace {
 
+constexpr Color kSteam = {0xDF, 0xE5, 0xEC};
 constexpr Color kWater = {0x6C, 0xC4, 0xFF}, kAnger = {0xFF, 0x4D, 0x4D}, kThroat = {0x6B, 0x1F, 0x2A}, kTongue = {0xFF, 0x7F, 0x86};
 
 float radians(float degrees) { return degrees * (kPi / 180); }
@@ -785,6 +786,190 @@ void draw_feather(Canvas &c, float m, Color color, Color quill) {
   c.stroke(color, m * .13f);
 }
 
+// Five stars circling above the head: faster in delight, scattered by a fright, spiralling when dizzy, dim when low.
+void draw_orbit(Canvas &c, const Character &ch, const Pose &p, double t) {
+  const auto &l = ch.layout;
+  const float h = eye_dims(ch, Params()).h, cy = std::max(l.eye_y - h / 2 - 100, -190.0f);
+  const Orbit m = p.orbit;
+  const float speed = m == Orbit::fast ? 2.4f : m == Orbit::spiral ? 1.6f : m == Orbit::dim ? .25f : .6f;
+  const float spin = cycle(t, speed / kTau) * kTau;  // in a cycle, so it stays smooth however long the board runs
+  c.set_alpha(m == Orbit::dim ? .35f : 1);
+  c.begin_path();
+  for (int i = 0; i < 5; i++) {
+    const float fi = static_cast<float>(i), a = spin + fi * kTau / 5;
+    const float k = m == Orbit::scatter ? 1.45f + .1f * sine(t, 9, fi) : m == Orbit::spiral ? .55f + .45f * sine(t, 3, fi * .8f) : 1;
+    const float x = l.eye_x + std::cos(a) * 190 * k, y = cy + std::sin(a) * 28 * k, s = (m == Orbit::fast ? 12 : 9) + 4 * std::sin(a);
+    for (int j = 0; j < 8; j++) {
+      const float r = j % 2 ? s * .32f : s, b = static_cast<float>(j) * kTau / 8;
+      if (j) c.line_to(x + std::cos(b) * r, y + std::sin(b) * r);
+      else c.move_to(x + r, y);
+    }
+    c.close_path();
+  }
+  c.fill(ch.palette.fx);
+  c.set_alpha(1);
+}
+
+// Four runes floating beside the face: bright in thought, flaring at a surprise, red in anger, faint when low.
+void draw_runes(Canvas &c, const Character &ch, const Pose &p, double t) {
+  const auto &l = ch.layout;
+  const Runes m = p.runes;
+  const bool flare = m == Runes::flare;
+  const float x = std::min(l.spacing + 120, 195.0f), s = flare ? 21 : 16;
+  const Point at[] = {{-x, l.eye_y - 70}, {x, l.eye_y - 70}, {-x, l.mouth_y + 30}, {x, l.mouth_y + 30}};
+  c.set_alpha(m == Runes::bright ? .6f + .35f * sine(t, 4) : flare ? 1 : m == Runes::red ? .9f : m == Runes::faint ? .2f : .45f);
+  c.begin_path();
+  for (int i = 0; i < 4; i++) {
+    const float ax = at[i].x, y = at[i].y + 6 * sine(t, 1.3, static_cast<float>(i) * 1.7f) + (m == Runes::faint ? 8 : 0);
+    const auto M = [&](float dx, float dy) { c.move_to(ax + dx * s, y + dy * s); };
+    const auto N = [&](float dx, float dy) { c.line_to(ax + dx * s, y + dy * s); };
+    if (i == 0) {
+      M(0, -1), N(0, 1), M(0, -.3f), N(.7f, -.9f);
+    } else if (i == 1) {
+      M(0, -1), N(.6f, 0), N(0, 1), N(-.6f, 0);
+      c.close_path();
+    } else if (i == 2) {
+      M(0, 1), N(0, -1), M(-.6f, -.4f), N(0, -1), N(.6f, -.4f);
+    } else {
+      M(0, 1), N(0, -1), M(-.6f, -1), N(0, -.3f), N(.6f, -1);
+    }
+  }
+  c.stroke(m == Runes::red ? Color{0xFF, 0x4A, 0x3D} : ch.palette.fx, flare ? 5 : 4);
+  c.set_alpha(1);
+}
+
+// A stalk on top of the head with a bulb: the bulb pulses or sparks, or the stalk droops, with the feeling.
+void draw_antenna(Canvas &c, const Character &ch, const Pose &p, double t) {
+  const auto &l = ch.layout;
+  const float h = eye_dims(ch, Params()).h, len = 70;
+  const bool droop = p.antenna == Antenna::droop;
+  const float bx = l.eye_x, by = l.eye_y - h / 2 - 30, lean = droop ? 1.9f : .12f * sine(t, 1.7);
+  const float tx = bx + std::sin(lean) * len, ty = by - std::cos(lean) * len;
+  const Color bulb = ch.palette.fx;
+  c.begin_path();
+  c.move_to(bx, by);
+  c.quad_to(bx, by - len * .55f, tx, ty);
+  c.stroke(ch.palette.feature, 6);
+  if (p.antenna == Antenna::pulse) {
+    c.set_alpha(.25f + .25f * sine(t, 5));
+    dot(c, tx, ty, 22, bulb);
+  }
+  if (p.antenna == Antenna::spark) {
+    c.begin_path();
+    for (int i = 0; i < 6; i++) {
+      if (sine(t, 14, static_cast<float>(i) * 2.1f) < 0) continue;
+      const float a = static_cast<float>(i) * kTau / 6 + .3f;
+      c.move_to(tx + std::cos(a) * 17, ty + std::sin(a) * 17);
+      c.line_to(tx + std::cos(a) * 28, ty + std::sin(a) * 28);
+    }
+    c.stroke(bulb, 4);
+  }
+  c.set_alpha(droop ? .55f : 1);
+  dot(c, tx, ty, 11, bulb);
+  c.set_alpha(1);
+}
+
+// A nose between the eyes and the mouth, over a mustache.
+void draw_nose(Canvas &c, const Character &ch) {
+  const Nose type = ch.parts.nose;
+  if (type == Nose::none) return;
+  const auto &l = ch.layout;
+  const float h = eye_dims(ch, Params()).h, x = l.mouth_x, y = (l.eye_y + h / 2 + l.mouth_y - 10) / 2 + l.nose_y, s = l.nose_scale;
+  const Color col = ch.palette.nose;
+  c.begin_path();
+  if (type == Nose::button) {
+    c.ellipse(x, y, 13 * s, 10 * s, 0, kTau);
+  } else if (type == Nose::bulb) {
+    c.ellipse(x, y, 40 * s, 32 * s, 0, kTau);
+  } else if (type == Nose::snout) {
+    c.ellipse(x, y, 30 * s, 21 * s, 0, kTau);
+  } else {
+    c.move_to(x - 16 * s, y - 10 * s);
+    c.quad_to(x, y - 16 * s, x + 16 * s, y - 10 * s);
+    c.quad_to(x + 4 * s, y + 16 * s, x, y + 16 * s);
+    c.quad_to(x - 4 * s, y + 16 * s, x - 16 * s, y - 10 * s);
+  }
+  c.fill(col);
+  if (type == Nose::bulb) {
+    c.stroke(shade(col, .8f), 3 * s);
+    c.set_alpha(.55f);
+    c.begin_path();
+    c.ellipse(x - 14 * s, y - 12 * s, 9 * s, 6 * s, 0, kTau);
+    c.fill(ch.palette.hl);
+    c.set_alpha(1);
+  }
+  if (type == Nose::snout) {
+    c.begin_path();
+    c.ellipse(x - 10 * s, y, 5 * s, 8 * s, 0, kTau);
+    c.ellipse(x + 10 * s, y, 5 * s, 8 * s, 0, kTau);
+    c.fill(shade(col, .6f));
+  }
+}
+
+// Facial hair: beards behind the mouth, mustaches over it, so the mouth peeks out between them.
+void draw_beard(Canvas &c, const Character &ch, bool over) {
+  const Beard type = ch.parts.beard;
+  if (type == Beard::none) return;
+  const auto &l = ch.layout;
+  const float mx = l.mouth_x, my = l.mouth_y, w = l.mono ? 110 : l.spacing + 40;
+  const Color hair = ch.palette.hair;
+  if (!over) {
+    if (type == Beard::full || type == Beard::wizard) {
+      const float d = type == Beard::wizard ? 200 : 100;
+      c.begin_path();
+      c.move_to(mx - w, my - 60);
+      c.cubic_to(mx - w, my + d * .5f, mx - w * .45f, my + d * .95f, mx, my + d);
+      c.cubic_to(mx + w * .45f, my + d * .95f, mx + w, my + d * .5f, mx + w, my - 60);
+      c.quad_to(mx + w * .55f, my - 10, mx + 30, my - 6);
+      c.line_to(mx - 30, my - 6);
+      c.quad_to(mx - w * .55f, my - 10, mx - w, my - 60);
+      c.close_path();
+      c.fill(hair);
+      if (type == Beard::wizard) {
+        c.begin_path();
+        for (const float k : {-1.0f, 0.0f, 1.0f}) {
+          c.move_to(mx + k * 26, my + 44);
+          c.quad_to(mx + k * 30, my + 110, mx + k * 12, my + 170);
+        }
+        c.stroke(shade(hair, .78f), 4);
+      }
+    } else if (type == Beard::goatee) {
+      c.begin_path();
+      c.move_to(mx - 18, my + 22);
+      c.quad_to(mx, my + 16, mx + 18, my + 22);
+      c.quad_to(mx + 15, my + 50, mx, my + 68);
+      c.quad_to(mx - 15, my + 50, mx - 18, my + 22);
+      c.close_path();
+      c.fill(hair);
+    }
+    return;
+  }
+  if (type == Beard::goatee) return;
+  c.begin_path();
+  for (const float s : {-1.0f, 1.0f}) {
+    c.move_to(mx, my - 22);
+    if (type == Beard::wizard) {
+      c.cubic_to(mx + s * 28, my - 34, mx + s * 64, my - 20, mx + s * 70, my + 26);
+      c.cubic_to(mx + s * 50, my, mx + s * 24, my - 4, mx, my - 12);
+    } else {
+      c.cubic_to(mx + s * 26, my - 34, mx + s * 56, my - 22, mx + s * 62, my - 2);
+      c.cubic_to(mx + s * 44, my - 10, mx + s * 22, my - 6, mx, my - 12);
+    }
+    c.close_path();
+  }
+  c.fill(hair);
+  c.stroke(shade(hair, .78f), 3);  // an outline, so a mustache shows on its beard
+  if (type == Beard::handlebar) {
+    c.begin_path();
+    for (const float s : {-1.0f, 1.0f}) {
+      c.move_to(mx + s * 60, my - 4);
+      c.quad_to(mx + s * 80, my - 10, mx + s * 76, my - 28);
+      c.quad_to(mx + s * 72, my - 36, mx + s * 64, my - 30);
+    }
+    c.stroke(hair, 6);
+  }
+}
+
 void draw_fx(Canvas &c, const Character &ch, const Pose &p, double t) {
   const auto &l = ch.layout;
   const Color color = ch.palette.fx;
@@ -805,6 +990,30 @@ void draw_fx(Canvas &c, const Character &ch, const Pose &p, double t) {
         c.restore();
       }
       break;
+    case Fx::steam:
+      for (int i = 0; i < 6; i++) {
+        const float s = i % 2 ? 1 : -1, q = cycle(t, .8, i / 6.0);
+        c.set_alpha(.75f * (1 - q) * std::min(1.0f, q * 6));
+        dot(c, l.eye_x + s * ((l.mono ? 70 : l.spacing + 30) + q * 34), l.eye_y - h / 2 - 24 - q * 96, 9 + q * 15, kSteam);
+      }
+      break;
+    case Fx::fireworks: {
+      const Color colors[] = {color, ch.palette.blush, ch.palette.eye};
+      const float fy = std::max(ay, -135.0f);  // on the display, however high the eyes
+      const Point at[] = {{l.eye_x - (l.mono ? 120 : l.spacing + 60), fy + 10}, {l.eye_x + 20, fy - 25}, {ax + 10, fy + 40}};
+      for (int i = 0; i < 3; i++) {
+        const float q = cycle(t, .6, i / 3.0), r = 14 + 56 * (1 - (1 - q) * (1 - q));
+        c.set_alpha(std::min(1.0f, (1 - q) * 2.5f));
+        c.begin_path();
+        for (int j = 0; j < 8; j++) {
+          const float a = static_cast<float>(j) * kTau / 8 + static_cast<float>(i);
+          c.move_to(at[i].x + std::cos(a) * r * .55f, at[i].y + std::sin(a) * r * .55f);
+          c.line_to(at[i].x + std::cos(a) * r, at[i].y + std::sin(a) * r);
+        }
+        c.stroke(colors[i], 4);
+      }
+      break;
+    }
     case Fx::sparkle: {
       const Point at[] = {{ax, ay}, {2 * l.eye_x - ax - 6, ay + 36}, {ax + 26, ay + 150}};
       for (int i = 0; i < 3; i++)
@@ -903,6 +1112,9 @@ void draw(Canvas &c, const Character &ch, const Pose &p, double t, int quarter_t
     c.round_rect(l.eye_x - hw, l.eye_y - 100, 2 * hw, 200, 100);
     c.fill(pal.plate);
   }
+  if (ch.parts.flair == Flair::antenna) draw_antenna(c, ch, p, t);
+  if (ch.parts.flair == Flair::runes || ch.parts.flair == Flair::arcane) draw_runes(c, ch, p, t);
+  if (ch.parts.flair == Flair::orbit || ch.parts.flair == Flair::arcane) draw_orbit(c, ch, p, t);
   draw_cheeks(c, ch, p);
   if (l.mono) {
     draw_eye(c, ch, p, 0, t);
@@ -910,7 +1122,10 @@ void draw(Canvas &c, const Character &ch, const Pose &p, double t, int quarter_t
     draw_eye(c, ch, p, -1, t);
     draw_eye(c, ch, p, 1, t);
   }
+  draw_beard(c, ch, false);
   draw_mouth(c, ch, p, ch.parts.plate == Plate::round ? pal.plate : pal.bg, t);
+  draw_beard(c, ch, true);
+  draw_nose(c, ch);
   draw_fx(c, ch, p, t);
   c.restore();
   if (p.glitch) {
@@ -973,9 +1188,9 @@ void draw_notice(Canvas &c, Character ch, Pose pose, double t, const std::vector
   constexpr float kSize = 28, kLine = 38, kWidest = 420;
   ch.layout.face_scale *= .7f;
   ch.layout.face_y -= 80;
-  // Spiral eyes and feathers take the room that the text needs.
+  // Spiral eyes, feathers and fireworks take the room that the text needs.
   pose.glyph = Glyph::none;
-  if (pose.fx == Fx::feathers) pose.fx = Fx::none;
+  if (pose.fx == Fx::feathers || pose.fx == Fx::fireworks) pose.fx = Fx::none;
   draw(c, ch, pose, t, quarter_turns);
   const float height = kLine * static_cast<float>(lines.size()) + 24;
   c.round_rect(12, 468 - height, 456, height, 20);
@@ -994,7 +1209,7 @@ void draw_card(Canvas &c, Character ch, Pose pose, double t, std::string_view ti
   ch.layout.face_scale *= .5f;
   ch.layout.face_y -= 135;
   pose.glyph = Glyph::none;
-  if (pose.fx == Fx::feathers) pose.fx = Fx::none;
+  if (pose.fx == Fx::feathers || pose.fx == Fx::fireworks) pose.fx = Fx::none;
   draw(c, ch, pose, t, quarter_turns);
   c.round_rect(12, kTop, 456, 468 - kTop, 20);
   c.fill({16, 19, 23});
@@ -1052,6 +1267,34 @@ void draw_focus_close(Canvas &c, const Character &ch) {
   c.move_to(cx + arm, cy - arm);
   c.line_to(cx - arm, cy + arm);
   c.stroke(ink, 6);
+}
+
+void draw_muted(Canvas &c, const Character &ch) {
+  const Color ink = ink_on(ch);
+  const Box b = kMuteButton;
+  const float cx = b.x + b.w / 2, cy = b.y + b.h / 2, r = b.w / 2 - 6;
+  dot(c, cx, cy, r, ch.palette.bg);
+  c.begin_path();
+  c.ellipse(cx, cy, r, r, 0, kTau);
+  c.stroke(ink, 4);
+  // A speaker, struck through.
+  c.begin_path();
+  c.move_to(cx - 16, cy - 7);
+  c.line_to(cx - 8, cy - 7);
+  c.line_to(cx + 4, cy - 17);
+  c.line_to(cx + 4, cy + 17);
+  c.line_to(cx - 8, cy + 7);
+  c.line_to(cx - 16, cy + 7);
+  c.close_path();
+  c.fill(ink);
+  c.begin_path();
+  c.move_to(cx - 20, cy - 20);
+  c.line_to(cx + 20, cy + 20);
+  c.stroke(ch.palette.bg, 9);
+  c.begin_path();
+  c.move_to(cx - 20, cy - 20);
+  c.line_to(cx + 20, cy + 20);
+  c.stroke(ink, 5);
 }
 
 void draw_focus_picker(Canvas &c, const Character &ch, int quarter_turns) {

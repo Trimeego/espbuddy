@@ -7,6 +7,7 @@
 #include "connection.h"
 #include "device_settings.h"
 #include "dns.h"
+#include "peers.h"
 #include "face.h"
 #include "motion.h"
 
@@ -148,6 +149,18 @@ void settings() {
     Settings restarted;
     CHECK(!read_settings(saved.as<JsonObjectConst>(), restarted) && !restarted.auto_update && restarted.repeats_wake);
   }
+  // Sounds: on, quiet, at 85 by default; kept across a restart.
+  CHECK(s.sound && s.sound_quiet && s.volume == 85);
+  CHECK(change(R"({"volume":101})") == "volume" && s.volume == 85);
+  CHECK(change(R"({"sound":"loud"})") == "sound" && s.sound);
+  CHECK(change(R"({"sound":false,"sound_quiet":false,"volume":40})") == "");
+  {
+    JsonDocument saved;
+    write_settings(s, saved.to<JsonObject>());
+    Settings restarted;
+    CHECK(!read_settings(saved.as<JsonObjectConst>(), restarted) && !restarted.sound && !restarted.sound_quiet && restarted.volume == 40);
+  }
+  CHECK(change(R"({"sound":true,"sound_quiet":true,"volume":85})") == "");
   CHECK(change(R"({"auto_update":true})") == "");
 
   // The sky: off by default; a minimum height, the way the screen faces, and waking.
@@ -280,7 +293,28 @@ void notices() {
 
 }  // namespace
 
+// Another buddy's page may read the face and send one, and nothing else; a page is a peer's only by its exact address.
+void peers() {
+  CHECK(open_to_peers("POST", "/api/express") && open_to_peers("OPTIONS", "/api/express"));
+  CHECK(open_to_peers("GET", "/api/info") && open_to_peers("GET", "/api/state") && open_to_peers("OPTIONS", "/api/state"));
+  CHECK(!open_to_peers("GET", "/api/express") && !open_to_peers("POST", "/api/state"));
+  for (const char *path : {"/api/settings", "/api/wifi", "/api/update", "/api/characters/owl", "/api/sound", "/api/mute",
+                           "/api/password", "/api/factory-reset", "/api/express/x", "/"}) {
+    CHECK(!open_to_peers("POST", path) && !open_to_peers("PATCH", path) && !open_to_peers("OPTIONS", path));
+  }
+  const std::vector<Peer> list = {{"espbuddy", "192.168.1.20"}, {"wizard_desk", "192.168.1.31"}};
+  CHECK(peer_origin("http://espbuddy.local", list) && peer_origin("http://ESPBuddy.LOCAL", list));
+  CHECK(peer_origin("http://wizard_desk.local:80", list) && peer_origin("http://192.168.1.31", list));
+  CHECK(!peer_origin("https://espbuddy.local", list));      // not how a buddy serves its pages
+  CHECK(!peer_origin("http://espbuddy.local:8080", list));  // another program on that machine
+  CHECK(!peer_origin("http://espbuddy.local.evil.com", list) && !peer_origin("http://evil.espbuddy.local", list));
+  CHECK(!peer_origin("http://espbuddy", list) && !peer_origin("http://192.168.1.2", list) && !peer_origin("http://", list));
+  CHECK(!peer_origin("http://user@espbuddy.local", list) && !peer_origin("null", list) && !peer_origin("", list));
+  CHECK(!peer_origin("http://espbuddy.local", {}));
+}
+
 int main() {
+  peers();
   notices();
   joining();
   names();

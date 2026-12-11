@@ -24,6 +24,7 @@ constexpr struct {
     {"bedtime", &Settings::bedtime, 0, 1439, 1},
     {"sky_min_height", &Settings::sky_min_height, 10, 80, 1},
     {"games_delay", &Settings::games_delay, 0, 180, 1},
+    {"volume", &Settings::volume, 0, 100, 1},
 };
 
 bool valid_name(std::string_view name) {
@@ -86,7 +87,7 @@ std::optional<Problem> read_settings(JsonObjectConst in, Settings &settings) {
         {"weather", &Settings::weather}, {"weather_reactions", &Settings::weather_reactions}, {"buddy_mode", &Settings::buddy_mode},
         {"auto_update", &Settings::auto_update}, {"sky", &Settings::sky}, {"sky_wake", &Settings::sky_wake},
         {"games_spoilers", &Settings::games_spoilers}, {"games_wake", &Settings::games_wake},
-        {"repeats_wake", &Settings::repeats_wake}};
+        {"repeats_wake", &Settings::repeats_wake}, {"sound", &Settings::sound}, {"sound_quiet", &Settings::sound_quiet}};
     if (const auto s = std::find_if(std::begin(kSwitches), std::end(kSwitches), [&](const auto &w) { return key == w.first; });
         s != std::end(kSwitches)) {
       if (!pair.value().is<bool>()) return Problem{key, "must be true or false"};
@@ -193,6 +194,8 @@ void write_settings(const Settings &settings, JsonObject out) {
   }
   out["games_spoilers"] = settings.games_spoilers;
   out["games_wake"] = settings.games_wake;
+  out["sound"] = settings.sound;
+  out["sound_quiet"] = settings.sound_quiet;
 }
 
 const char *time_zone_rule(std::string_view name) {

@@ -34,7 +34,49 @@ void read_text(JsonVariantConst value, const char *field, int most, std::string 
   }
 }
 
+// The sound each feeling makes when it starts, if any: the busy and the calm ones are silent.
+std::optional<sound::Name> sound_of(State state) {
+  using enum sound::Name;
+  switch (state) {
+    case State::happy: return chirp;
+    case State::excited: return cheer;
+    case State::love: return purr;
+    case State::smug: case State::embarrassed: case State::dizzy: return giggle;
+    case State::curious: case State::confused: return boop;
+    case State::surprised: case State::scared: return gasp;
+    case State::sad: case State::bored: return sigh;
+    case State::angry: return groan;
+    case State::sleepy: return yawn;
+    case State::error: return alarm;
+    default: return {};
+  }
+}
+
+std::optional<sound::Name> sound_of(Gesture gesture) {
+  using enum sound::Name;
+  switch (gesture) {
+    case Gesture::bounce: case Gesture::wink: return chirp;
+    case Gesture::startle: return gasp;
+    case Gesture::sigh: return sigh;
+    case Gesture::eyeroll: return groan;
+    case Gesture::glitch: return alarm;
+    default: return {};
+  }
+}
+
 }  // namespace
+
+bool Director::cue(std::optional<sound::Name> sound, bool loud) {
+  if (!sound || !sound_on_ || muted_) return false;
+  if (sound_quiet_ && (asleep_ || shut_ || focus_.phase == Focus::focusing || phase() == Phase::night)) return false;
+  cue_ = Cue{*sound, loud};
+  return true;
+}
+
+void Director::play_gesture(Gesture g, double now) {
+  animator_.play(g, now);
+  cue(sound_of(g), false);
+}
 
 Director::Director(uint32_t seed, const Characters &characters, std::string_view id)
     : animator_(seed), characters_(characters), random_(seed), shown_(start(find_state("neutral"), 0)), posed_(current(0)) {
@@ -159,7 +201,7 @@ std::optional<Problem> Director::express(JsonObjectConst message, double now, st
       }
     } else if (key == "gesture") {
       Gesture gesture;
-      if (pick(kGestureNames, text(value), gesture)) animator_.play(gesture, now);
+      if (pick(kGestureNames, text(value), gesture)) play_gesture(gesture, now);
       else if (!value.isNull()) warnings.push_back({"gesture", "is not a known gesture"});
     } else if (key == "speak") {
       if (value.isNull() || (value.is<bool>() && !value.as<bool>())) {
@@ -315,8 +357,8 @@ bool Director::show_reel(double now) {
   }
   animator_.set_character(who.look);
   animator_.set_state(state, reel_.intensity);
-  if (title && at < 0) animator_.play(Gesture::bounce, now);
-  else if (reel_.gestures && !title) animator_.play(static_cast<Gesture>(at % std::size(kGestureNames)), now);
+  if (title && at < 0) play_gesture(Gesture::bounce, now);
+  else if (reel_.gestures && !title) play_gesture(static_cast<Gesture>(at % std::size(kGestureNames)), now);
   return true;
 }
 
@@ -332,7 +374,7 @@ void Director::set_weather(std::optional<weather::Conditions> conditions, double
   const auto started = [&](std::optional<Condition> now_c, std::optional<Condition> before) {
     if (!now_c || now_c == before) return;
     const Reaction &r = worn_.weather.reactions[static_cast<int>(*now_c)];
-    if (r.gesture >= 0) animator_.play(static_cast<Gesture>(r.gesture), now);
+    if (r.gesture >= 0) play_gesture(static_cast<Gesture>(r.gesture), now);
   };
   started(conditions->sky, compare ? std::optional(before.sky) : std::nullopt);
   started(conditions->temperature, compare ? before.temperature : std::nullopt);
@@ -368,11 +410,11 @@ void Director::show(double now) {
     // Morning: if it slept, it wakes with a yawn. Whatever stayed awake through the night, such as help, stays.
     if (was_ == Phase::night && phase != Phase::night && asleep_ && !shut_) {
       wake(now);
-      animator_.play(Gesture::sigh, now);
+      play_gesture(Gesture::sigh, now);
     }
     asleep_ = shut_ || (phase == Phase::night && !shown_.stay_awake && now - last_active_ >= kNightNap);
     if (phase == Phase::afternoon && !asleep_ && resting() && now >= next_yawn_) {
-      if (next_yawn_ > 0) animator_.play(Gesture::sigh, now);
+      if (next_yawn_ > 0) play_gesture(Gesture::sigh, now);
       next_yawn_ = now + 60 * (20 + 25 * static_cast<double>(random_.next()));
     }
   }
@@ -416,6 +458,14 @@ void Director::show(double now) {
   }
   animator_.set_weather(fx, motions[0], motions[1]);
   if (n != posed_) animator_.set_state(n.state, n.intensity);
+  // A new feeling, felt clearly enough, is heard.
+  if (n.state != posed_.state && n.intensity >= .4f) {
+    const bool loud = focus_.phase == Focus::celebrating || showing_ == "moment" || n.state == State::error;
+    const bool touched = now < play_.until;  // a touch toy's face
+    if (loud || touched || now - last_feeling_sound_ >= kFeelingSoundGap) {
+      if (cue(sound_of(n.state), loud)) last_feeling_sound_ = now;
+    }
+  }
   posed_ = n;
   animator_.set_gaze(asleep_       ? std::nullopt
                      : finger_.gaze ? finger_.gaze
@@ -624,7 +674,7 @@ bool Director::show_happening(double now) {
     Moment &m = moments_.front();
     if (m.since < 0) {
       m.since = now;
-      if (m.face.gesture) animator_.play(*m.face.gesture, now);
+      if (m.face.gesture) play_gesture(*m.face.gesture, now);
     }
     if (now - m.since >= m.seconds) {
       moments_.erase(moments_.begin());
@@ -647,7 +697,7 @@ bool Director::show_happening(double now) {
     if (p == f.phase) continue;
     f.phase = p;
     const happening::Face &face = p == Phase::before ? f.h.before : p == Phase::during ? f.h.during : f.h.after;
-    if (&f == best && may && face.gesture && p != Phase::waiting) animator_.play(*face.gesture, now);
+    if (&f == best && may && face.gesture && p != Phase::waiting) play_gesture(*face.gesture, now);
   }
   if (!best || !may) return false;
   const Phase p = best->phase;
@@ -681,6 +731,18 @@ void Director::end_happening(std::string_view id, double now) {
   show(now);
 }
 
+namespace {
+bool is_rehearsal(std::string_view id) { return id.starts_with("game:rehearsal") || id.starts_with("sky:rehearsal"); }
+}  // namespace
+
+void Director::stop_rehearsals(double now) {
+  std::erase_if(happenings_, [](const Followed &f) { return is_rehearsal(f.h.id); });
+  std::erase_if(moments_, [](const Moment &m) { return is_rehearsal(m.id); });
+  if (tail_ && is_rehearsal(tail_->id)) tail_.reset();
+  rehearsals_stopped_ = now;
+  show(now);
+}
+
 void Director::forget_happening(std::string_view id) {
   std::erase_if(happenings_, [&](const Followed &f) { return f.h.id == id; });
 }
@@ -710,6 +772,35 @@ void Director::touch(std::optional<Point> finger, int quarter_turns, double now,
   constexpr double kTap = .4;
   if (focus_touch(finger, quarter_turns, now, second.has_value())) return;
   if (!finger) {
+    // A tap puts a rehearsal away, or a game's final score.
+    if (finger_.down && !finger_.lids_from && !finger_.woke && !shut_ && now - finger_.since < kTap) {
+      if (is_rehearsal(showing_)) {
+        finger_ = {};
+        return stop_rehearsals(now);
+      }
+      const auto over = std::find_if(happenings_.begin(), happenings_.end(), [&](const Followed &f) {
+        return f.h.id == showing_ && f.h.id.starts_with("game:") && happening::phase_of(f.h, now) == happening::Phase::after;
+      });
+      if (over != happenings_.end()) {
+        happenings_.erase(over);
+        finger_ = {};
+        return show(now);
+      }
+    }
+    // A tap on the muted speaker unmutes; a two-finger tap, still and short, mutes.
+    if (muted_ && finger_.down && finger_.first && !finger_.lids_from && !shut_ && now - finger_.since < kTap &&
+        kMuteButton.contains(upright(*finger_.first, quarter_turns), kMuteButtonSlack)) {
+      muted_ = false;
+      finger_ = {};
+      return;
+    }
+    if (speaker_ && finger_.lids_from && finger_.two_from && !shut_ && finger_.two_moved < 30 && finger_.lids < .2f &&
+        now - finger_.since < 2 * kTap) {
+      muted_ = true;
+      lids_ = 0;
+      finger_ = {};
+      return;
+    }
     const bool toy = buddy_ && finger_.down && !finger_.lids_from && !finger_.woke && !shut_ && touch_toys(now);
     if (finger_.lids_from && !shut_ && finger_.lids > .5f) {
       stop_demo();
@@ -719,7 +810,7 @@ void Director::touch(std::optional<Point> finger, int quarter_turns, double now,
       shut_ = asleep_ = false;  // a tap opens them
       last_active_ = now;
     }
-    if (!toy && finger_.down && !finger_.lids_from && !finger_.woke && now - finger_.since < kTap) animator_.play(finger_.on_eye ? Gesture::blink : Gesture::startle, now);
+    if (!toy && finger_.down && !finger_.lids_from && !finger_.woke && now - finger_.since < kTap) play_gesture(finger_.on_eye ? Gesture::blink : Gesture::startle, now);
     finger_ = {};
     return;
   }
@@ -734,6 +825,8 @@ void Director::touch(std::optional<Point> finger, int quarter_turns, double now,
   if (second) {
     float x = (finger->x + second->x) / 2 - 240, y = (finger->y + second->y) / 2 - 240;
     for (int i = 0; i < (quarter_turns & 3); i++) std::swap(x, y), y = -y;
+    if (!finger_.two_from) finger_.two_from = y;
+    finger_.two_moved = std::max(finger_.two_moved, std::abs(y - *finger_.two_from));
     move_lids(y + 240, now);
   }
   if (shut_) return;
@@ -820,7 +913,7 @@ void Director::celebrate(double now) {
   shown_.caption = "Focus done!";
   shown_.ends = now + kCelebrationStays;
   wear(look_);
-  animator_.play(Gesture::bounce, now);
+  play_gesture(Gesture::bounce, now);
   asleep_ = false;
   last_message_ = last_active_ = now;
 }
@@ -919,7 +1012,7 @@ bool Director::touch_toys(double now) {
       play(State::dizzy, .8f, 3, now);
     } else if (taps_ >= 3) {
       play(State::excited, .9f, 1.5, now);
-      animator_.play(Gesture::bounce, now);
+      play_gesture(Gesture::bounce, now);
     }
     return taps_ == 0 || taps_ >= 3;
   }
@@ -1007,6 +1100,7 @@ void Director::write_state(JsonObject out, double now) const {
   if (!waiting_.isNull()) out["waiting"] = waiting_["caller"].is<const char *>() ? waiting_["caller"].as<const char *>() : "";
   else out["waiting"] = nullptr;
   out["asleep"] = asleep_;
+  out["muted"] = muted_;
   out["eyes_closed"] = shut_;  // with a two-finger swipe, apart from idle sleep
   out["demo"] = !reel_.scenes.empty();
   // What is driving the face: the demo reel, a weather reaction, a caller's face or words, or nothing.

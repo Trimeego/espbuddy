@@ -25,6 +25,7 @@ The pages grew one at a time: the Lab at `/`, a settings page, a demo page. Each
 
 - Bookmarks to `/` now open the app; the Lab is one link away at `/lab`.
 - Every future feature lands as a card or row inside one of the four places, never as a new page.
+- Amended 2026-12-11: a fifth place, Ideas, shows new owners what Buddy is good for, and the compressed budget rose from 60 KB to 64 KB.
 - The app polls `/api/state` every 2 seconds while it is visible. Several phones open at once add load; see the measurements.
 
 ## Measurements

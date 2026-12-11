@@ -160,6 +160,8 @@ curl -X POST --json '{"what":"sun","facing":"NW"}' http://espbuddy.local/api/sky
 
 It answers `{"starts_s": 10, "seconds": 60}`, `400` for a wrong `what` or `facing`, and `423` during focus time.
 
+A rehearsal is pretend, so it goes as soon as you want: a tap on the display puts it away, or `curl -X DELETE http://espbuddy.local/api/sky/rehearse`, which answers with the state.
+
 ## Game day
 
 With up to three teams in the `games_teams` setting, Buddy follows their games: it counts down to each, wears the team's colors, reacts to every score and to the result. The [guide](guide.md#game-day) says what it shows and when. Scores come from ESPN's public scoreboard, which is unofficial and undocumented: it can change or stop at any time.
@@ -222,6 +224,8 @@ curl -X POST --json '{"side":"away"}' http://espbuddy.local/api/games/rehearse
 
 It answers `{"starts_s": 10, "seconds": 786}`, the rehearsal's length with its linger, `400` for another `side`, and `423` during focus time.
 
+After a real game, a tap on the display puts the final score away too. To stop a rehearsal, with its linger, tap the display or `curl -X DELETE http://espbuddy.local/api/games/rehearse`, which answers with the state. Either stops a sky rehearsal too.
+
 ## Put it to sleep
 
 ```sh
@@ -233,6 +237,49 @@ Closing slides the eyelids down over the face showing, as a two-finger swipe dow
 
 Closed this way, the device stays on Wi-Fi. Closed with two fingers on the screen, it **dozes**: the screen and Wi-Fi turn off to save the battery, and it cannot be reached until someone touches it. Messages sent meanwhile do not arrive.
 
+## Play a sound
+
+On boards with a speaker (`features.sound` in `/api/info`, the Waveshare ESP32-S3-Touch-LCD-4B), Buddy can play its sounds:
+
+```sh
+curl -X POST http://espbuddy.local/api/sound -d '{"sound": "chirp"}'
+curl -X POST http://espbuddy.local/api/sound -d '{"sound": "purr", "pitch": 1.3, "timbre": 0.1, "speed": 0.8, "volume": 60}'
+```
+
+`sound` is one of `chirp`, `boop`, `sigh`, `yawn`, `purr`, `cheer`, `groan`, `gasp`, `giggle` and `alarm`. They are synthesized on the board, unless the character has a [recording](#a-characters-recordings) of that sound. The voice is optional: `pitch` and `speed` multiply (0.5 to 2), `timbre` goes from a pure tone (0) to a buzzy one (1), and `wobble` from a steady voice (0) to a quavering one (1). Without them, the character showing lends its own voice. `volume` (0 to 100) is for this sound only; without it, the [`volume`](#settings) setting applies. A new sound cuts off one playing. On a board without a speaker the reply is `404` with `unsupported`.
+
+
+## A character's recordings
+
+On boards with a speaker, any character, built-in or your own, can swap any of its ten sounds for a recording. The character page in the app does this from an audio file. Sounds without a recording stay synthesized in the character's voice.
+
+- `GET /api/characters/<id>/sounds` lists the sounds you recorded, and those with a recording built into the firmware (the Wizard's, on the 4B): `{"sounds": ["sigh"], "built_in": ["chirp", "sigh"], "max_bytes": 64000, "rate": 16000}`. Your recording wins over a built-in one.
+- `PUT /api/characters/<id>/sounds/<sound>` stores one. The body is raw 16-bit little-endian mono samples at 16 kHz, with no header, at most 2 seconds (64,000 bytes). It replies 204, or 507 when storage is full.
+- `DELETE /api/characters/<id>/sounds/<sound>` removes your recording: the built-in recording plays again if there is one, otherwise the synthesized sound.
+
+Deleting a character deletes its recordings. `POST /api/sound` plays the recording of the character showing, or of `"character"` if given, unless a voice (`pitch`, `timbre`, `speed`, `wobble`) is asked for.
+
+## Other buddies
+
+`GET /api/peers` lists the other buddies on the same network, found by the `_espbuddy._tcp` service each one advertises: `{"peers": [{"name": "espbuddy", "address": "192.168.1.20"}]}`. The list is remembered for a minute; `?fresh=1` looks again, which takes up to 1.5 seconds and happens at most every 10 seconds.
+
+A page served by another buddy (`http://<name>.local` or `http://<address>`, as listed) may read `GET /api/info` and `GET /api/state` and send `POST /api/express`, so one buddy's app can conduct a conversation between several. The reply carries `Access-Control-Allow-Origin` for that page only. Everything else stays reachable only from a buddy's own pages, and a page from anywhere else is refused with `403` `forbidden` as before.
+
+## Your own scenes
+
+Conversations (Play → Conversations in the app) act out scenes from `web/conversations.json`, which the app serves at `/conversations.json`, and the owner's own, kept on the buddy in the same format:
+
+- `GET /api/scenes` gives the owner's file, or `{"scenes": []}`.
+- `PUT /api/scenes` replaces it with a JSON object holding a `scenes` list, up to 32 KB. The app checks every scene first (`checkScenes` in `web/talk.js`); the buddy only keeps the file.
+- `DELETE /api/scenes` removes it.
+
+A scene has an `id`, a `title`, a `blurb`, `parts` A to B, C or D (each with a `label` and optionally a `character` to wear), and `lines`. A line has `who` (a part, or `*` for everyone), and any of `say` (a caption, 40 characters at most), `state`, `gesture` (`nod`, `shake`, `bounce`, `wink`, `blink`, `startle`, `glance_left`, `glance_right`, `eyeroll`, `sigh`, `glitch`), `to` (who it's said to), `react` (a feeling or a gesture for each listener, such as `{"B": "nod"}`), `look` (`camera`, a part, or `each other` on a line for everyone) and `ms` (how long it lasts, 300 to 10000; otherwise worked out from the words). A line without words or a gesture needs `ms`. Listeners look toward whoever is talking.
+
+## Mute
+
+On boards with a speaker, `POST /api/mute` mutes Buddy and `DELETE /api/mute` unmutes it. Both reply with the state, whose `muted` says which. On the display, a two-finger tap mutes: two fingers down and up together, without sliding (a slide closes or opens the eyes). While muted, a small crossed-out speaker shows in the top-left corner; a tap on it unmutes. Muting leaves the `sound` setting alone and lasts until unmuted or restarted.
+
+A new feeling plays its sound at most once every 8 seconds, so an agent sending faces quickly doesn't chatter. Gestures, touches and loud moments (a celebration, a game's moment, an error) always play.
 ## Focus time
 
 The owner starts focus time from the app, or on the display: a finger held still for a second and a half opens a
@@ -360,6 +407,9 @@ curl -X PATCH --json '{"brightness":60,"default_character":"alley_cat"}' http://
 | `games_delay` | How far behind the TV is, 0 to 180 seconds: every reaction waits this long. 0 by default |
 | `games_spoilers` | `true` for spoiler-free: no scores or score reactions until [Show me](#game-day). Off by default |
 | `games_wake` | `true` to wake Buddy from idle sleep for a game, and from buddy mode's night for one starting before bedtime. On by default. Closed eyes and dozing are never woken |
+| `sound` | On boards with a speaker: `true` for Buddy's sounds as its face changes, such as a chirp for happy and a sigh for sad. Thinking, focused and calm faces are silent. On by default. Every board keeps it |
+| `volume` | 0 to 100 percent, 85 by default. Celebrations, game moments and errors play at 100 |
+| `sound_quiet` | `true` (the default) for silence in buddy mode's night, in focus time, asleep and with the eyes closed |
 | `auto_update` | `false` to stop installing new releases by itself at night. On by default. It still checks, and [`/api/update/install`](#updates) installs |
 | `update_manifest` | Another release manifest to check, `http` or `https`, for trying a pre-release. `""`, the default, follows the latest release. What it points to must still be signed |
 
@@ -497,6 +547,8 @@ An unknown state is the tool's error, with the reason, so the agent can try anot
 ```sh
 curl http://espbuddy.local/api/info
 ```
+
+`board` says what Buddy runs on: its `id` (`s3-4848s040` for the ESP32-S3-4848S040) and `name`. `features` says what the board can do: `touch` is true once the touchscreen answers, and `sound`, `microphone`, `motion`, `clock`, `battery` and `power_key` are true on boards that have them. Programs should look here before offering something that needs one.
 
 `address` is the device's IP address on your Wi-Fi. `mcp` gives the MCP server's `path` and its `instructions` to agents. `first_run` is true while the duck is walking someone through setup. After a doze, `last_doze` says how long it lasted in `seconds`, and how much of it the chip spent in light sleep, as `asleep_percent` over `light_sleeps` naps.
 

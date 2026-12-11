@@ -1,9 +1,10 @@
-// Uses the app in a browser against a running device. Usage: [APP_TESTS=games,places] node test/app.mjs [chromium|firefox|webkit]
+// Uses the app in a browser against a running device. Usage: [APP_TESTS=games,places] [APP_LOCAL=1] node test/app.mjs [chromium|firefox|webkit]
 // Requests go through curl, because macOS keeps other programs off the local network until someone allows them.
+// APP_LOCAL=1 serves the app from build/ (python3 tools/build_web.py) instead of the device's own, to test it before flashing.
 // The place search is answered here, from a saved Open-Meteo reply, so the test needs no internet.
 // Leaves the device as it was: settings, the face showing, and only characters whose id starts with app_test.
 import {execFile} from 'node:child_process';
-import {mkdirSync} from 'node:fs';
+import {mkdirSync, readFileSync} from 'node:fs';
 import {promisify} from 'node:util';
 import * as playwright from 'playwright-core';
 
@@ -29,7 +30,9 @@ const PLACES = {results: [
   // A zone the device does not know: the place is saved without it.
   {name: 'Nowhere', latitude: 10, longitude: 10, timezone: 'Mars/Olympus', country_code: 'XX', admin1: 'Test'}]};
 
-async function open(viewport) {
+const BUILT = {'/': ['build/app.html', 'text/html'], '/ideas.json': ['build/ideas.json', 'application/json']};
+// `fake` answers some requests itself, by path, as a board with other features would.
+async function open(viewport, fake = {}, hash = '') {
   const context = await browser.newContext({viewport, deviceScaleFactor: 1, hasTouch: viewport.width < 600});
   const page = await context.newPage();
   page.sent = [];
@@ -45,7 +48,14 @@ async function open(viewport) {
     if (request.method() !== 'GET') page.sent.push({path: new globalThis.URL(url).pathname, method: request.method(), body: request.postDataJSON?.() ?? null});
     await curl(url, request.postData(), request.method(), request.headers()).then(reply => route.fulfill(reply), () => route.abort()).catch(() => {});
   });
-  await page.goto(URL);
+  // Routes added later are asked first.
+  for (const [path, json] of Object.entries(fake)) await page.route(HOST + path.slice(1), route => {
+    if (route.request().method() !== 'GET') page.sent.push({path, method: route.request().method(), body: route.request().postDataJSON()});
+    return route.fulfill({json});
+  });
+  if (process.env.APP_LOCAL) for (const [path, [file, contentType]] of Object.entries(BUILT))
+    await page.route(HOST + path.slice(1), route => route.fulfill({contentType, body: readFileSync(new globalThis.URL('../' + file, import.meta.url))}));
+  await page.goto(URL + hash);
   await page.waitForFunction(() => window.appReady, null, {timeout: 20000});
   return page;
 }
@@ -54,7 +64,7 @@ const last = (page, path) => [...page.sent].reverse().find(s => s.path.endsWith(
 const text = (page, selector) => page.textContent(selector);
 
 async function places(page, width) {
-  for (const hash of ['#/home', '#/characters', '#/characters/buddy_duck', '#/characters/buddy_duck/edit', '#/play', '#/play/demo', '#/play/focus',
+  for (const hash of ['#/home', '#/characters', '#/characters/buddy_duck', '#/characters/buddy_duck/edit', '#/play', '#/play/demo', '#/play/focus', '#/ideas',
     '#/settings', '#/settings/buddy', '#/settings/screen', '#/settings/weather', '#/settings/sky', '#/settings/games', '#/settings/safety', '#/settings/developers', '#/settings/about', '#/settings/maker']) {
     await go(page, hash);
     const bad = await page.evaluate(() => ({wide: document.documentElement.scrollWidth > innerWidth + 1,
@@ -261,6 +271,74 @@ async function play(page) {
   check(refused.status === 423 && JSON.parse(refused.body).error.code === 'focus' && (await get('state')).state === 'focused', `programs can't change the face meanwhile`);
   await page.click('[data-do=rest]'); await sleep(500);
   check((await get('state')).focus === null, 'Stop ends it');
+  // The pretend shelf: weather now, and the sky's rehearsals, moved here from Settings.
+  await go(page, '#/play');
+  await page.click('[data-do=ideaweather][data-v=rain]'); await sleep(1000);
+  // The character the app put on, or the one showing: another program on the Wi-Fi may change it meanwhile.
+  check((await get('weather')).conditions?.[0] === 'rain' && /weather/.test(last(page, '/api/express')?.body.character ?? (await get('state')).character), 'pretends rain, on a character with a sky');
+  await page.click('details.req summary');
+  check((await text(page, '#playreq pre')).includes('/api/weather'), 'shows the request');
+  if ('sky' in (await get('settings'))) {
+    await page.click('#view [data-do=rehearse][data-v=meteors]'); await sleep(800);
+    check(last(page, '/api/sky/rehearse').body?.what === 'meteors' && (await get('state')).happening?.id === 'sky:rehearsal:event', 'pretends a meteor shower');
+    await page.click('#view [data-do=stoprehearsal]'); await sleep(800);
+    check(!(await get('state')).happening?.showing, 'Stop ends it');
+  }
+  await curl(HOST + 'api/weather', null, 'DELETE');
+}
+
+// The Ideas page: its tab and the welcome card's way in, every audience, cards only for what the board has, a try of
+// each kind (requests in turn, the app's own buttons, the dice and charades) and how to make one real.
+async function ideas(page) {
+  const info = await get('info');
+  await go(page, '#/home');
+  check(await page.isVisible('.tabs a[href="#/ideas"]'), 'Ideas is a tab');
+  check(!(await page.$('.checks a[href="#/ideas"]')) === (await page.evaluate(() => localStorage.welcome === 'hidden')), 'the welcome card leads to Ideas');
+  await go(page, '#/ideas'); await sleep(800);
+  const groups = await page.$$eval('#view h2', hs => hs.map(h => h.textContent));
+  check(['You, at work', 'Your kids', 'Your friends', 'Around the house'].every(g => groups.includes(g)), 'groups ideas by audience: ' + groups.join(', '));
+  check(!!(await page.$('[data-do=idea][data-v=sounds]')) === !!info.features.sound, `sounds only on a board with a speaker (sound: ${info.features.sound})`);
+  await page.click('[data-do=idea][data-v=doorbell]'); await sleep(800);
+  const ring = last(page, '/api/express').body, s = await get('state');
+  check(ring.caption === "Someone's at the door" && ring.caller === 'ESP Buddy app' && ring.duration_ms > 0 && s.caption === ring.caption, 'tries the doorbell on the display');
+  await page.click('details.req summary >> nth=3');
+  check((await text(page, '#ideasreq3 pre')).includes("Someone'\\''s at the door"), 'shows the request');
+  await page.click('[data-do=idea][data-v=joke]'); await sleep(5000);
+  // The sent requests, not the device's state: another program on the Wi-Fi may send a face meanwhile.
+  const sent = page.sent.slice(-2).map(s => s.body.caption);
+  check(sent.join(' / ') === 'What do ducks watch on TV? / Duck-umentaries!', 'a try with a pause sends both steps: ' + sent.join(' / '));
+  await page.click('[data-do=idea][data-v=charades]'); await sleep(1200);
+  const guess = last(page, '/api/express').body;
+  check(guess.duration_ms === 30000 && await page.isVisible('text=Show the answer'), 'charades makes a face and keeps the answer folded away: ' + guess.state);
+  await page.click('[data-do=idea][data-v=dice]'); await sleep(800);
+  const roll = last(page, '/api/express').body.caption;
+  check(/^d20: \d+$/.test(roll ?? ''), 'rolls a die: ' + roll);
+  await page.click('[data-do=idea][data-v=party]'); await sleep(1000);
+  check((await get('state')).demo === true, 'plays the party reel');
+  await page.click('[data-do=idea][data-v=party] >> nth=1'); await sleep(800);
+  check((await get('state')).demo === false, 'and stops it');
+  await page.click('.idea:has([data-v=agent]) details summary');
+  check((await text(page, '#c-agent')).includes(`claude mcp add --transport http --scope user buddy http://${info.name}.local/mcp`), 'shows how to connect an agent, at its own address');
+  await page.click('[data-do=idea][data-v=design]'); await sleep(500);
+  check(await page.evaluate(() => location.hash) === '#/characters/new', 'goes to make a character');
+  await go(page, '#/ideas'); await sleep(300);
+  if ((await get('settings')).buddy_mode === false) {
+    await page.click('[data-do=idea][data-v=pet]'); await sleep(1000);
+    check((await get('settings')).buddy_mode === true && /Buddy mode is on/.test(await text(page, '#toast')), 'petting turns buddy mode on, and says it stays on');
+  }
+  await page.click('[data-do=idea][data-v=focus]'); await sleep(800);
+  check((await get('state')).focus?.seconds === 60, 'tries a minute of focus');
+  await curl(HOST + 'api/focus', null, 'DELETE'); await sleep(500);
+  // Opened straight at #/ideas, as the card's QR code does.
+  const cold = await open({width: 390, height: 844}, {}, '#/ideas'); await sleep(1000);
+  check((await cold.$$('[data-do=idea]')).length > 10, 'opens straight at the Ideas page');
+  await cold.context().close();
+  // On a board with a speaker, the sounds card shows, and plays.
+  const loud = await open({width: 390, height: 844}, {'/api/info': {...info, features: {...info.features, sound: true}}, '/api/sound': {}});
+  await go(loud, '#/ideas'); await sleep(800);
+  await loud.click('[data-do=idea][data-v=sounds]');  await sleep(300);
+  check(JSON.stringify(last(loud, '/api/sound')?.body) === '{"sound":"purr"}', 'a board with a speaker purrs');
+  await loud.context().close();
 }
 
 // The sky: turned on over the place the settings test chose, which way the screen faces, which passes, and a rehearsal
@@ -335,7 +413,7 @@ try {
   // APP_TESTS=games,places runs only those, as when a program keeps sending faces and the others can't hold the display.
   const only = process.env.APP_TESTS?.split(','), want = name => !only || only.includes(name);
   const page = await open({width: 390, height: 844});
-  for (const [name, test] of Object.entries({home, settings, characters, follow, play, sky, games})) if (want(name)) await test(page);
+  for (const [name, test] of Object.entries({home, settings, characters, follow, play, ideas, sky, games})) if (want(name)) await test(page);
   if (want('places')) {
     await places(page, 390);
     await places(await open({width: 1280, height: 860}), 1280);

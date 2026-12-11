@@ -4,7 +4,7 @@ const TAU=Math.PI*2,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const clone=o=>JSON.parse(JSON.stringify(o));
 
 /* ---------- vocabulary ---------- */
-let NEUTRAL,RANGE,ST,FEATHERS,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,WEATHER;
+let NEUTRAL,RANGE,ST,FLAIR,ANTENNA,ORBIT,RUNES,ALIAS,GESTURES,EYES,PARTS,PART_NOTE,LAYOUT,PALETTE,PERS,PRESETS,WEATHER;
 const map=(o,f)=>Object.fromEntries(Object.entries(o).map(([k,v])=>[k,f(v)]));
 
 // `catalog` is GET /api/catalog, and `characters` the whole recipes by id.
@@ -14,7 +14,7 @@ function loadVocabulary(catalog,characters){
  // g group, a aliases (name or name@intensity), t targets at intensity 1, m motion [type,amp,freq], fx [overlay,threshold], gl [eye glyph,threshold]
  ST=map(catalog.states,s=>({g:s.group,a:Object.entries(s.aliases).map(([n,i])=>i==null?n:n+'@'+i),t:s.targets,m:[s.motion.type,s.motion.amplitude,s.motion.hz],
   ...(s.effect&&{fx:[s.effect.type,s.effect.from]}),...(s.glyph&&{gl:[s.glyph.type,s.glyph.from]}),...(s.blinks===false&&{noBlink:1})}));
- FEATHERS=map(catalog.states,s=>s.feathers);
+ FLAIR=Object.fromEntries(['feathers','steam','fireworks'].map(f=>[f,map(catalog.states,s=>s[f])]));ANTENNA=map(catalog.states,s=>s.antenna);ORBIT=map(catalog.states,s=>s.orbit);RUNES=map(catalog.states,s=>s.runes);
  ALIAS={};
  for(const [k,s] of Object.entries(catalog.states)){ALIAS[k]={state:k};for(const [n,i] of Object.entries(s.aliases))ALIAS[n]={state:k,intensity:i??undefined}}
  GESTURES=catalog.gestures;
@@ -146,11 +146,59 @@ function feather(c,m,col,quill){c.fillStyle=col;c.beginPath();c.moveTo(m*.12,-m*
  c.bezierCurveTo(-m*.3,m*.6,-m*.5,m*.45,-m*.52,m*.24);c.lineTo(-m*.24,m*.2);c.lineTo(-m*.56,m*.02);c.bezierCurveTo(-m*.62,-m*.5,-m*.3,-m*.95,m*.12,-m*1.1);c.fill();
  c.strokeStyle=quill;c.lineWidth=m*.09;c.beginPath();c.moveTo(m*.1,-m*.7);c.quadraticCurveTo(m*.04,0,0,m*.7);c.stroke();
  c.strokeStyle=col;c.lineWidth=m*.13;c.beginPath();c.moveTo(0,m*.7);c.lineTo(-m*.1,m*1.15);c.stroke()}
+function drawOrbit(c,R,P,t){const L=R.layout,{h}=eyeDims(R,NEUTRAL),m=P._orbit,cy=Math.max(L.eyeY-h/2-100,-190),spin=t*(m==='fast'?2.4:m==='spiral'?1.6:m==='dim'?.25:.6);
+ c.fillStyle=R.palette.fx;c.globalAlpha=m==='dim'?.35:1;c.beginPath();
+ for(let i=0;i<5;i++){const a=spin+i*TAU/5,k=m==='scatter'?1.45+.1*Math.sin(t*9+i):m==='spiral'?.55+.45*Math.sin(t*3+i*.8):1,x=L.eyeX+Math.cos(a)*190*k,y=cy+Math.sin(a)*28*k,s=(m==='fast'?12:9)+4*Math.sin(a);
+  for(let j=0;j<8;j++){const r=j%2?s*.32:s,b=j*TAU/8;j?c.lineTo(x+Math.cos(b)*r,y+Math.sin(b)*r):c.moveTo(x+r,y)}c.closePath()}
+ c.fill();c.globalAlpha=1}
+function drawRunes(c,R,P,t){const L=R.layout,m=P._runes,x=Math.min(L.spacing+120,195),flare=m==='flare',s=flare?21:16;
+ const at=[[-x,L.eyeY-70],[x,L.eyeY-70],[-x,L.mouthY+30],[x,L.mouthY+30]];
+ c.strokeStyle=m==='red'?'#ff4a3d':R.palette.fx;c.lineWidth=flare?5:4;c.lineCap='round';c.lineJoin='round';
+ c.globalAlpha=m==='bright'?.6+.35*Math.sin(t*4):flare?1:m==='red'?.9:m==='faint'?.2:.45;c.beginPath();
+ at.forEach(([ax,ay],i)=>{const y=ay+6*Math.sin(t*1.3+i*1.7)+(m==='faint'?8:0),M=(dx,dy)=>c.moveTo(ax+dx*s,y+dy*s),N=(dx,dy)=>c.lineTo(ax+dx*s,y+dy*s);
+  if(i===0){M(0,-1);N(0,1);M(0,-.3);N(.7,-.9)}
+  else if(i===1){M(0,-1);N(.6,0);N(0,1);N(-.6,0);c.closePath()}
+  else if(i===2){M(0,1);N(0,-1);M(-.6,-.4);N(0,-1);N(.6,-.4)}
+  else{M(0,1);N(0,-1);M(-.6,-1);N(0,-.3);N(.6,-1)}});
+ c.stroke();c.globalAlpha=1}
+function drawAntenna(c,R,P,t){const L=R.layout,{h}=eyeDims(R,NEUTRAL),mode=P._antenna,droop=mode==='droop',bx=L.eyeX,by=L.eyeY-h/2-30,len=70,lean=droop?1.9:.12*Math.sin(t*1.7),tx=bx+Math.sin(lean)*len,ty=by-Math.cos(lean)*len,col=R.palette.fx;
+ c.lineCap='round';c.strokeStyle=R.palette.feature;c.lineWidth=6;c.beginPath();c.moveTo(bx,by);c.quadraticCurveTo(bx,by-len*.55,tx,ty);c.stroke();
+ c.fillStyle=col;c.strokeStyle=col;
+ if(mode==='pulse'){c.globalAlpha=.25+.25*Math.sin(t*5);c.beginPath();c.arc(tx,ty,22,0,TAU);c.fill()}
+ if(mode==='spark'){c.lineWidth=4;c.beginPath();for(let i=0;i<6;i++){if(Math.sin(t*14+i*2.1)<0)continue;const a=i*TAU/6+.3;c.moveTo(tx+Math.cos(a)*17,ty+Math.sin(a)*17);c.lineTo(tx+Math.cos(a)*28,ty+Math.sin(a)*28)}c.stroke()}
+ c.globalAlpha=droop?.55:1;c.beginPath();c.arc(tx,ty,11,0,TAU);c.fill();c.globalAlpha=1}
+function drawNose(c,R){const t=R.parts.nose;if(!t||t==='none')return;const L=R.layout,{h}=eyeDims(R,NEUTRAL),x=L.mouthX,y=(L.eyeY+h/2+L.mouthY-10)/2+L.noseY,col=R.palette.nose,s=L.noseScale;
+ c.fillStyle=col;c.beginPath();
+ if(t==='button')c.ellipse(x,y,13*s,10*s,0,0,TAU);
+ else if(t==='bulb')c.ellipse(x,y,40*s,32*s,0,0,TAU);
+ else if(t==='snout')c.ellipse(x,y,30*s,21*s,0,0,TAU);
+ else{c.moveTo(x-16*s,y-10*s);c.quadraticCurveTo(x,y-16*s,x+16*s,y-10*s);c.quadraticCurveTo(x+4*s,y+16*s,x,y+16*s);c.quadraticCurveTo(x-4*s,y+16*s,x-16*s,y-10*s)}
+ c.fill();
+ if(t==='bulb'){c.strokeStyle=shade(col,.8);c.lineWidth=3*s;c.stroke();c.globalAlpha=.55;c.fillStyle=R.palette.hl;c.beginPath();c.ellipse(x-14*s,y-12*s,9*s,6*s,0,0,TAU);c.fill();c.globalAlpha=1}
+ if(t==='snout'){c.fillStyle=shade(col,.6);c.beginPath();c.ellipse(x-10*s,y,5*s,8*s,0,0,TAU);c.ellipse(x+10*s,y,5*s,8*s,0,0,TAU);c.fill()}}
+function drawBeard(c,R,over){const t=R.parts.beard;if(!t||t==='none')return;const L=R.layout,mx=L.mouthX,my=L.mouthY,w=L.mono?110:L.spacing+40,col=R.palette.hair;c.fillStyle=col;c.strokeStyle=col;c.lineCap='round';
+ if(!over){
+  if(t==='full'||t==='wizard'){const d=t==='wizard'?200:100;c.beginPath();c.moveTo(mx-w,my-60);c.bezierCurveTo(mx-w,my+d*.5,mx-w*.45,my+d*.95,mx,my+d);c.bezierCurveTo(mx+w*.45,my+d*.95,mx+w,my+d*.5,mx+w,my-60);c.quadraticCurveTo(mx+w*.55,my-10,mx+30,my-6);c.lineTo(mx-30,my-6);c.quadraticCurveTo(mx-w*.55,my-10,mx-w,my-60);c.closePath();c.fill();
+   if(t==='wizard'){c.strokeStyle=shade(col,.78);c.lineWidth=4;c.beginPath();for(const k of [-1,0,1]){c.moveTo(mx+k*26,my+44);c.quadraticCurveTo(mx+k*30,my+110,mx+k*12,my+170)}c.stroke()}}
+  else if(t==='goatee'){c.beginPath();c.moveTo(mx-18,my+22);c.quadraticCurveTo(mx,my+16,mx+18,my+22);c.quadraticCurveTo(mx+15,my+50,mx,my+68);c.quadraticCurveTo(mx-15,my+50,mx-18,my+22);c.closePath();c.fill()}
+  return}
+ if(t==='goatee')return;
+ c.beginPath();
+ for(const s of [-1,1]){c.moveTo(mx,my-22);
+  if(t==='wizard'){c.bezierCurveTo(mx+s*28,my-34,mx+s*64,my-20,mx+s*70,my+26);c.bezierCurveTo(mx+s*50,my,mx+s*24,my-4,mx,my-12)}
+  else{c.bezierCurveTo(mx+s*26,my-34,mx+s*56,my-22,mx+s*62,my-2);c.bezierCurveTo(mx+s*44,my-10,mx+s*22,my-6,mx,my-12)}
+  c.closePath()}
+ c.fill();c.strokeStyle=shade(col,.78);c.lineWidth=3;c.stroke();c.strokeStyle=col;
+ if(t==='handlebar'){c.lineWidth=6;c.beginPath();for(const s of [-1,1]){c.moveTo(mx+s*60,my-4);c.quadraticCurveTo(mx+s*80,my-10,mx+s*76,my-28);c.quadraticCurveTo(mx+s*72,my-36,mx+s*64,my-30)}c.stroke()}}
 function fxAnchor(R){const L=R.layout,{h}=eyeDims(R,NEUTRAL);return [L.eyeX+(L.mono?125:L.spacing+70),L.eyeY-h/2-70]}
 function drawFx(c,R,P,t){const fx=P._fx;if(!fx)return;const L=R.layout,col=R.palette.fx,{h}=eyeDims(R,NEUTRAL),[ax,ay]=fxAnchor(R);
  c.fillStyle=col;c.strokeStyle=col;c.lineCap='round';c.textAlign='center';
  if(fx==='feathers'){for(let i=0;i<7;i++){const p=(t*(.3+i%3*.05)+i*.381)%1,s=i%2?1:-1,out=Math.min(1,p*5),x=L.eyeX+s*(L.mono?150:L.spacing+50+out*(24+i%3*14))+Math.sin(p*9+i)*12,y=L.eyeY-95-i%3*22-out*18+p*p*250+p*60;
   c.save();c.globalAlpha=Math.min(1,p*12,(1-p)*3);c.translate(x,y);c.rotate(s*.7+Math.sin(p*9+i+.8)*.75);feather(c,17+i%3*4,col,shade(R.palette.bg,.8));c.restore()}c.globalAlpha=1}
+ else if(fx==='steam'){c.fillStyle='#dfe5ec';for(let i=0;i<6;i++){const s=i%2?1:-1,p=(t*.8+i/6)%1;c.globalAlpha=.75*(1-p)*Math.min(1,p*6);c.beginPath();c.arc(L.eyeX+s*((L.mono?70:L.spacing+30)+p*34),L.eyeY-h/2-24-p*96,9+p*15,0,TAU);c.fill()}c.globalAlpha=1}
+ else if(fx==='fireworks'){const cols=[col,R.palette.blush,R.palette.eye],fy=Math.max(ay,-135),at=[[L.eyeX-(L.mono?120:L.spacing+60),fy+10],[L.eyeX+20,fy-25],[ax+10,fy+40]];c.lineWidth=4;
+  for(let i=0;i<3;i++){const p=(t*.6+i/3)%1,r=14+56*(1-(1-p)*(1-p)),[x,y]=at[i];c.globalAlpha=Math.min(1,(1-p)*2.5);c.strokeStyle=cols[i];c.beginPath();
+   for(let j=0;j<8;j++){const a=j*TAU/8+i;c.moveTo(x+Math.cos(a)*r*.55,y+Math.sin(a)*r*.55);c.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r)}c.stroke()}c.globalAlpha=1}
  else if(fx==='sparkle'){[[ax,ay],[2*L.eyeX-ax-6,ay+36],[ax+26,ay+150]].forEach(([x,y],i)=>star(c,x,y,8+7*(.5+.5*Math.sin(t*4+i*2))))}
  else if(fx==='hearts'){for(let i=0;i<3;i++){const p=(t*.5+i/3)%1;c.globalAlpha=1-p;heart(c,ax-14+i*16+Math.sin(p*TAU+i)*10,ay+50-p*90,24)}c.globalAlpha=1}
  else if(fx==='tear'){const p=(t*.7)%1,x=L.eyeX+(L.mono?-40:-L.spacing+16);c.fillStyle='#6cc4ff';c.globalAlpha=1-p*.6;drop(c,x,L.eyeY+h/2+10+p*90,9);c.globalAlpha=1}
@@ -267,9 +315,12 @@ function drawFace(c,S,R,P,t,o={}){const pal=R.palette,L=R.layout,pt=R.parts;
  c.save();c.translate(L.faceX+P.headX,L.faceY+P.headY);c.rotate(P.headRot*Math.PI/180);c.scale(L.faceScale,L.faceScale);
  if(pt.plate==='visor'){const hw=L.spacing+125;c.fillStyle=pal.plate;rr(c,L.eyeX-hw,L.eyeY-100,2*hw,200,100);c.fill()}
  const lidC=pt.plate==='none'?pal.bg:pal.plate,mouthBg=pt.plate==='round'?pal.plate:pal.bg;
+ if(pt.flair==='antenna')drawAntenna(c,R,P,t);
+ if(pt.flair==='runes'||pt.flair==='arcane')drawRunes(c,R,P,t);
+ if(pt.flair==='orbit'||pt.flair==='arcane')drawOrbit(c,R,P,t);
  drawCheeks(c,R,P);
  for(const s of (L.mono?[0]:[-1,1]))drawEye(c,R,P,s,lidC,t);
- drawMouth(c,R,P,mouthBg,t);drawFx(c,R,P,t);
+ drawBeard(c,R,false);drawMouth(c,R,P,mouthBg,t);drawBeard(c,R,true);drawNose(c,R);drawFx(c,R,P,t);
  if(o.overlay)drawOverlay(c,R,P);
  c.restore();
  if(P._glitch){c.setTransform(1,0,0,1,0,0);c.scale(S/480,S/480);c.fillStyle=pal.eye;for(let i=0;i<5;i++){c.globalAlpha=.18+Math.random()*.2;c.fillRect(0,Math.random()*480,480,3+Math.random()*9)}c.globalAlpha=1}
@@ -278,7 +329,7 @@ function drawFace(c,S,R,P,t,o={}){const pal=R.palette,L=R.layout,pt=R.parts;
 /* ---------- targets, motion, gestures ---------- */
 function targetsFor(name,inten,R){const S=ST[name]||ST.neutral,eff=clamp(inten*R.personality.expressiveness,0,1.25),T={...NEUTRAL};
  for(const k in S.t)T[k]=NEUTRAL[k]+(S.t[k]-NEUTRAL[k])*eff;
- T._glyph=S.gl&&inten>=S.gl[1]?S.gl[0]:null;T._fx=S.fx&&inten>=S.fx[1]?S.fx[0]:null;if(R.parts.flair==='feathers'&&inten>=FEATHERS[name])T._fx='feathers';T._eff=eff;return T}
+ T._glyph=S.gl&&inten>=S.gl[1]?S.gl[0]:null;T._fx=S.fx&&inten>=S.fx[1]?S.fx[0]:null;const F=FLAIR[R.parts.flair];if(F&&inten>=(F[name]??2))T._fx=R.parts.flair;T._antenna=inten>=.4?ANTENNA[name]??null:null;T._orbit=inten>=.4?ORBIT[name]??null:null;T._runes=inten>=.4?RUNES[name]??null:null;T._eff=eff;return T}
 // A weather reaction's movement: a sway is slow and small, so a windy day is calm to watch. lib/face/motion.cpp has the same.
 const WEATHER_SWAY=['sway',3,.25];
 function weatherMotion(type){return type==='sway'?WEATHER_SWAY:Object.values(ST).find(x=>x.m&&x.m[0]===type)?.m??null}

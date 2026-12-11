@@ -386,11 +386,188 @@ def bike_helmet():
     return {"red": tidy(red), "black": tidy(black)}
 
 
+# ---------------------------------------------------------------- hunter's cap
+HUNT = (19.0, 20.0, 16.0)        # crown radii: across, front to back, up
+HUNT_HY = 1.5                    # the crown's centre, in front of the pin
+HUNT_BACK = HUNT_HY - 0.7 * HUNT[1]   # the flat back it prints on: nothing in front of it is steeper than 45 degrees
+FLAP = (12.0, 33.0, 7.0, 2.4)    # earflap from and to (x, out from the pin), its front edge (y), thickness
+FLARE = (0.8, 2.2)               # earflap's gap to the head, at its root and its tip
+PLAID, INLAY = 9.0, 0.8          # buffalo check: one black band and one red gap, equal, every 9 mm; inlaid this deep
+HAIR = 0.03                      # neighbouring colours overlap this much, far under a line width
+
+
+def flap_section(x0, x1, gap0, gap1, x_end=None):
+    """The head across, (x, z) as head_section(), on the +x side from x0 to x_end (x1 by default): its points, outward
+    normals and the gap, which grows from gap0 at x0 to gap1 at x1 so the flaps flare away from the head."""
+    p = outline() - [0, TOP]
+    n = outline(-1.0) - [0, TOP] - p
+    if n[np.argmax(p[:, 1]), 1] < 0:
+        n = -n
+    k = np.nonzero((p[:, 1] > -30) & (p[:, 0] >= x0) & (p[:, 0] <= (x_end or x1)))[0]
+    k = k[np.argsort(p[k, 0])]
+    u = (p[k, 0] - x0) / (x1 - x0)
+    return p[k], n[k], gap0 + (gap1 - gap0) * u ** 2
+
+
+def flap_band(x0, x1, gap0, gap1, t, x_end=None, skin=None):
+    """Both earflaps across, (x, z): the head's section offset out by the gap to the gap + t. skin: only its outer
+    `skin` mm."""
+    p, n, g = flap_section(x0, x1, gap0, gap1, x_end)
+    lo = g + (t - skin if skin else 0)
+    ring = np.vstack([p + n * lo[:, None], (p + n * (g + t)[:, None])[::-1]])
+    cs = CrossSection([ring])
+    cs = cs if cs.area() > 0 else CrossSection([ring[::-1]])
+    return cs + cs.mirror([1, 0])
+
+
+def lobe(x1, front, back, rf=9.0, rb=6.0, step=0.5):
+    """An earflap's edge seen from above, +x side, from the crown round its tip to the flat back: a round lobe in front,
+    and behind, a round corner turning into a 45 degree line down to the back, which is the bed as it prints."""
+    a = np.radians(np.arange(90, -0.1, -step * 360 / (2 * np.pi * rf)))
+    pts = [(0, front)] + list(zip(x1 - rf + rf * np.cos(a), front - rf + rf * np.sin(a)))
+    yb = back + rb
+    a = np.radians(np.arange(0, -45.1, -step * 360 / (2 * np.pi * rb)))
+    pts += list(zip(x1 - rb + rb * np.cos(a), yb + rb * np.sin(a)))
+    xa, ya = pts[-1]
+    pts.append((xa - (ya - back + 2), back - 2))
+    return np.array(pts)
+
+
+def fur(path, x0, x1, t, grow=0.0):
+    """A fleecy rolled edge along an earflap: overlapping round lumps of two sizes on its middle, each with a 45
+    degree cone behind it, toward the flat back the cap prints on, so it needs no supports."""
+    p, n, g = flap_section(x0, x1, *FLARE, x_end=x1 + 6)
+    mid = p + n * (g + t / 2)[:, None]
+    d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+    lumps = []
+    for i, s in enumerate(np.arange(0, d[-1], 2.1)):
+        x, y = np.interp(s, d, path[:, 0]), np.interp(s, d, path[:, 1])
+        r = 1.75 + 0.45 * (i % 2) + 0.2 * np.sin(i * 2.3) + grow
+        c = np.array([x, y, np.interp(x, mid[:, 0], mid[:, 1])])
+        ball_pts = Manifold.sphere(r, 32).translate(c).to_mesh().vert_properties[:, :3]
+        lumps.append(Manifold.hull_points(np.vstack([ball_pts, [c - [0, r * 1.45, 0]]])))
+    return Manifold.batch_boolean(lumps, OpType.Add)
+
+
+def fan(plane, c, r, P, trim=0.0):
+    """Bands of a buffalo check draped over a dome: wedges round an axis through its centre c, a band P / 2 wide every P
+    along the dome, one on top. plane "xz": bands running front to back, extruded along y; "yz": across, along x.
+    r: the dome's radii in that plane. trim: each band this much narrower on each side."""
+    ra, rb = r
+    step = P / ((ra + rb) / 2)
+    half = step / 4 - trim / ((ra + rb) / 2)
+    polys = []
+    for k in range(-int(np.pi / 2 / step) - 1, int(np.pi / 2 / step) + 2):
+        a = np.pi / 2 + k * step + np.linspace(-half, half, 9)
+        polys.append(CrossSection([np.vstack([[0, 0], np.c_[1.6 * ra * np.cos(a), 1.6 * rb * np.sin(a)]])]))
+    m = CrossSection.batch_boolean(polys, OpType.Add).extrude(60)   # covers the crown, no more: long slivers are slow
+    if plane == "xz":
+        return m.rotate([90, 0, 0]).translate([c[0], c[1] + 30, c[2]])
+    return m.rotate([90, 0, 90]).translate([c[0] - 30, c[1], c[2]])
+
+
+def clean(m, least=2.0):
+    """tidy(), without a union to leave new slivers: the pieces of at least `least` mm3."""
+    ps = [p for p in m.decompose() if p.volume() >= least]
+    return Manifold.compose(ps) if ps else Manifold()          # side by side, no boolean to leave new slivers
+
+
+def stripes(axis, at, P, trim=0.0):
+    """Bands of a buffalo check seen straight on: slabs across an axis, P / 2 wide every P, one centred on `at`.
+    trim: each band this much narrower on each side."""
+    out = []
+    for k in range(-8, 9):
+        lo, hi = [-99.0] * 3, [99.0] * 3
+        lo[axis], hi[axis] = at + k * P - P / 4 + trim, at + k * P + P / 4 - trim
+        out.append(box(lo[0], hi[0], lo[1], hi[1], lo[2], hi[2]))
+    return Manifold.batch_boolean(out, OpType.Add)
+
+
+def hunter_cap():
+    """A flannel hunting cap: a round crown with a button, a short stiff bill, and round earflaps down, following the
+    head out over its sides and flaring a little away from it, with a fleecy cream edge. Red buffalo check, inlaid flush:
+    black bands both ways, black where they cross, dark red where one passes over the red.
+    Printed lying on its back: the back is flat and the flaps are drawn front to back, so nothing needs supports; the
+    bill stands up and the socket's flat side is a short bridge."""
+    rx, ry, rz = HUNT
+    x0, x1, front, t = FLAP
+    HY, back = HUNT_HY, HUNT_BACK
+    c = (0, HY, SIT)
+    crown = above(ellipsoid_m(c, HUNT))
+    button = disc(2.4, SIT + rz - 0.8, SIT + rz + 1.4, HY)
+    # earflaps, joined across the back by a band hanging to just above the head
+    edge = lobe(x1, front, back)
+    ring = np.vstack([edge, [(0, back - 2)]])
+    plan = CrossSection([ring])
+    plan = plan if plan.area() > 0 else CrossSection([ring[::-1]])
+    plan += plan.mirror([1, 0])
+    flaps = from_front(flap_band(x0, x1, *FLARE, t, x_end=x1 + 4), front, front - back + 1) ^ plan.extrude(80).translate([0, 0, -40])
+    head = from_crest(pebble())
+    def fleecy(grow):
+        f = fur(edge[edge[:, 0] > 18.0], x0, x1, t, grow)
+        return (f + f.mirror([1, 0, 0])) - head.translate([0, 0, 0.5])
+    fleece = fleecy(0.0)
+    band = box(-x0 - 2, x0 + 2, back, back + 2.0, -12, SIT + 1.5) - head.translate([0, 0, 0.8])
+    # the bill: a half ellipse whose straight edge is buried in the crown
+    yc = 8.0
+    bill = (CrossSection.circle(1, 128).scale((15.0, 31.0 - yc)).translate([0, yc])
+            ^ CrossSection.square([60, 40]).translate([-30, yc])).extrude(2.0).translate([0, 0, SIT])
+    keep = box(-99, 99, back, 99, -99, 99)
+    # neighbouring colours overlap by HAIR rather than share a face: shared faces come out of the booleans not quite
+    # the same, and leave slivers between the colours
+    cream = clean((fleecy(HAIR) ^ keep) - glued_socket())
+    cloth = ((crown + button + flaps + band + bill) ^ keep) - glued_socket() - fleece
+
+    # plaid: the outer `depth` of each surface. The crown's bands are draped over it both ways and run on over its flat
+    # back; on the flaps, the bill and the band below the back they are straight, seen from above or behind. Each region
+    # reaches well out past the surface, so the colours take their outside from the cap itself
+    out = 3.0
+    up = box(-99, 99, -99, 99, SIT + 3, 99)        # the flat back: draped above, straight below, away from the fans' points
+    low, sink = (0, HY, SIT - 8.0), 8.0            # the fans spread from under the base: near parallel up the sides too
+    zig = np.arange(-40, 40.01, 0.8)
+
+    def tools(depth, trim):
+        """(the bands, where they cross), `depth` deep, each band `trim` narrower on each side."""
+        # the flat back's inner face is ridged at 48 degrees, so no face between colours lies flat over the bed
+        ridge = np.c_[zig, back + depth + 0.9 * (np.arange(len(zig)) % 2)]
+        outline_ = np.vstack([ridge, [(40, back - 1), (-40, back - 1)]])
+        flat_back = CrossSection([outline_[::-1]])
+        flat_back = flat_back if flat_back.area() > 0 else CrossSection([outline_])
+        flat_back = flat_back.extrude(80).translate([0, 0, -40])
+        deep = (rx - depth, ry - depth, rz - depth)
+        shell = (ellipsoid_m(c, (rx + out, ry + out, rz + out)) - ellipsoid_m(c, deep)) ^ box(-99, 99, -99, 99, SIT - 2, 99)
+        crown_skin = (shell - flaps - bill - band) + (flat_back ^ up)
+        flap_skin = from_front(flap_band(x0, x1, *FLARE, t + out, x_end=x1 + 8, skin=depth + out), front + out,
+                               front - back + out + 1) ^ plan.offset(out, JoinType.Round).extrude(80).translate([0, 0, -40])
+        bill_top = (CrossSection.circle(1, 128).scale((15.0 + out, 31.0 - yc + out)).translate([0, yc])
+                    ^ CrossSection.square([80, 60]).translate([-40, yc])).extrude(30).translate([0, 0, SIT + 2.0 - depth])
+        X, Y, Z = stripes(0, 0, PLAID, trim), stripes(1, HY, PLAID, trim), stripes(2, SIT, PLAID, trim)
+        skins = [(crown_skin, fan("xz", low, (rx, rz + sink), PLAID, trim), fan("yz", low, (ry, rz + sink), PLAID, trim)),
+                 (flap_skin - crown - bill, X, Y), (bill_top - crown, X, Y), (flat_back - up, X, Z)]
+        ink = Manifold.batch_boolean([skin ^ (warp + weft) for skin, warp, weft in skins], OpType.Add)
+        cross = Manifold.batch_boolean([skin ^ warp ^ weft for skin, warp, weft in skins], OpType.Add)
+        return ink, cross
+
+    def knob(trim):
+        """The button, black, a little bigger than the button itself and reaching into the crown."""
+        return Manifold.cylinder(5.0, 2.45 - trim, 2.45 - trim, 64).translate([0, HY, SIT + rz - 0.8 + trim])
+
+    # each colour is cut by tools that either reach right through it or stop HAIR short of the next colour, so no two
+    # colours share a face; specks under 2 mm3 are dropped
+    ink, cross = tools(INLAY, 0.0)
+    black = cloth ^ (cross + knob(0.0))
+    maroon = (cloth ^ ink) - tools(INLAY + 1.0, HAIR)[1] - knob(HAIR)
+    red = cloth - tools(INLAY - HAIR, HAIR)[0] - knob(HAIR)
+    return {"red": clean(red), "maroon": clean(maroon), "black": clean(black), "cream": cream}
+
+
 HATS = {"tuft": tuft, "party_hat": party_hat, "top_hat": top_hat, "propeller_cap": propeller_cap, "crown": crown,
-        "baseball_cap": baseball_cap_worn, "cat_ears": cat_ears, "wizard_hat": wizard_hat, "bike_helmet": bike_helmet}
+        "baseball_cap": baseball_cap_worn, "cat_ears": cat_ears, "wizard_hat": wizard_hat, "bike_helmet": bike_helmet,
+        "hunter_cap": hunter_cap}
 TWO_PIECE = {"baseball_cap"}     # printed as a separate core and cap
 UPSIDE_DOWN = {"top_hat"}
 LYING = {"cat_ears"}             # printed on its front
+ON_BACK = {"hunter_cap"}         # printed on its flat back
 
 
 SPLIT = {"tuft"}
@@ -416,6 +593,8 @@ def print_pose(name, m):
     """From the hat frame to how it lies on the bed."""
     if name in LYING:
         return m.rotate([-90, 0, 0])
+    if name in ON_BACK:
+        return m.rotate([90, 0, 0])
     return m.rotate([180, 0, 0]) if name in UPSIDE_DOWN else m
 
 
@@ -423,6 +602,8 @@ def unpose(name, c):
     """Points as printed (n x 3) back to the hat frame."""
     if name in LYING:
         return np.c_[c[:, 0], -c[:, 2], c[:, 1]]
+    if name in ON_BACK:
+        return np.c_[c[:, 0], c[:, 2], -c[:, 1]]
     return np.c_[c[:, 0], -c[:, 1], -c[:, 2]] if name in UPSIDE_DOWN else c
 
 

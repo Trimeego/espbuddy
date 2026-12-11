@@ -13,7 +13,7 @@ struct Problem {
   bool unknown = false;  // the field does not exist, which is harmless
 };
 
-// Changes `character` as `in` says (parts, layout, palette and personality). Invalid values are skipped and
+// Changes `character` as `in` says (parts, layout, palette, personality and sound). Invalid values are skipped and
 // out-of-range numbers are limited; both are reported.
 void read_recipe(JsonObjectConst in, face::Character &character, std::vector<Problem> &problems);
 

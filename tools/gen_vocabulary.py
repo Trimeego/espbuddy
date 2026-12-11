@@ -67,7 +67,13 @@ struct Field {
 """
 for k, values in parts.items():
     out += enum(title(k), values)
-out += enum("Glyph", used("glyph")) + enum("Fx", [*used("effect"), "feathers"]) + enum("Motion", used("motion")[1:])
+# Flair that replaces a state's effect has an effect of its own name.
+flair_fx = ["feathers", "steam", "fireworks"]
+out += enum("Glyph", used("glyph")) + enum("Fx", [*used("effect"), *flair_fx]) + enum("Motion", used("motion")[1:])
+for mood in ["antenna", "orbit", "runes"]:
+    out += enum(title(mood), ["none", *dict.fromkeys(s[mood] for s in states.values() if mood in s)])
+out += ("// The effect each flair shows in place of the state's own, or none.\ninline constexpr Fx kFlairFx[] = {"
+        + ", ".join(f"Fx::{f if f in flair_fx else 'none'}" for f in parts["flair"]) + "};\n\n")
 out += enum("State", states) + enum("Gesture", v["gestures"]) + enum("Condition", v["weather"])
 
 out += "// What every part reads each frame.\n"
@@ -75,6 +81,8 @@ out += fields("Params", [(k, p["neutral"], p["min"], p["max"]) for k, p in v["pa
 layout = {k: f for section in v["layout"] for k, f in section["fields"].items()}
 out += fields("Layout", [(k, defaults["layout"][k], f["min"], f["max"]) for k, f in layout.items()])
 out += fields("Personality", [(k, defaults["personality"][k], f["min"], f["max"]) for k, f in v["personality"].items()])
+out += "// The character's voice for its sounds (lib/sound), on boards with a speaker.\n"
+out += fields("Sound", [(k, defaults["sound"][k], f["min"], f["max"]) for k, f in v["sound"].items()])
 
 out += "struct Parts {\n" + "".join(f"  {title(k)} {k} = {title(k)}::{defaults['parts'][k]};\n" for k in parts)
 out += "  bool highlight = false;\n};\n\n"
@@ -102,6 +110,7 @@ struct Character {{
   Layout layout;
   Palette palette;
   Personality personality;
+  Sound sound;
   Weather weather;
 }};
 """
@@ -133,7 +142,10 @@ struct StateInfo {
   Glyph glyph;
   float glyph_from;
   bool blinks;
-  float feathers_from;  // characters with feathers lose some from this intensity up
+  float flair_from[""" + str(len(parts['flair'])) + """];  // by Flair: its effect replaces the state's own from this intensity up
+  Antenna antenna;  // what an antenna does, from intensity 0.4
+  Orbit orbit;  // what orbiting stars do, from intensity 0.4
+  Runes runes;  // what floating runes do, from intensity 0.4
 };
 """
 for k, s in states.items():
@@ -145,7 +157,8 @@ for k, s in states.items():
     m, fx, gl = s["motion"], s.get("effect", {"type": "none", "from": 0}), s.get("glyph", {"type": "none", "from": 0})
     out += (f"    {{{f'k_{k}' if s['targets'] else 'nullptr'}, {len(s['targets'])}, Motion::{m['type']}, {number(m['amplitude'])}, "
             f"{number(m['hz'])}, Fx::{fx['type']}, {number(fx['from'])}, Glyph::{gl['type']}, {number(gl['from'])}, "
-            f"{str(s.get('blinks', True)).lower()}, {number(s.get('feathers', 2))}}},\n")
+            f"{str(s.get('blinks', True)).lower()}, {{{', '.join(number(s.get(f, 2) if f in flair_fx else 2) for f in parts['flair'])}}}, "
+            f"Antenna::{s.get('antenna', 'none')}, Orbit::{s.get('orbit', 'none')}, Runes::{s.get('runes', 'none')}}},\n")
 out += "};\n\n"
 
 names = {}
@@ -169,8 +182,9 @@ def look(c):
     l = [number(full["layout"][k]) for k in layout] + [str(full["layout"]["mono"]).lower()]
     c_ = [color(full["palette"][k]) for k in v["palette"]]
     e = [number(full["personality"][k]) for k in v["personality"]]
+    snd = [number(full["sound"][k]) for k in v["sound"]]
     w = "{{" + ", ".join(reaction(full["weather"][k]) for k in v["weather"]) + "}}"
-    return "{" + ",\n      ".join(["{" + ", ".join(x) + "}" for x in (p, l, c_, e)] + [w]) + "}"
+    return "{" + ",\n      ".join(["{" + ", ".join(x) + "}" for x in (p, l, c_, e, snd)] + [w]) + "}"
 
 
 def reaction(r):

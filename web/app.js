@@ -92,15 +92,16 @@ function who() {
     const h = s.happening, pretend = h.id === 'game:rehearsal' ? ' A rehearsal: a recorded game, fast.' : '';
     const hidden = S.games?.games?.some(g => 'game:' + g.id === h.id && g.hidden);
     const title = {before: 'A game is about to start', during: 'A game is on', after: 'The game is over'}[h.phase] ?? 'Game day';
-    return {...base, kind: 'happening', pill: 'Game day', title, detail: `${s.caption}.${pretend} Programs' faces come back when it ends.`,
-      ...(hidden && {act: ['reveal', 'Show me the score']})};
+    return {...base, kind: 'happening', pill: 'Game day', title, detail: `${s.caption}.${pretend} Programs' faces come back when it ends.${pretend ? ' A tap on the display stops it.' : ''}`,
+      ...(pretend ? {act: ['stoprehearsal', 'Stop the rehearsal']} : hidden && {act: ['reveal', 'Show me the score']})};
   }
   if (source === 'happening') {
     const h = s.happening, pass = h?.id?.startsWith('sky:'), station = h?.id === 'sky:iss' || h?.id === 'sky:rehearsal';
     const pretend = h?.id?.startsWith('sky:rehearsal') ? ` A rehearsal: a pretend ${station ? 'pass' : 'sky event'}.` : '';
     const title = station ? {before: 'The space station is coming', during: 'The space station is passing over', after: 'The space station has passed'}[h.phase] : null;
     return {...base, kind: 'happening', pill: h?.caller || s.caller || 'Happening', title: title ?? s.caption ?? `${s.caller} is on the display`,
-      detail: (station ? `${s.caption}.${pretend}` : pass ? `Something in the sky worth seeing.${pretend}` : `${s.caller ?? 'Something'} is on the display for a moment.`) + ' Programs\' faces come back when it ends.'};
+      detail: (station ? `${s.caption}.${pretend}` : pass ? `Something in the sky worth seeing.${pretend}` : `${s.caller ?? 'Something'} is on the display for a moment.`) + ' Programs\' faces come back when it ends.' + (pretend ? ' A tap on the display stops it.' : ''),
+      ...(pretend && {act: ['stoprehearsal', 'Stop the rehearsal']})};
   }
   if (source === 'show') return {...base, kind: 'show', title: 'A show is playing', detail: 'The demo reel is on the display.', act: ['stopshow', 'Stop the show']};
   if (source === 'weather') return {...base, kind: 'weather', title: `${name} is watching ${WEATHER_WORD[s.weather.conditions[0]] ?? 'the weather'}`, detail: `Nobody is using the display, so it reacts to the weather${s.weather.conditions[1] ? ` and ${WEATHER_WORD[s.weather.conditions[1]]}` : ''}.`};
@@ -200,8 +201,10 @@ const ICON = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/>',
   screen: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 20v1M15 20v1"/>', tag: '<path d="M4 4h8l8 8-8 8-8-8z"/><circle cx="8.5" cy="8.5" r="1"/>',
   orbit: '<circle cx="12" cy="12" r="3"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-25 12 12)"/><circle cx="20" cy="7.5" r="1" fill="currentColor"/>',
+  sound: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/>',
   ball: '<circle cx="12" cy="12" r="9"/><path d="M12 3c-3 3-3 15 0 18M12 3c3 3 3 15 0 18M3.5 9h17M3.5 15h17"/>',
   lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  idea: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.8.6 1.1 1.4 1.1 2.2h5c0-.8.3-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
   book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 4v16"/>', code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
 };
 const icon = n => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
@@ -272,7 +275,7 @@ function homeUpdate() {
 }
 pages.home = () => {
   const s = S.state, w = S.weather, R = S.chars[s.character], set = S.settings;
-  const steps = [['Meet the cast', '#/characters', !!store.get('met')], ['Tell it where you live, for the weather', '#/settings/weather', !!set.weather_place], ['Make a character of your own', '#/characters/new', sorted(false).length > 0]];
+  const steps = [['See what it can do', '#/ideas', !!store.get('ideas')], ['Meet the cast', '#/characters', !!store.get('met')], ['Tell it where you live, for the weather', '#/settings/weather', !!set.weather_place], ['Make a character of your own', '#/characters/new', sorted(false).length > 0]];
   const welcome = store.get('welcome') !== 'hidden' && !steps.every(x => x[2]);
   return `<div class="home">
   <section class="hero" aria-label="On the display now">
@@ -282,7 +285,7 @@ pages.home = () => {
   </section>
   <div class="stack">
    ${welcome ? `<section class="card" style="border-color:var(--acc)"><div class="head"><h2>Hello! This is ${esc(set.name)}.</h2><button class="quiet" data-do="welcome">Hide</button></div>
-    <p>It shows a face, and anything on your Wi-Fi can change how it feels. Three things to try:</p>
+    <p>It shows a face, and anything on your Wi-Fi can change how it feels. Things to try:</p>
     <ul class="checks">${steps.map(([label, to, done]) => `<li class="${done ? 'done' : ''}"><i>${done ? '✓' : ''}</i><a href="${to}">${label}</a></li>`).join('')}</ul></section>` : ''}
    ${homeUpdate()}
    <section class="card"><h2>Show a feeling</h2>
@@ -339,9 +342,55 @@ pages.character = id => {
     <section class="card"><h2>Try a feeling</h2>
      <div class="row">${['neutral', ...FEELINGS].map(k => `<button class="chip ${ui.try === k ? 'on' : ''}" data-do="try" data-v="${k}">${cap(k)}</button>`).join('')}</div>
      ${followSwitch('What you look at and try here shows on the display too. Other programs wait until you turn this off or leave.')}</section>
+    ${S.info.features?.sound ? soundsCard(id) : ''}
     <section class="card"><label class="switch"><span>Show at startup<small>The face ${esc(S.settings.name)} wakes up with.</small></span><input type="checkbox" data-do="startup" data-v="${esc(id)}" ${starts ? 'checked disabled' : ''}></label>
      <div class="row"><a class="btn" href="/lab#${esc(id)}">Open in the Character Lab</a>${c.built_in ? '' : `<button class="danger" data-do="askdelete" data-v="${esc(id)}">Delete</button>`}</div></section>
    </div></div></div>`;
+};
+
+/* a character's own recordings, on boards with a speaker */
+const SOUNDS = ['chirp', 'boop', 'sigh', 'yawn', 'purr', 'cheer', 'groan', 'gasp', 'giggle', 'alarm'];
+const SOUND_FOR = {chirp: 'Happy', boop: 'Curious', sigh: 'Sad', yawn: 'Sleepy', purr: 'Love', cheer: 'Excited', groan: 'Angry', gasp: 'Surprised', giggle: 'Smug', alarm: 'Error'};
+ui.sounds = {};
+function soundsCard(id) {
+  const have = ui.sounds[id];
+  const built = ui.builtIn?.[id] ?? [];
+  if (!have) api(`characters/${id}/sounds`).then(r => { ui.sounds[id] = r.sounds; (ui.builtIn ??= {})[id] = r.built_in ?? []; render(); }).catch(() => {});
+  return `<section class="card"><h2>Sounds</h2><p class="mute">Swap any sound for a recording of your own: a voice memo, a sound effect, up to 2 seconds. Silence at the ends is trimmed. Sounds you don't record keep ${esc(S.chars[id].name)}'s own voice.</p>
+   ${have ? SOUNDS.map(n => `<div class="row" style="align-items:center"><span style="min-width:7.5em"><b>${cap(n)}</b><br><small class="mute">${SOUND_FOR[n]}${have.includes(n) ? ' · your recording' : built.includes(n) ? ' · built-in recording' : ''}</small></span>
+    <button data-do="hearsound" data-v="${n}" data-c="${esc(id)}">Play</button>
+    <label class="btn">${have.includes(n) ? 'Replace' : 'Choose a recording'}<input type="file" accept="audio/*" hidden data-change="recording" data-v="${n}" data-c="${esc(id)}"></label>
+    ${have.includes(n) ? `<button class="quiet" data-do="unrecord" data-v="${n}" data-c="${esc(id)}">${built.includes(n) ? 'Back to the built-in one' : 'Use the voice'}</button>` : ''}</div>`).join('') : '<p class="mute">Loading…</p>'}</section>`;
+}
+// A recording, made ready for the board: mono at 16 kHz, quiet ends trimmed, at most 2 seconds, loud but not clipped.
+async function toClip(file) {
+  const ctx = new AudioContext(), decoded = await ctx.decodeAudioData(await file.arrayBuffer()).finally(() => ctx.close());
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * 16000)), 16000), src = off.createBufferSource();
+  src.buffer = decoded; src.connect(off.destination); src.start();
+  const data = (await off.startRendering()).getChannelData(0);
+  let peak = 0;
+  for (const v of data) peak = Math.max(peak, Math.abs(v));
+  if (peak < .01) throw new Error('That recording is silent.');
+  let a = 0, b = data.length;
+  while (a < b && Math.abs(data[a]) < peak * .05) a++;
+  while (b > a && Math.abs(data[b - 1]) < peak * .05) b--;
+  a = Math.max(0, a - 160); b = Math.min(data.length, b + 1600);  // a breath before, the tail after
+  const n = Math.min(b - a, 32000), fade = 320, out = new Int16Array(n), gain = 26000 / peak;
+  for (let i = 0; i < n; i++) out[i] = Math.round(data[a + i] * gain * Math.min(1, (n - i) / fade, (i + 1) / 32));
+  return out;
+}
+const SOUND_DO = {
+  hearsound: (n, el) => act(() => api('sound', {sound: n, character: el.dataset.c})),
+  recording: (v, el) => { const file = el.files?.[0], id = el.dataset.c, n = el.dataset.v; if (!file) return;
+    act(async () => {
+      const clip = await toClip(file).catch(e => { throw new Error(e.message.includes('silent') ? e.message : "That file isn't audio this browser can read."); });
+      const r = await fetch(`/api/characters/${id}/sounds/${n}`, {method: 'PUT', body: clip.buffer, headers: {'Content-Type': 'application/octet-stream'}, signal: AbortSignal.timeout(20000)});
+      if (!r.ok) throw new Error((await r.json().catch(() => null))?.error?.message ?? 'The device said no.');
+      ui.sounds[id] = [...new Set([...(ui.sounds[id] ?? []), n])]; render();
+      await api('sound', {sound: n, character: id});
+      return `${cap(n)} recorded, ${(clip.length / 16000).toFixed(1)} s. Playing it now.`;
+    }); },
+  unrecord: (n, el) => act(async () => { const id = el.dataset.c; await api(`characters/${id}/sounds/${n}`, undefined, 'DELETE'); ui.sounds[id] = ui.sounds[id].filter(x => x !== n); render(); }, 'Removed your recording.'),
 };
 
 /* the simple editor */
@@ -430,10 +479,12 @@ const PRESETS = {Highlights: {}, 'Meet the cast': {title: 'Meet the cast', step_
 const BASE = {step_ms: 1000, intensity: .9, style: 'mix', captions: 'both', title: '', shuffle: false, loop: false, speak: false, gestures: false, characters: null, states: null};
 const demo = {...BASE};
 const card = (to, title, text) => `<a class="card" href="#/${to}"><div class="head"><h3>${title}</h3>${icon('go')}</div><p class="mute small">${text}</p></a>`;
-pages.play = () => `<div class="stack"><div class="tight"><h1>Play</h1><p class="mute">Things ${esc(S.settings.name)} can do. A program's message still wins over all of them.</p></div>
+pages.play = () => `<div class="stack"><div class="tight"><h1>Play</h1><p class="mute">Things ${esc(S.settings.name)} can do. A program's message still wins over the shows.</p></div>
   <h2>Shows</h2><div class="do">
    ${card('play/demo', 'Demo reel', 'Every character and every feeling, one after another.')}
-   ${card('play/focus', 'Focus timer', 'A focused face for as long as you like, then a celebration.')}</div></div>`;
+   ${card('play/focus', 'Focus timer', 'A focused face for as long as you like, then a celebration.')}
+   ${card('play/talk', 'Conversations', 'Two to four buddies act out a scene together, for filming.')}
+   ${card('ideas', 'Ideas', 'Things to try now, and how to make them real.')}</div>${pretend()}</div>`;
 const reelBody = () => {
   const all = Object.keys(S.chars), states = Object.keys(S.catalog.states), body = {style: demo.style, step_ms: demo.step_ms, intensity: demo.intensity, captions: demo.captions};
   if (demo.title.trim()) body.title = demo.title.trim();
@@ -475,6 +526,7 @@ pages.settings = () => { const s = S.settings, w = S.weather; return `<div class
    ${row('settings/buddy', 'tag', 'Name and startup', `${esc(s.name)}.local · starts with ${esc(charName(s.default_character))}`)}
    ${row('settings/screen', 'screen', 'Screen', `Brightness ${s.brightness}% · sleeps after ${s.idle_minutes ? s.idle_minutes + ' minutes' : 'never'}`)}
    ${'buddy_mode' in s ? row('settings/life', 'faces', 'Buddy mode', s.buddy_mode ? `On · awake ${clock(s.wake_time)} to ${clock(s.bedtime)}${s.time_zone ? '' : ' · choose a place for its day'}` : 'Off · a life of its own when no program is using it') : ''}
+   ${S.info.features?.sound && 'sound' in s ? row('settings/sound', 'sound', 'Sound', s.sound ? `On · volume ${s.volume}%${s.sound_quiet ? ' · quiet at night and in focus' : ''}` : 'Off') : ''}
    ${row('settings/weather', 'sun', 'Weather and place', s.weather_place ? esc(s.weather_place) + ('time_zone' in s ? ' · ' + esc(zoneName(s.time_zone)) : '') + (s.weather ? (w.summary ? ' · ' + esc(w.summary) : '') : ' · live weather off') : 'No place chosen')}
    ${'sky' in s ? row('settings/sky', 'orbit', 'Sky', !s.sky ? 'Off · tells you when the space station passes over' : !s.weather_place ? 'On · choose a place first' : skyLine(S.sky?.passes?.[0]) ?? 'On · no passes worth going out for soon') : ''}
    ${'games_teams' in s ? row('settings/games', 'ball', 'Game day', gamesSummary()) : ''}
@@ -498,6 +550,13 @@ pages.screen = () => { const s = S.settings, idle = [[1, '1 minute'], [5, '5 min
   <label class="switch"><span>Repeated messages wake it<small>Off: a program sending the same face again changes nothing, so ${esc(s.name)} still falls asleep. On: every message wakes it and keeps it awake.</small></span><input type="checkbox" data-set="repeats_wake" ${s.repeats_wake ? 'checked' : ''}></label>
   <label>Which way up<select data-set="orientation">${[[0, 'Not turned'], [90, 'Turned 90°'], [180, 'Turned 180° (the printed case)'], [270, 'Turned 270°']].map(([v, l]) => option(v, l, s.orientation)).join('')}</select></label>
   <p class="mute small">To close its eyes at any time, swipe down on the screen with two fingers. Tap to open them.</p></section>`); };
+pages.sound = () => { const s = S.settings; return sub('Sound', `<section class="card">
+  <label class="switch"><span>Sounds<small>Chirps, sighs and cheers as its face changes. Thinking and focused faces stay silent.</small></span><input type="checkbox" data-set="sound" ${s.sound ? 'checked' : ''}></label>
+  <label>Volume<input type="range" min="0" max="100" value="${s.volume}" data-set="volume"></label><div class="ends"><span>Soft</span><span>Loud</span></div>
+  <div class="row"><button data-do="soundtest">Play a sample</button></div>
+  <label class="switch"><span>Quiet when it should be<small>Silent through buddy mode's night, in focus time, asleep and with its eyes closed.</small></span><input type="checkbox" data-set="sound_quiet" ${s.sound_quiet ? 'checked' : ''}></label>
+  <p class="mute small">Celebrations, game moments and errors play louder, at full volume.</p></section>`,
+  'Its own sounds, made on the board, from the speaker behind the left edge.'); };
 // Minutes after midnight, as people read them and as a time field holds them.
 const hhmm = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 const clock = m => new Date(2000, 0, 1, Math.floor(m / 60), m % 60).toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
@@ -712,12 +771,13 @@ pages.maker = () => sub('For makers', `
   'Tools for preparing a Buddy for someone else. They ask for the device password.');
 
 /* ---------------- routing ---------------- */
-const TABS = [['home', 'Home', 'home'], ['characters', 'Characters', 'faces'], ['play', 'Play', 'play'], ['settings', 'Settings', 'settings']];
+const TABS = [['home', 'Home', 'home'], ['characters', 'Characters', 'faces'], ['play', 'Play', 'play'], ['ideas', 'Ideas', 'idea'], ['settings', 'Settings', 'settings']];
 function route() {
   const [a = 'home', b, c] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
   if (a === 'characters') return ['characters', b ? (c === 'edit' || b === 'new' ? () => pages.edit(b) : () => pages.character(b)) : pages.characters];
-  if (a === 'play') return ['play', {demo: pages.demo, focus: pages.focus}[b] ?? pages.play];
-  if (a === 'settings') return ['settings', {buddy: pages.buddy, screen: pages.screen, weather: pages.weather, sky: pages.sky, games: pages.games, safety: pages.safety, life: pages.life, developers: pages.developers, programs: pages.developers, about: pages.about, maker: pages.maker}[b] ?? pages.settings];
+  if (a === 'play') return ['play', {demo: pages.demo, focus: pages.focus, talk: pages.talk}[b] ?? pages.play];
+  if (a === 'ideas') return ['ideas', pages.ideas];
+  if (a === 'settings') return ['settings', {buddy: pages.buddy, screen: pages.screen, weather: pages.weather, sky: pages.sky, sound: pages.sound, games: pages.games, safety: pages.safety, life: pages.life, developers: pages.developers, programs: pages.developers, about: pages.about, maker: pages.maker}[b] ?? pages.settings];
   return ['home', pages.home];
 }
 let tryStage;
@@ -776,6 +836,7 @@ const DO = {
   addteam: () => { const id = $('#team')?.value, t = ui.teams?.find(x => x.id === id); if (!t) return;
     patch({games_teams: [...S.settings.games_teams, {league: ui.league, team: id}]}, `Following the ${t.short || t.name}.`); ui.league = null; ui.teams = null; },
   dropteam: v => { const teams = S.settings.games_teams.filter((_, i) => i !== +v); patch({games_teams: teams}, 'Removed.'); },
+  stoprehearsal: () => act(async () => { await api('games/rehearse', undefined, 'DELETE'); }, 'Stopped.'),
   reveal: () => act(async () => { const r = await api('games/reveal', {}); await loadGames(); render(); return r.revealed ? 'Showing the score.' : 'Nothing is hidden now.'; }),
   teamcolors: (v, el) => { draft.recipe.team_colors = el.checked; },
   rehearsegame: v => act(async () => { await api('games/rehearse', v === 'away' ? {side: 'away'} : {}); }, 'Watch the display: about three minutes.'),
@@ -793,6 +854,7 @@ const DO = {
   stopshow: () => act(() => api('demo', undefined, 'DELETE'), 'Stopped.').then(render),
   try: v => { ui.try = v; $$('[data-do=try]').forEach(b => b.classList.toggle('on', b.dataset.v === v)); followNow(); },
   startup: v => patch({default_character: v}, `${charName(v)} will show at startup.`),
+  soundtest: () => act(async () => { await api('sound', {sound: 'chirp'}); }, 'Chirp!'),
   askdelete: v => sheet(`<h2>Delete ${esc(charName(v))}?</h2><p class="mute">It is removed for everyone, and for every program that uses it. This cannot be undone.</p><div class="row"><button class="danger" data-do="delete" data-v="${esc(v)}">Delete</button><button data-do="close">Keep it</button></div>`),
   delete: v => act(async () => { await api('characters/' + v, undefined, 'DELETE'); delete S.chars[v]; $('#sheet').close(); location.hash = '#/characters'; }, 'Deleted.'),
   close: () => $('#sheet').close(),
@@ -864,6 +926,57 @@ const DO = {
   look: () => { $('#look').hidden = true; $('#choose').hidden = false; $('#networks').onchange = () => { $('#otherlabel').hidden = $('#networks').value !== ''; }; listNetworks($('#networks'), S.wifi.network); },
 };
 
+/* ---------------- Ideas, and Play's pretend events ---------------- */
+// Words in web/ideas.json, fetched when opened, outside the app's budget. Cards needing what the board or firmware lacks are left out.
+let ideas = null, charade = '';
+const fits = i => (!i.needs || S.info.features?.[i.needs]) && (!i.setting || i.setting in S.settings);
+const named = t => esc(t.replaceAll('espbuddy.local', S.settings.name + '.local'));
+const ideaCard = i => `<section class="card idea"><h3>${esc(i.title)}</h3><p class="mute small">${esc(i.hook)}</p>
+  <div class="row">${i.buttons.map(([l], k) => `<button class="${k ? '' : 'primary'}" data-do="idea" data-v="${i.id}" data-k="${k}">${esc(l)}</button>`).join('')}</div>
+  ${i.id === 'charades' && charade ? `<details><summary>Show the answer</summary><b>${cap(charade)}</b></details>` : ''}
+  <details><summary>Make it real</summary><div class="tight"><p class="small">${named(i.real)}</p>
+  ${i.code ? `<pre id="c-${i.id}">${named(i.code)}</pre><div class="row"><button data-do="copy" data-v="c-${i.id}">Copy</button></div>` : ''}${i.link ? `<a href="${i.link[0]}">${esc(i.link[1])}</a>` : ''}</div></details></section>`;
+pages.ideas = () => {
+  store.set('ideas', 1);
+  if (!ideas) { ideas = 'loading'; fetch('/ideas.json').then(r => r.json()).then(j => { ideas = j; route()[0] === 'ideas' && render(); }, () => { ideas = null; toast("Can't reach the device."); }); }
+  return `<div class="stack"><div class="tight"><h1>Ideas</h1><p class="mute">Try one on the display now, then make it real. Each is a web request: Show the request has it, ready for your own script.</p></div>
+  ${ideas.groups?.map((g, n) => `<h2>${esc(g.title)}</h2><div class="do">${g.ideas.filter(fits).map(ideaCard).join('')}</div>${request('ideasreq' + n)}`).join('') ?? '<p class="mute">Loading…</p>'}</div>`;
+};
+const pretend = () => `<h2>Pretend</h2><section class="card"><p class="mute small">The sky and a game show over a program's face, as real ones do, until a tap on the display or Stop. The weather lasts a minute.</p><div class="row">
+  ${'sky' in S.settings ? [['', 'Space station'], ['meteors', 'Meteor shower'], ['moon', 'Eclipse of the moon'], ['sun', 'Eclipse of the sun']].map(([v, l]) => `<button data-do="rehearse"${v && ` data-v="${v}"`}>${l}</button>`).join('') : ''}
+  ${'games_teams' in S.settings ? '<button data-do="rehearsegame">A recorded game</button>' : ''}
+  ${['storm', 'snow', 'rain', 'sunny'].map(v => `<button data-do="ideaweather" data-v="${v}">${cap(v)}</button>`).join('')}<button class="quiet" data-do="stoprehearsal">Stop the rehearsal</button></div>${request('playreq')}</section>`;
+Object.assign(DO, {
+  idea: (v, el) => {
+    const [, what, said] = ideas.groups.flatMap(g => g.ideas).find(i => i.id === v).buttons[el.dataset.k];
+    if (what.do) return DO[what.do](what.v);
+    toast(said ?? 'Watch the display.');
+    act(async () => { for (const s of what) if (s.wait_ms) await sleep(s.wait_ms); else { const r = await api(s.path, s.body.state ? {...s.body, caller: APP} : s.body, s.method); if (s.path === 'settings') S.settings = r; } });
+  },
+  go: v => { location.hash = v; },
+  ideadice: () => { const r = 1 + Math.floor(Math.random() * 20);
+    act(() => api('express', {state: r > 19 ? 'excited' : r < 2 ? 'sad' : 'curious', intensity: r > 19 || r < 2 ? 1 : .7, caption: 'd20: ' + r, gesture: 'bounce', duration_ms: 15000, caller: APP}), `You rolled ${r}.`); },
+  ideacharade: () => { const state = pick(FEELINGS);
+    act(async () => { await api('express', {state, intensity: .9, duration_ms: 30000, caller: APP}); charade = state; render(); }, 'What is it feeling? Guess, then open the answer.'); },
+  // Only characters with a sky show the weather.
+  ideaweather: v => act(async () => {
+    const c = S.chars.buddy_duck_weather ?? sorted(true).find(hasSky), put = !hasSky(S.chars[S.state.character]) && c;
+    if (put) await api('express', {character: c.id});
+    await api('weather', {condition: v, duration_ms: 60000});
+    return (put ? c.name + ' is on, to show the sky. ' : '') + cap(v) + ' for a minute.';
+  }),
+});
+
+/* conversations between buddies (plans/conversations-plan.md): web/talk.js, loaded when first opened, outside the app's budget */
+let talkPage = null;
+pages.talk = () => {
+  if (!talkPage) {
+    talkPage = 'loading';
+    import('/talk.js').then(m => { talkPage = m.start({S, api, esc, back, render, route, toast, sleep, DO}); render(); }, () => { talkPage = null; toast("Can't reach the device."); });
+  }
+  return talkPage === 'loading' ? `<div class="stack">${back('play', 'Play')}<p class="mute">Loading…</p></div>` : talkPage();
+};
+Object.assign(DO, SOUND_DO);
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-do]');
   if (!el || el.matches('input[type=checkbox]') || el.disabled) return;

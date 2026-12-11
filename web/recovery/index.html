@@ -33,6 +33,12 @@
 
   <section class="card">
     <h2>Install <span class="version" id="version">the latest release</span></h2>
+    <label>Your board
+      <select id="board">
+        <option value="install.json">ESP32-S3-4848S040, the original</option>
+        <option value="install-s3-lcd-4b.json">Waveshare ESP32-S3-Touch-LCD-4B</option>
+      </select></label>
+    <p id="missing" hidden>The latest release has no firmware for this board yet.</p>
     <ol>
       <li>Use Chrome or Edge on a computer. Phones and other browsers can't reach USB devices.</li>
       <li>Connect Buddy with a USB cable that carries data, not only power.</li>
@@ -52,7 +58,7 @@
     <ul>
       <li>No port appears: try another cable or USB socket. On Windows, the board may need its USB driver.</li>
       <li>It connects but won't install: hold the <b>BOOT</b> button while plugging the cable in, then try again.</li>
-      <li>From a terminal instead: <code>git checkout <span id="tag">v1.1.1</span> && pio run -t upload</code> in a copy of
+      <li>From a terminal instead: <code>git checkout <span id="tag">v1.1.1</span> && pio run -e <span id="env">device</span> -t upload</code> in a copy of
         <a href="https://github.com/Trimeego/espbuddy">the repository</a>, with the release you want.</li>
     </ul>
   </section>
@@ -61,8 +67,22 @@
     <a href="https://github.com/Trimeego/espbuddy/releases/latest">GitHub</a>.</p>
 </main>
 <script type="module">
-  // The version the manifest names, so people know what they are installing.
-  fetch('install.json').then(r => r.json()).then(m => { document.getElementById('version').textContent = `version ${m.version}`; document.getElementById('tag').textContent = `v${m.version}`; }).catch(() => {});
+  // Each board has its own firmware: both report the same chip, so the page asks which. Installing another board's
+  // firmware leaves the display dark.
+  const button = document.querySelector('esp-web-install-button'), select = document.getElementById('board');
+  const choose = () => {
+    const manifest = select.value;
+    button.setAttribute('manifest', manifest);
+    document.getElementById('env').textContent = manifest === 'install.json' ? 'device' : 's3-lcd-4b';
+    // The version the manifest names, so people know what they are installing.
+    fetch(manifest).then(r => r.ok ? r.json() : Promise.reject()).then(m => {
+      document.getElementById('version').textContent = `version ${m.version}`;
+      document.getElementById('tag').textContent = `v${m.version}`;
+      button.hidden = false; document.getElementById('missing').hidden = true;
+    }).catch(() => { button.hidden = true; document.getElementById('missing').hidden = false; });
+  };
+  select.addEventListener('change', choose);
+  choose();
 </script>
 </body>
 </html>

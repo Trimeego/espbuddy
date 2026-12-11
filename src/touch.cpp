@@ -15,18 +15,8 @@ esp_lcd_touch_handle_t handle;
 }  // namespace
 
 bool init() {
-  i2c_master_bus_config_t bus_config = {};
-  bus_config.i2c_port = I2C_NUM_0;
-  bus_config.sda_io_num = GPIO_NUM_19;
-  bus_config.scl_io_num = GPIO_NUM_45;
-  bus_config.clk_source = I2C_CLK_SRC_DEFAULT;
-  bus_config.glitch_ignore_cnt = 7;
-  bus_config.flags.enable_internal_pullup = true;
-  i2c_master_bus_handle_t bus;
-  if (esp_err_t err = i2c_new_master_bus(&bus_config, &bus); err != ESP_OK) {
-    ESP_LOGE(kTag, "I2C bus: %s", esp_err_to_name(err));
-    return false;
-  }
+  i2c_master_bus_handle_t bus = board::i2c_bus();
+  if (!bus) return false;
 
   uint32_t address = 0;
   for (uint32_t candidate : {0x5D, 0x14}) {
@@ -55,8 +45,8 @@ bool init() {
   }
 
   esp_lcd_touch_config_t config = {};
-  config.x_max = 480;
-  config.y_max = 480;
+  config.x_max = panel::kWidth;
+  config.y_max = panel::kHeight;
   config.rst_gpio_num = GPIO_NUM_NC;
   config.int_gpio_num = GPIO_NUM_NC;
   if (esp_err_t err = esp_lcd_touch_new_i2c_gt911(io, &config, &handle); err != ESP_OK) {
@@ -73,10 +63,11 @@ int read(face::Point (&fingers)[2]) {
   esp_lcd_touch_point_data_t points[2];
   uint8_t count = 0;
   if (esp_lcd_touch_get_data(handle, points, &count, 2) != ESP_OK) return 0;
-  // The panel is turned 180 degrees from the touchscreen.
-  for (int i = 0; i < count; i++)
-    fingers[i] = {static_cast<float>(panel::kWidth - 1 - std::min<int>(points[i].x, panel::kWidth - 1)),
-                  static_cast<float>(panel::kHeight - 1 - std::min<int>(points[i].y, panel::kHeight - 1))};
+  for (int i = 0; i < count; i++) {
+    const int x = std::min<int>(points[i].x, panel::kWidth - 1), y = std::min<int>(points[i].y, panel::kHeight - 1);
+    fingers[i] = board::kBoard.touch.turned ? face::Point{static_cast<float>(panel::kWidth - 1 - x), static_cast<float>(panel::kHeight - 1 - y)}
+                                            : face::Point{static_cast<float>(x), static_cast<float>(y)};
+  }
   return count;
 }
 

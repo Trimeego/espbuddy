@@ -1,0 +1,9 @@
+# The Waveshare ESP32-S3-Touch-LCD-4B, on top of sdkconfig.defaults. Its USB-C port goes to the chip's own USB, so the
+# console, and a crash's report, go there rather than to UART pins nothing is connected to.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+
+# At most 16 received Wi-Fi packets waiting in internal memory, not 32: the speaker leaves the 4B about 9 KB less of it
+# than the original board, and two browsers loading the app at once otherwise took it down to about a kilobyte. Past
+# 16 the radio drops packets and the sender sends them again.
+CONFIG_ESP_WIFI_DYNAMIC_RX_BUFFER_NUM=16

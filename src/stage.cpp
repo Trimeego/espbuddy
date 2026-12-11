@@ -17,6 +17,7 @@
 #include "qr.h"
 #include "saved.h"
 #include "screen.h"
+#include "speaker.h"
 
 namespace stage {
 namespace {
@@ -98,7 +99,7 @@ void draw(void *) {
     std::string caption;
     std::vector<std::string> lines;
     const double t = now();
-    bool asleep, shut, to_doze = false, finished = false;
+    bool asleep, shut, muted, to_doze = false, finished = false;
     Director::Focus focus;
     std::optional<face::Sky> sky;
     // The local time for buddy mode's day, once the clock and the time zone are known.
@@ -136,8 +137,13 @@ void draw(void *) {
       director->set_clock(minute);
       director->allow_picker(!first->active() && notice.empty() && !card);
       pose = director->step(t);
+      if (const std::optional<Director::Cue> cue = director->take_cue()) {
+        const face::Sound &v = director->character().sound;  // the character's own voice
+        speaker::play(cue->sound, {v.pitch, v.timbre, v.speed, v.wobble}, cue->loud ? 100 : -1, director->character_id());
+      }
       focus = director->focus();
       asleep = director->asleep();
+      muted = director->muted();
       shut = director->shut();
       to_doze = shut && (director->shut_by_touch() || closing_to_doze);
       character = director->character();
@@ -165,6 +171,7 @@ void draw(void *) {
       face::draw(canvas, character, pose, t, quarter_turns, sky && !asleep ? &*sky : nullptr);
       face::draw_caption(canvas, character, caption);
       if (focus == Director::Focus::focusing) face::draw_focus_close(canvas, character);
+      if (muted && !asleep) face::draw_muted(canvas, character);
     } else {
       face::draw_notice(canvas, character, pose, t, lines, quarter_turns);
     }

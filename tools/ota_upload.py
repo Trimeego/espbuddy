@@ -1,6 +1,7 @@
-"""Installs firmware over Wi-Fi: pio run -t ota, or ota_upload.py <firmware.bin>.
+"""Installs firmware over Wi-Fi: pio run -t ota, or ota_upload.py <firmware.bin>. Also signs it for pio run -t upload.
 
-The firmware is signed first (tools/sign.py), because a Buddy refuses an update without the maker's signature.
+The firmware is signed first (tools/sign.py), because a Buddy refuses an update without the maker's signature. Over USB
+too: the firmware checks at startup that it carries a signature, to verify updates with, and stops if it doesn't.
 
 The device password comes from ESPBUDDY_PASSWORD or the Mac keychain (an item called "espbuddy").
 ESPBUDDY_HOST is the device's address, if it is not espbuddy.local.
@@ -15,6 +16,16 @@ import time
 try:
     Import("env")  # PlatformIO runs this file to learn about the target
     env.AddCustomTarget("ota", "$BUILD_DIR/${PROGNAME}.bin", '"$PYTHONEXE" "$PROJECT_DIR/tools/ota_upload.py" "$SOURCE"', title="Update over Wi-Fi")
+
+    def sign_for_usb(source, target, env):
+        import shutil
+        sys.path.insert(0, os.path.join(env.subst("$PROJECT_DIR"), "tools"))
+        from sign import sign
+        firmware = env.subst("$BUILD_DIR/${PROGNAME}.bin")
+        # In place, so that esptool writes the signed image; the next build makes a fresh one from the ELF.
+        shutil.move(str(sign(firmware)), firmware)
+
+    env.AddPreAction("upload", sign_for_usb)
 except NameError:
     api = f"http://{os.environ.get('ESPBUDDY_HOST', 'espbuddy.local')}/api/"
 
@@ -29,7 +40,16 @@ except NameError:
         sys.exit('No device password. To store it: security add-generic-password -a espbuddy -s espbuddy -w')
     token = base64.b64encode(password.encode()).decode()
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from manifest import ORIGINAL_BOARD, describe
     from sign import sign
+    # Another board's firmware would install and leave the display dark, so check before sending.
+    _, _, image_board = describe(open(sys.argv[1], "rb").read())
+    there = curl("info", "-m", "10")
+    if "error" in there:
+        sys.exit(there["error"]["message"])
+    device_board = there.get("board", {}).get("id", ORIGINAL_BOARD)  # firmware before boards came is the original's
+    if device_board != image_board:
+        sys.exit(f"This firmware is for the {image_board} board, but {api} is a {device_board}. Build its own environment.")
     signed = sign(sys.argv[1])
     reply = curl("update", "-H", "Content-Type: application/octet-stream", "-H", "Expect:", "--data-binary", "@" + str(signed),
                  secret=f'header = "Authorization: Bearer {token}"\n')
