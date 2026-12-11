@@ -85,6 +85,9 @@ def buddy(hat=None, shoes="duck", turn=0.0, logo=None):
     b = body()
     glass = prism(rrect(MODULE_W, MODULE_W, 3), MODULE_FRONT - 0.5, MODULE_FRONT)
     out = [("mint", b["front"]), ("mint", b["ring"]), ("mint", b["rear"]), ((60, 70, 90), glass)]
+    import model
+    if model.LCD_4B:
+        out += [("orange", model.slider_in_body(name)) for name in model.BUTTON_YS]
     out = [(c, to_world(m)) for c, m in out]
     make, top = SHOES[shoes]
     for s in (-1, 1):
@@ -100,7 +103,47 @@ def buddy(hat=None, shoes="duck", turn=0.0, logo=None):
     return out
 
 
+def render_4b():
+    """BOARD=s3-lcd-4b: the 4B body from outside, cut through its keys and its USB, and the sliders as printed.
+    Writes build/body-s3-lcd-4b-*.png and leaves preview.png alone."""
+    import model as M
+    b = M.body()
+    sliders = [M.slider_in_body(n) for n in M.BUTTON_YS]
+    looks = [picture([(c, view(m, yaw, 8)) for c, m in buddy(None, "duck")], px=4, pad=3) for yaw in (20, -60, -90)]
+    save("body-s3-lcd-4b-outside.png", row(looks, 10))
+    # the port edge straight on, from the right: the face to the left, the module and plugs left out
+    side = np.array([[0, 0, -1, 0], [-1, 0, 0, 0], [0, 1, 0, 0]], float)
+    edge = [("mint", b["front"] + b["ring"] + b["rear"])] + [("orange", s) for s in sliders]
+    save("body-s3-lcd-4b-port-edge.png", picture([(c, m.transform(side)) for c, m in edge], px=8, pad=3))
+    # the left edge straight on, with the speaker grille: the face to the right
+    left = np.array([[0, 0, 1, 0], [1, 0, 0, 0], [0, 1, 0, 0]], float)
+    save("body-s3-lcd-4b-speaker-edge.png", picture([(c, m.transform(left)) for c, m in edge[:1]], px=8, pad=3))
+
+    def cut(z, pushed=0.0, keep=M.box(18, 70, -32, 40, -99, 99)):
+        """Seen from the front, everything behind the plane at depth z, round the right edge."""
+        parts = [("mint", b["front"] + b["ring"]), ((60, 70, 90), M.module_ghost()), ("grey", M.plug_ghost())]
+        parts += [("orange", M.slider_in_body(n, pushed)) for n in M.BUTTON_YS]
+        half = M.box(-99, 99, -99, 99, -99, z)
+        return picture([(c, (m ^ half ^ keep).rotate([90, 0, 0])) for c, m in parts], px=12, pad=2)
+    save("body-s3-lcd-4b-cut-keys.png", row([cut(M.button_z()), cut(M.button_z(), M.BUTTON_GAP + M.BUTTON_TRAVEL)], 30))
+    save("body-s3-lcd-4b-cut-usb.png", cut(M.MODULE_FRONT - M.USB_Z))
+    # through the speaker's row of holes, seen from the front: the slots, and the chamber where they meet the pocket
+    save("body-s3-lcd-4b-cut-speaker.png", cut(M.MODULE_FRONT - M.GRILLE_Z, keep=M.box(-70, -18, -20, 20, -99, 99)))
+    # from above, the plane through a key's axis: the flange in its chamber, the bore, the cap's relief to the seam
+    y = M.BUTTON_YS["boot"]
+    parts = [("mint", b["front"] + b["ring"] + b["rear"]), ((60, 70, 90), M.module_ghost()), ("orange", sliders[1])]
+    keep = M.box(30, 70, -99, y, -40, 5)
+    # turned half over about X: looking down, the face toward the bottom of the picture
+    save("body-s3-lcd-4b-cut-boot-from-above.png",
+         picture([(c, (m ^ keep).rotate([180, 0, 0])) for c, m in parts], px=12, pad=2))
+    save("button-slider-print.png", row([picture([("orange", M.button_slider(n))], px=20, pad=2) for n in M.BUTTON_YS], 30))
+
+
 if __name__ == "__main__":
+    import model
+    if model.LCD_4B:
+        render_4b()
+        raise SystemExit
     # the picture at the top of the README
     looks = [("tuft", "duck"), ("party_hat", "sneaker"), ("top_hat", "duck"), ("propeller_cap", "sneaker"), ("crown", "duck"),
              ("baseball_cap", "sneaker")]

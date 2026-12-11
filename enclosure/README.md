@@ -66,6 +66,33 @@ Sources:
 - [Vendor schematic, "Lithium battery charging"](https://github.com/Figment-Sieve-Industries/esp32-4848s040-lab/blob/a5be6af18d5b9bf6c89c11b144d4eaa7bfe6d9a8/docs/vendor/schematic-2.png)
 - [Second board photo](https://homeding.github.io/boards/esp32s3/panel-4848S040.htm), from another owner
 
+## Waveshare ESP32-S3-Touch-LCD-4B body
+
+The same body also fits the Waveshare 4B with `BOARD=s3-lcd-4b`. Each of its two USB-C ports gets a slot in the right
+side. Its two side keys (PWRKEY above, then BOOT) are worked by two small captive sliders, each with a round end
+2 mm proud of the body. Small holes let the two microphones hear and show the charge LED, and a row of slots in the
+left side lets the speaker out. The measurements and their sources are in [reference/s3-lcd-4b.md](reference/s3-lcd-4b.md):
+the keys, USB-C ports and speaker were measured on the module; the mic holes and the LED are still from the drawing.
+
+```sh
+BOARD=s3-lcd-4b .venv/bin/python check.py    # adds the slider checks
+BOARD=s3-lcd-4b .venv/bin/python export.py   # writes build/body-s3-lcd-4b.3mf and build/button-slider.3mf only
+BOARD=s3-lcd-4b .venv/bin/python render.py   # writes build/body-s3-lcd-4b-*.png and build/button-slider-print.png
+```
+
+Print the sliders upright, flange down, no supports. The shorter one is PWRKEY. To assemble:
+
+1. Lay the front face down. From inside the pocket, push each slider out through its hole, round end first,
+   until its flange sits in the wider part of the hole. PWRKEY is the upper hole, nearer the top of the head.
+2. Tilt the front so its right side is lower, so the sliders rest out against their flanges. Nothing else holds them
+   out yet, and a slider that has slid in would sit in the key cap's way. Put the module in from behind. Each key cap runs down a groove in the pocket wall and stops just behind its slider.
+   The flange keeps the slider from coming out, the key cap keeps it from falling in, and the key's own spring
+   pushes it back out.
+3. Screw the back on as for the other board.
+
+If a key stays pressed once the module is in (the face won't start, or it starts in download mode), sand the
+slider's flange face a little.
+
 ## Change it
 
 ```sh

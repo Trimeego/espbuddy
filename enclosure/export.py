@@ -56,7 +56,24 @@ def write(name, objects, slot=SLOT, out=OUT):
     print(out / f"{name}.3mf")
 
 
+def export_4b():
+    """BOARD=s3-lcd-4b: the 4B's body and its two key sliders, into build/ only. Feet and hats are the same for both."""
+    out = pathlib.Path(__file__).parent / "build"
+    b = body()
+    write("body-s3-lcd-4b", [
+        ("front_s3_lcd_4b", [("shell", "mint", b["front"].rotate([0, 180, 0]) + b["ring"].rotate([0, 180, 0]))], (65, 175)),
+        ("back", [("back", "mint", b["rear"])], (184, 175)),
+        ("ankle_pin_1", [("pin", "mint", pin().rotate([-90, 0, 0]))], (110, 70)),
+        ("ankle_pin_2", [("pin", "mint", pin().rotate([-90, 0, 0]))], (135, 70))], out=out)
+    # upright, flange on the bed; each is cut to its own key's wall, so the longer one is BOOT
+    write("button-slider", [(f"slider_{name}", [("slider", "mint", button_slider(name))], (110 + 30 * i, 125))
+                            for i, name in enumerate(BUTTON_YS)], out=out)
+
+
 if __name__ == "__main__":
+    if LCD_4B:
+        export_4b()
+        raise SystemExit
     b = body()
     down = lambda m: m.rotate([0, 180, 0])             # face on the bed
     flat = pin().rotate([-90, 0, 0])                   # D-flat on the bed
