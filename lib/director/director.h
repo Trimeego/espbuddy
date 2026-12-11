@@ -4,12 +4,14 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "animator.h"
 #include "characters.h"
 #include "happening.h"
 #include "recipe.h"
+#include "sound.h"
 #include "weather.h"
 
 class Director {
@@ -110,12 +112,32 @@ class Director {
   // The id of the happening showing now, or "".
   std::string_view happening_shown() const { return showing_; }
 
+  // Sounds (plans/multi-board-plan.md, phase 4): on boards with a speaker, what the face does can be heard. A new
+  // feeling, a gesture or a celebration leaves a cue, the newest winning, and a new feeling over a gesture at the same
+  // moment; the device takes it each frame. Celebrations, game moments and errors are loud. Nothing is cued with the
+  // sound off, nor, while `quiet`, in buddy mode's night, in focus time, asleep or with the eyes closed.
+  struct Cue {
+    sound::Name sound;
+    bool loud;
+  };
+  void set_sound(bool on, bool quiet) { sound_on_ = on, sound_quiet_ = quiet; }
+  // Whether the board has a speaker. Only then does a two-finger tap mute Buddy: it stays silent, with a small muted
+  // speaker in the corner, until a tap on that speaker, mute(false) or a restart. The sound setting stays as it was.
+  void set_speaker(bool has) { speaker_ = has; }
+  void mute(bool muted) { muted_ = muted && speaker_; }
+  bool muted() const { return muted_; }
+  // A feeling's sound plays at most this often, so a busy agent's faces don't chatter. Loud ones, gestures and touches
+  // always play.
+  static constexpr double kFeelingSoundGap = 8;
+  std::optional<Cue> take_cue() { return std::exchange(cue_, std::nullopt); }
+
   // The body of GET /api/state.
   void write_state(JsonObject out, double now) const;
 
   // The pose to draw now. Call once per frame.
   face::Pose step(double now);
   const face::Character &character() const { return animator_.character(); }
+  const std::string &character_id() const { return who_; }
   std::string caption() const {
     return !reel_.scenes.empty() ? reel_.caption : asleep_ ? "" : !showing_.empty() ? happening_caption_ : shown_.caption;
   }
@@ -204,6 +226,8 @@ class Director {
     float lids = 0;                  // how far they closed them, from 0 to 1
     std::optional<face::Point> first, last;  // where one finger went down and is now, for the touch toys
     float path = 0;                          // and how far it travelled
+    std::optional<float> two_from;           // where two fingers' middle first was, up and down, and
+    float two_moved = 0;                     // how far it has moved since: little, for a two-finger tap
   } finger_;
   // Buddy mode.
   std::optional<Rhythm> buddy_;
@@ -273,6 +297,11 @@ class Director {
   bool reacting_ = false;
   std::optional<face::Point> lean_;
   bool moonstruck_ = false;
+  std::optional<Cue> cue_;
+  bool sound_on_ = true, sound_quiet_ = true, speaker_ = false, muted_ = false;
+  double last_feeling_sound_ = -1e9;
+  bool cue(std::optional<sound::Name> sound, bool loud);  // whether it will play
+  void play_gesture(face::Gesture g, double now);  // plays it, and cues its sound
   float lids_ = 0;  // catches up with the fingers
   struct {
     double since = -1;  // when the lids started sliding, or -1

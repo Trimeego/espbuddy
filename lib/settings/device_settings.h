@@ -44,6 +44,10 @@ struct Settings {
   int games_delay = 0;          // seconds the TV is behind the game: reactions wait this long
   bool games_spoilers = false;  // spoiler-free: no scores until the owner asks to see them
   bool games_wake = true;       // whether a game may wake Buddy from sleep
+  // Sounds (plans/multi-board-plan.md, phase 4), on boards with a speaker. Every board keeps them, so they survive a move.
+  bool sound = true;        // whether Buddy makes its sounds at all
+  bool sound_quiet = true;  // silent in buddy mode's night, focus time, asleep and with the eyes closed
+  int volume = 85;          // percent; loud moments (celebrations, game moments, errors) play at 100
 };
 
 // Changes the settings that `in` names. On a problem, returns it and changes nothing.

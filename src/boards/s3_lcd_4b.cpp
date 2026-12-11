@@ -2,8 +2,14 @@
 
 #ifdef BUDDY_BOARD_S3_LCD_4B
 
+#include <algorithm>
 #include <initializer_list>
+#include <mutex>
 
+#include "driver/i2s_std.h"
+#include "es8311_codec.h"
+#include "esp_codec_dev.h"
+#include "esp_codec_dev_defaults.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -37,18 +43,21 @@ bool read(i2c_master_dev_handle_t device, uint8_t reg, uint8_t *out, size_t size
   return device && i2c_master_transmit_receive(device, &reg, 1, out, size, 100) == ESP_OK;
 }
 
-// The expander: register 1 holds the outputs' levels, register 3 which pins are inputs.
+// The expander: register 1 holds the outputs' levels, register 3 which pins are inputs. The display's set-up and the
+// speaker's amplifier share its outputs from different tasks, so each change holds `pins` throughout.
 i2c_master_dev_handle_t expander, clock_chip, power_chip;
 uint8_t levels = 0xFF, inputs = 0xFF;
+std::recursive_mutex pins;
 enum Pin : uint8_t { kCs = 1 << 0, kSda = 1 << 1, kScl = 1 << 2, kAmplifier = 1 << 3, kReset = 1 << 5, kTouchInt = 1 << 6 };
 
-void set(uint8_t pins, bool high) {
-  levels = high ? (levels | pins) : (levels & ~pins);
+void set(uint8_t which, bool high) {
+  std::lock_guard hold(pins);
+  levels = high ? (levels | which) : (levels & ~which);
   write(expander, {0x01, levels});
 }
 
-void make_outputs(uint8_t pins, bool output) {
-  inputs = output ? (inputs & ~pins) : (inputs | pins);
+void make_outputs(uint8_t which, bool output) {
+  inputs = output ? (inputs & ~which) : (inputs | which);
   write(expander, {0x03, inputs});
 }
 
@@ -69,11 +78,13 @@ void write_word(bool is_data, uint8_t value) {
 }
 
 void command(std::initializer_list<uint8_t> bytes, int delay_ms = 0) {
+  std::unique_lock hold(pins);
   bool is_data = false;
   for (uint8_t b : bytes) {
     write_word(is_data, b);
     is_data = true;
   }
+  hold.unlock();
   if (delay_ms) vTaskDelay(pdMS_TO_TICKS(delay_ms));
 }
 
@@ -89,6 +100,14 @@ int64_t days_from_civil(int y, int m, int d) {
   const int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
   return era * 146097 + doe - 719468;
 }
+
+// The speaker: the ES8311 codec, fed over I2S, and an amplifier switched by the expander.
+constexpr gpio_num_t kMclk = GPIO_NUM_5, kBclk = GPIO_NUM_16, kWs = GPIO_NUM_7, kDout = GPIO_NUM_6;
+esp_codec_dev_handle_t speaker;
+esp_codec_dev_sample_info_t format;
+bool speaker_open;  // only the speaker task opens and closes it
+int volume = 85;  // the owner's ear on the 4B's own speaker: 85 for everyday sounds, 100 for emphasis
+SpeakerReport report;
 
 }  // namespace
 
@@ -195,6 +214,99 @@ Press read_power_key() {
 void power_off() {
   uint8_t config = 0;
   if (read(power_chip, 0x10, &config, 1)) write(power_chip, {0x10, static_cast<uint8_t>(config | 0x01)});
+}
+
+bool start_speaker(int rate) {
+  if (speaker) return true;
+  if (!expander) return false;
+  // Few, short DMA buffers: they live in internal memory, which is scarce. 4 x 240 samples is 60 ms of sound.
+  i2s_chan_config_t channel = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
+  channel.dma_desc_num = 4;
+  channel.dma_frame_num = 240;
+  channel.auto_clear = true;  // silence, not the last buffer again, when nothing is sent
+  i2s_chan_handle_t tx = nullptr;
+  if (esp_err_t err = i2s_new_channel(&channel, &tx, nullptr); err != ESP_OK) {
+    ESP_LOGE(kTag, "speaker: I2S: %s", esp_err_to_name(err));
+    return false;
+  }
+  i2s_std_config_t config = {
+      .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(static_cast<uint32_t>(rate)),
+      .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO),
+      .gpio_cfg = {.mclk = kMclk, .bclk = kBclk, .ws = kWs, .dout = kDout, .din = GPIO_NUM_NC},
+  };
+  i2s_channel_init_std_mode(tx, &config);
+
+  audio_codec_i2s_cfg_t i2s = {};
+  i2s.port = I2S_NUM_0;
+  i2s.tx_handle = tx;
+  audio_codec_i2c_cfg_t i2c = {};
+  i2c.port = I2C_NUM_0;
+  i2c.addr = ES8311_CODEC_DEFAULT_ADDR;
+  i2c.bus_handle = i2c_bus();
+  es8311_codec_cfg_t es8311 = {};
+  es8311.ctrl_if = audio_codec_new_i2c_ctrl(&i2c);
+  es8311.gpio_if = audio_codec_new_gpio();
+  es8311.codec_mode = ESP_CODEC_DEV_WORK_MODE_DAC;
+  es8311.pa_pin = GPIO_NUM_NC;  // the amplifier is on the expander, switched here
+  es8311.use_mclk = true;
+  es8311.hw_gain = {.pa_voltage = 5.0, .codec_dac_voltage = 3.3};
+  esp_codec_dev_cfg_t device = {};
+  device.dev_type = ESP_CODEC_DEV_TYPE_OUT;
+  device.codec_if = es8311_codec_new(&es8311);
+  device.data_if = audio_codec_new_i2s_data(&i2s);
+  if (device.codec_if) speaker = esp_codec_dev_new(&device);
+  // Closing stops only the I2S channel, not the codec: the ES8311 put to sleep by a close comes back silent (its clock
+  // set-up isn't restored), and the amplifier being off is what keeps it quiet between sounds.
+  if (speaker) esp_codec_set_disable_when_closed(speaker, false);
+  format = {};
+  format.bits_per_sample = 16;
+  format.channel = 1;
+  format.sample_rate = static_cast<uint32_t>(rate);
+  // Opened once here to see that the codec answers; closed between sounds, since an open I2S channel keeps the chip
+  // out of light sleep.
+  if (!speaker || esp_codec_dev_open(speaker, &format) != ESP_CODEC_DEV_OK) {
+    ESP_LOGE(kTag, "speaker: the ES8311 doesn't answer");
+    speaker = nullptr;
+    return false;
+  }
+  esp_codec_dev_close(speaker);
+  ESP_LOGI(kTag, "speaker ready, %d Hz", rate);
+  return true;
+}
+
+void play(const int16_t *samples, size_t count) {
+  if (!speaker) return;
+  if (!speaker_open) {
+    if (const int err = esp_codec_dev_open(speaker, &format); err != ESP_CODEC_DEV_OK) {
+      report.open_failures++;
+      report.last_error = err;
+      return;
+    }
+    report.opened++;
+    esp_codec_dev_set_out_vol(speaker, volume);
+    speaker_open = true;
+    set(kAmplifier, true);  // after the codec is up, so it doesn't pop
+    // 60 ms of silence first: the amplifier takes a moment to come up, and would swallow the start of the sound.
+    static const int16_t kSilence[240] = {};
+    for (int i = 0; i < 4; i++) esp_codec_dev_write(speaker, const_cast<int16_t *>(kSilence), sizeof kSilence);
+  }
+  const int err = esp_codec_dev_write(speaker, const_cast<int16_t *>(samples), static_cast<int>(count * sizeof *samples));
+  report.writes++;
+  if (err != ESP_CODEC_DEV_OK) report.write_failures++, report.last_error = err;
+}
+
+SpeakerReport speaker_report() { return report; }
+
+void quiet() {
+  if (!speaker_open) return;
+  set(kAmplifier, false);
+  esp_codec_dev_close(speaker);
+  speaker_open = false;
+}
+
+void set_volume(int percent) {
+  volume = std::clamp(percent, 0, 100);
+  if (speaker_open) esp_codec_dev_set_out_vol(speaker, volume);
 }
 
 }  // namespace board

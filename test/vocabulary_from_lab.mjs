@@ -10,7 +10,7 @@ export const recipes = v => map(v.characters, c => ({name: c.name, blurb: c.blur
 
 const page = readFileSync(new URL('../web/reference/character-lab.html', import.meta.url), 'utf8');
 const constants = page.slice(page.indexOf('/* ---------- parameter model'), page.indexOf('/* ---------- drawing'));
-const lab = new Function(constants + 'return {base,NEUTRAL,RANGE,ST,GESTURES,EYES,PARTS,PART_NOTE,FEATHERS,STEAM,FIREWORKS,ANTENNA,ORBIT,RUNES,LAYOUT,PALETTE,WEATHER,PERS,PRESETS}')();
+const lab = new Function(constants + 'return {base,NEUTRAL,RANGE,ST,GESTURES,EYES,PARTS,PART_NOTE,FEATHERS,STEAM,FIREWORKS,ANTENNA,ORBIT,RUNES,LAYOUT,PALETTE,WEATHER,PERS,SOUND,PRESETS}')();
 const map = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v, k)]));
 
 export function fromLab() {
@@ -40,6 +40,7 @@ export function fromLab() {
     layout: lab.LAYOUT.map(([label, part, fields]) => ({label, part, fields: Object.fromEntries(fields.map(([k, min, max, step, name]) => [k, {label: name, min, max, step}]))})),
     palette: lab.PALETTE,
     personality: map(lab.PERS, ([min, max, label]) => ({label, min, max})),
+    sound: map(lab.SOUND, ([min, max, label]) => ({label, min, max})),
     weather: lab.WEATHER,
     defaults,
     characters: map(lab.PRESETS, p => ({name: p.name, blurb: p.blurb, ...map(defaults, (_, section) => changed(p, section))})),

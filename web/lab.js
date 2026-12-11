@@ -123,9 +123,9 @@ function syncControls(){
 function diff(a,b){const o={};for(const k in a){if(typeof a[k]==='object'){const d=diff(a[k],b[k]);if(Object.keys(d).length)o[k]=d}else if(a[k]!==b[k])o[k]=a[k]}return o}
 // Weather reactions differ whole, because the device replaces a condition's reaction whole.
 const wdiff=(a,b)=>Object.fromEntries(Object.keys(a).filter(k=>JSON.stringify(a[k])!==JSON.stringify(b?.[k])).map(k=>[k,a[k]]));
-function changes(){const {parts,layout,palette,personality,weather}=rec,o=diff({parts,layout,palette,personality},PRESETS[recId]),w=wdiff(weather,PRESETS[recId].weather);if(Object.keys(w).length)o.weather=w;if('team_colors' in rec&&rec.team_colors!==PRESETS[recId].team_colors)o.team_colors=rec.team_colors;return o}
+function changes(){const {parts,layout,palette,personality,sound,weather}=rec,o=diff({parts,layout,palette,personality,...(sound&&{sound})},PRESETS[recId]),w=wdiff(weather,PRESETS[recId].weather);if(Object.keys(w).length)o.weather=w;if('team_colors' in rec&&rec.team_colors!==PRESETS[recId].team_colors)o.team_colors=rec.team_colors;return o}
 const modified=()=>Object.keys(changes()).length>0;
-function recipe(){const p=PRESETS[recId];return {id:recId,name:p.name,parts:rec.parts,layout:rec.layout,palette:rec.palette,personality:rec.personality,weather:rec.weather}}
+function recipe(){const p=PRESETS[recId];return {id:recId,name:p.name,parts:rec.parts,layout:rec.layout,palette:rec.palette,personality:rec.personality,...(rec.sound&&{sound:rec.sound}),weather:rec.weather}}
 function expressMsg(){const m={character:recId,state:ui.alias||ui.state,intensity:+ui.intensity.toFixed(2)};
  if(ui.caption)m.caption=ui.caption;
  if(ui.duration){m.duration_ms=ui.duration;m.then=ui.then}

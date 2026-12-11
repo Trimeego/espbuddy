@@ -23,7 +23,7 @@ bool read_color(std::string_view text, Color &out) {
   return true;
 }
 
-// The numbers of a layout or personality.
+// The numbers of a layout, personality or sound.
 template <typename T, size_t N>
 bool read_field(const Field<T> (&fields)[N], std::string_view key, JsonVariantConst value, const std::string &path, T &out,
                 std::vector<Problem> &problems) {
@@ -99,7 +99,7 @@ bool read_number(JsonVariantConst value, const std::string &field, double min, d
 }
 
 void read_recipe(JsonObjectConst in, Character &character, std::vector<Problem> &problems) {
-  for (const char *section : {"parts", "layout", "palette", "personality", "weather"}) {
+  for (const char *section : {"parts", "layout", "palette", "personality", "sound", "weather"}) {
     const JsonVariantConst values = in[section];
     if (values.isNull()) continue;
     if (!values.is<JsonObjectConst>()) {
@@ -127,6 +127,8 @@ void read_recipe(JsonObjectConst in, Character &character, std::vector<Problem> 
         if (known) read_reaction(value, path, character.weather.reactions[static_cast<int>(condition)], problems);
       } else if (name == "personality") {
         known = read_field(kPersonalityFields, key, value, path, character.personality, problems);
+      } else if (name == "sound") {
+        known = read_field(kSoundFields, key, value, path, character.sound, problems);
       } else {
         for (const PaletteField &f : kPaletteFields)
           if (key == f.name) {
@@ -172,6 +174,8 @@ void write_recipe(const Character &c, JsonObject out) {
   }
   const JsonObject personality = out["personality"].to<JsonObject>();
   for (const auto &f : kPersonalityFields) personality[f.name] = c.personality.*f.field;
+  const JsonObject voice = out["sound"].to<JsonObject>();
+  for (const auto &f : kSoundFields) voice[f.name] = c.sound.*f.field;
   const JsonObject weather = out["weather"].to<JsonObject>();
   for (int i = 0; i < kConditions; i++) {
     const Reaction &r = c.weather.reactions[i];

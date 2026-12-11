@@ -3,6 +3,7 @@ import base64
 import gzip
 import hashlib
 import html
+import json
 import pathlib
 import re
 
@@ -28,7 +29,7 @@ app_css = (WEB / "app.css").read_text().replace("url(fonts/lab.woff2)", f"url(da
 app = re.sub(r"^import .*;$", "", (WEB / "app.js").read_text(), flags=re.M)
 parts['<link rel="stylesheet" href="app.css">'] = f"<style>\n{app_css}</style>"
 parts['<script type="module" src="app.js"></script>'] = f'<script type="module">\n{face}\n{{\n{app}}}\n</script>'
-APP_BUDGET = 60 * 1024  # compressed; docs/decisions/0004-companion-app.md
+APP_BUDGET = 64 * 1024  # compressed; docs/decisions/0004-companion-app.md (raised from 60 KB for Ideas and Sound, 2026-12-11)
 files = []  # path, type, contents, whether to compress
 
 
@@ -86,6 +87,10 @@ for name, path in (("app", "/"), ("lab", "/lab"), ("setup", "/setup")):
         packed = len(gzip.compress(page.encode(), 9))
         print(f"app: {len(page.encode()) // 1024} KB, {packed // 1024} KB compressed")
         assert packed <= APP_BUDGET, f"the app is {packed} bytes compressed, over its budget of {APP_BUDGET}"
+# The app's Ideas page fetches its words when opened, so they don't count against the app's budget.
+ideas = json.dumps(json.loads((WEB / "ideas.json").read_text()), ensure_ascii=False, separators=(",", ":"))
+(ROOT / "build/ideas.json").write_text(ideas)
+files.append(("/ideas.json", "application/json", ideas.encode(), True))
 for name in ("guide", "api"):
     text = (ROOT / f"docs/{name}.md").read_text()
     title = re.match(r"# (.*)", text)[1]

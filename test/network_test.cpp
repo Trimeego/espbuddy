@@ -148,6 +148,18 @@ void settings() {
     Settings restarted;
     CHECK(!read_settings(saved.as<JsonObjectConst>(), restarted) && !restarted.auto_update && restarted.repeats_wake);
   }
+  // Sounds: on, quiet, at 85 by default; kept across a restart.
+  CHECK(s.sound && s.sound_quiet && s.volume == 85);
+  CHECK(change(R"({"volume":101})") == "volume" && s.volume == 85);
+  CHECK(change(R"({"sound":"loud"})") == "sound" && s.sound);
+  CHECK(change(R"({"sound":false,"sound_quiet":false,"volume":40})") == "");
+  {
+    JsonDocument saved;
+    write_settings(s, saved.to<JsonObject>());
+    Settings restarted;
+    CHECK(!read_settings(saved.as<JsonObjectConst>(), restarted) && !restarted.sound && !restarted.sound_quiet && restarted.volume == 40);
+  }
+  CHECK(change(R"({"sound":true,"sound_quiet":true,"volume":85})") == "");
   CHECK(change(R"({"auto_update":true})") == "");
 
   // The sky: off by default; a minimum height, the way the screen faces, and waking.

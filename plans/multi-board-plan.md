@@ -3,7 +3,7 @@ title: "Implementation Plan: More boards, sound and voice"
 version: 0.1
 date: 2026-12-10
 source_trd: docs/espbuddy-trd.md
-status: agreed, not started
+status: in progress (phases 1–3 built; phase 4 started)
 ---
 
 # Implementation Plan: More boards, sound and voice
@@ -79,6 +79,13 @@ The design came out of an interview with the owner on 2026-12-10, and they agree
     signature to verify updates with), so `pio run -t upload` now signs first, on both boards.
   - **Still to see on the 4B:** the clock across a power cycle, the power key and that the AXP2101 owns it, a doze and
     back.
+  - **Committed 2026-12-11** (3e051f9), with the three checks above still to see.
+- **Phase 4 started, 2026-12-11. The board's own speaker comes first,** behind the left edge's grille; an external
+  speaker on the MX1.25 plug comes after, once the sounds are tuned on the small one. Order: one tone through the
+  ES8311 and the amplifier (expander pin 3, high is on), with least free internal memory and the frame rate measured
+  before and after I2S starts; then `lib/sound` on the host; then cues, the recipe's `sound`, settings and the Lab.
+  `esp_codec_dev` drives the ES8311; only the 4B's board file calls it, so the original's image keeps no audio code
+  (checked by its size and symbols).
 
 ## The two boards
 

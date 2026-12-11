@@ -99,12 +99,17 @@ void sleep_panel_controller() {
   vTaskDelay(pdMS_TO_TICKS(120));
 }
 
-// Nothing else on this board: no expander, clock chip or power key.
+// Nothing else on this board: no expander, clock chip, power key or speaker.
 void start() {}
 std::optional<std::time_t> read_clock() { return {}; }
 void set_clock(std::time_t) {}
 Press read_power_key() { return Press::none; }
 void power_off() {}
+bool start_speaker(int) { return false; }
+void play(const int16_t *, size_t) {}
+void quiet() {}
+void set_volume(int) {}
+SpeakerReport speaker_report() { return {}; }
 
 }  // namespace board
 

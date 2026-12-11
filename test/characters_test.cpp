@@ -42,6 +42,8 @@ void strict() {
       {R"({"name":"Owl","layout":{"eyeX":"left"}})", "layout.eyeX"},
       {R"({"name":"Owl","palette":{"eye":"teal"}})", "palette.eye"},
       {R"({"name":"Owl","personality":7})", "personality"},
+      {R"({"name":"Owl","sound":{"pitch":3}})", "sound.pitch"},
+      {R"({"name":"Owl","sound":"loud"})", "sound"},
       {R"({"name":"Owl","parts":{"sun":"moon"}})", "parts.sun"},
       {R"({"name":"Owl","layout":{"skySpan":500}})", "layout.skySpan"},
       {R"({"name":"Owl","palette":{"cloud":"grey"}})", "palette.cloud"},
@@ -62,6 +64,16 @@ void strict() {
   warnings.clear();
   CHECK(read(R"({"name":"Owl","color":"red","layout":{"eyeX":5,"tail":1}})", e, warnings) == "" && warnings.size() == 2);
   CHECK(e.look.layout.eye_x == 5 && e.look.layout.spacing == face::kDefaults.layout.spacing);
+  // A voice: what it leaves out is the default; every built-in character has its own.
+  CHECK(read(R"({"name":"Owl","sound":{"pitch":1.4}})", e, warnings) == "");
+  CHECK(e.look.sound.pitch == 1.4f && e.look.sound.timbre == face::kDefaults.sound.timbre);
+  int voiced = 0;
+  for (const face::BuiltIn &b : face::kCharacters) {
+    const std::string_view id = b.id;
+    if (id == "kawaii_pet") { voiced++; CHECK(b.character.sound.pitch > 1.5f); }
+    if (id == "wizard") { voiced++; CHECK(b.character.sound.pitch < .8f); }
+  }
+  CHECK(voiced == 2);
 }
 
 void weather_reactions() {

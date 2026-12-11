@@ -81,6 +81,8 @@ out += fields("Params", [(k, p["neutral"], p["min"], p["max"]) for k, p in v["pa
 layout = {k: f for section in v["layout"] for k, f in section["fields"].items()}
 out += fields("Layout", [(k, defaults["layout"][k], f["min"], f["max"]) for k, f in layout.items()])
 out += fields("Personality", [(k, defaults["personality"][k], f["min"], f["max"]) for k, f in v["personality"].items()])
+out += "// The character's voice for its sounds (lib/sound), on boards with a speaker.\n"
+out += fields("Sound", [(k, defaults["sound"][k], f["min"], f["max"]) for k, f in v["sound"].items()])
 
 out += "struct Parts {\n" + "".join(f"  {title(k)} {k} = {title(k)}::{defaults['parts'][k]};\n" for k in parts)
 out += "  bool highlight = false;\n};\n\n"
@@ -108,6 +110,7 @@ struct Character {{
   Layout layout;
   Palette palette;
   Personality personality;
+  Sound sound;
   Weather weather;
 }};
 """
@@ -179,8 +182,9 @@ def look(c):
     l = [number(full["layout"][k]) for k in layout] + [str(full["layout"]["mono"]).lower()]
     c_ = [color(full["palette"][k]) for k in v["palette"]]
     e = [number(full["personality"][k]) for k in v["personality"]]
+    snd = [number(full["sound"][k]) for k in v["sound"]]
     w = "{{" + ", ".join(reaction(full["weather"][k]) for k in v["weather"]) + "}}"
-    return "{" + ",\n      ".join(["{" + ", ".join(x) + "}" for x in (p, l, c_, e)] + [w]) + "}"
+    return "{" + ",\n      ".join(["{" + ", ".join(x) + "}" for x in (p, l, c_, e, snd)] + [w]) + "}"
 
 
 def reaction(r):

@@ -874,34 +874,34 @@ void draw_nose(Canvas &c, const Character &ch) {
   const Nose type = ch.parts.nose;
   if (type == Nose::none) return;
   const auto &l = ch.layout;
-  const float h = eye_dims(ch, Params()).h, x = l.mouth_x, y = (l.eye_y + h / 2 + l.mouth_y - 10) / 2;
+  const float h = eye_dims(ch, Params()).h, x = l.mouth_x, y = (l.eye_y + h / 2 + l.mouth_y - 10) / 2 + l.nose_y, s = l.nose_scale;
   const Color col = ch.palette.nose;
   c.begin_path();
   if (type == Nose::button) {
-    c.ellipse(x, y, 13, 10, 0, kTau);
+    c.ellipse(x, y, 13 * s, 10 * s, 0, kTau);
   } else if (type == Nose::bulb) {
-    c.ellipse(x, y, 40, 32, 0, kTau);
+    c.ellipse(x, y, 40 * s, 32 * s, 0, kTau);
   } else if (type == Nose::snout) {
-    c.ellipse(x, y, 30, 21, 0, kTau);
+    c.ellipse(x, y, 30 * s, 21 * s, 0, kTau);
   } else {
-    c.move_to(x - 16, y - 10);
-    c.quad_to(x, y - 16, x + 16, y - 10);
-    c.quad_to(x + 4, y + 16, x, y + 16);
-    c.quad_to(x - 4, y + 16, x - 16, y - 10);
+    c.move_to(x - 16 * s, y - 10 * s);
+    c.quad_to(x, y - 16 * s, x + 16 * s, y - 10 * s);
+    c.quad_to(x + 4 * s, y + 16 * s, x, y + 16 * s);
+    c.quad_to(x - 4 * s, y + 16 * s, x - 16 * s, y - 10 * s);
   }
   c.fill(col);
   if (type == Nose::bulb) {
-    c.stroke(shade(col, .8f), 3);
+    c.stroke(shade(col, .8f), 3 * s);
     c.set_alpha(.55f);
     c.begin_path();
-    c.ellipse(x - 14, y - 12, 9, 6, 0, kTau);
+    c.ellipse(x - 14 * s, y - 12 * s, 9 * s, 6 * s, 0, kTau);
     c.fill(ch.palette.hl);
     c.set_alpha(1);
   }
   if (type == Nose::snout) {
     c.begin_path();
-    c.ellipse(x - 10, y, 5, 8, 0, kTau);
-    c.ellipse(x + 10, y, 5, 8, 0, kTau);
+    c.ellipse(x - 10 * s, y, 5 * s, 8 * s, 0, kTau);
+    c.ellipse(x + 10 * s, y, 5 * s, 8 * s, 0, kTau);
     c.fill(shade(col, .6f));
   }
 }
@@ -1267,6 +1267,34 @@ void draw_focus_close(Canvas &c, const Character &ch) {
   c.move_to(cx + arm, cy - arm);
   c.line_to(cx - arm, cy + arm);
   c.stroke(ink, 6);
+}
+
+void draw_muted(Canvas &c, const Character &ch) {
+  const Color ink = ink_on(ch);
+  const Box b = kMuteButton;
+  const float cx = b.x + b.w / 2, cy = b.y + b.h / 2, r = b.w / 2 - 6;
+  dot(c, cx, cy, r, ch.palette.bg);
+  c.begin_path();
+  c.ellipse(cx, cy, r, r, 0, kTau);
+  c.stroke(ink, 4);
+  // A speaker, struck through.
+  c.begin_path();
+  c.move_to(cx - 16, cy - 7);
+  c.line_to(cx - 8, cy - 7);
+  c.line_to(cx + 4, cy - 17);
+  c.line_to(cx + 4, cy + 17);
+  c.line_to(cx - 8, cy + 7);
+  c.line_to(cx - 16, cy + 7);
+  c.close_path();
+  c.fill(ink);
+  c.begin_path();
+  c.move_to(cx - 20, cy - 20);
+  c.line_to(cx + 20, cy + 20);
+  c.stroke(ch.palette.bg, 9);
+  c.begin_path();
+  c.move_to(cx - 20, cy - 20);
+  c.line_to(cx + 20, cy + 20);
+  c.stroke(ink, 5);
 }
 
 void draw_focus_picker(Canvas &c, const Character &ch, int quarter_turns) {

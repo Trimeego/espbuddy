@@ -11,6 +11,7 @@
 #include "live_weather.h"
 #include "game_watch.h"
 #include "sky_watch.h"
+#include "speaker.h"
 #include "self_update.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -110,6 +111,7 @@ extern "C" void app_main() {
     settimeofday(&tv, nullptr);
     ESP_LOGI("main", "time from the clock chip");
   }
+  speaker::start();
   panel::init();  // its interrupt runs on this core (0); drawing runs on the other
   const Settings settings = load_settings();
   // A device set up before the first run existed has a network, and never sees it.
@@ -118,6 +120,7 @@ extern "C" void app_main() {
   const bool ship = saved::get("ship") == "yes";
   if (ship) saved::set("ship", "");
   stage::start(characters, settings.default_character, saved::get("setup") == "done", ship);
+  stage::with_director([](Director &d, double) { d.set_speaker(board::kBoard.features.sound); });
   wifi::start(settings.name);
   // The clock, from the internet whenever the device is online, for local time and the moon. It keeps trying until it can.
   esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");

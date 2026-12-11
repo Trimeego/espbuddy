@@ -337,6 +337,14 @@
       }
     },
     {
+      "label": "Nose",
+      "part": "nose",
+      "fields": {
+        "noseY": {"label": "Y", "min": -40, "max": 40, "step": 1},
+        "noseScale": {"label": "Size", "min": 0.5, "max": 2, "step": 0.01}
+      }
+    },
+    {
       "label": "Cheeks",
       "part": "cheeks",
       "fields": {
@@ -365,12 +373,19 @@
     "blinkRate": {"label": "Blinks per cycle", "min": 0, "max": 2},
     "restless": {"label": "Saccades and glances", "min": 0, "max": 1}
   },
+  "sound": {
+    "pitch": {"label": "Higher or lower", "min": 0.5, "max": 2},
+    "timbre": {"label": "Pure to buzzy", "min": 0, "max": 1},
+    "speed": {"label": "Slower or quicker", "min": 0.5, "max": 2},
+    "wobble": {"label": "Steady to quavering", "min": 0, "max": 1}
+  },
   "weather": {"storm": "Thunderstorm", "snow": "Snow", "rain": "Rain", "fog": "Fog", "wind": "Windy", "sunny": "Sunny", "cloudy": "Cloudy", "night": "Night", "hot": "Hot", "cold": "Cold"},
   "defaults": {
     "parts": {"eye": "rounded_rect", "pupil": "none", "brow": "flat_bar", "mouth": "none", "cheeks": "none", "plate": "none", "highlight": "off", "flair": "none", "beard": "none", "nose": "none", "sun": "none", "moon": "none", "cloud": "none", "fog": "none", "wind": "none", "rain": "none", "snow": "none", "lightning": "none", "readout": "none"},
-    "layout": {"faceX": 0, "faceY": 0, "faceScale": 1, "rotation": 0, "spacing": 100, "eyeX": 0, "eyeY": -30, "eyeScale": 1, "mono": false, "browGap": 30, "browX": 8, "browScale": 1, "mouthX": 0, "mouthY": 120, "mouthScale": 1, "cheekX": 0, "cheekY": 0, "cheekScale": 1, "blushBase": 0, "skyY": 70, "skyScale": 1, "skyArc": 36, "skySpan": 180},
+    "layout": {"faceX": 0, "faceY": 0, "faceScale": 1, "rotation": 0, "spacing": 100, "eyeX": 0, "eyeY": -30, "eyeScale": 1, "mono": false, "browGap": 30, "browX": 8, "browScale": 1, "mouthX": 0, "mouthY": 120, "mouthScale": 1, "noseY": 0, "noseScale": 1, "cheekX": 0, "cheekY": 0, "cheekScale": 1, "blushBase": 0, "skyY": 70, "skyScale": 1, "skyArc": 36, "skySpan": 180},
     "palette": {"bg": "#0b0d10", "plate": "#16191e", "eye": "#3ee6c4", "pupil": "#0b0d10", "iris": "#3a7bd5", "hl": "#ffffff", "feature": "#3ee6c4", "beak": "#ffa62b", "hair": "#6b4a32", "nose": "#e8907e", "blush": "#ff6b8a", "fx": "#ffd166", "sun": "#ffd166", "moon": "#e8e4d8", "cloud": "#c9d3de", "weather": "#9fb3c8"},
     "personality": {"snappiness": 0.6, "energy": 0.7, "expressiveness": 1, "blinkRate": 1, "restless": 0.5},
+    "sound": {"pitch": 1, "timbre": 0.3, "speed": 1, "wobble": 0},
     "weather": {
       "storm": {"state": "scared", "intensity": 0.3, "gesture": "startle"},
       "snow": {
@@ -400,6 +415,7 @@
       "layout": {"eyeY": 10},
       "palette": {},
       "personality": {},
+      "sound": {"timbre": 0.6},
       "weather": {}
     },
     "energetic_sidekick": {
@@ -409,6 +425,7 @@
       "layout": {"eyeY": 10},
       "palette": {"bg": "#11141d", "eye": "#ffffff", "pupil": "#1b1f2a", "feature": "#ffb02e", "fx": "#ffb02e"},
       "personality": {"snappiness": 0.85, "energy": 1.1, "expressiveness": 1.1, "restless": 0.7},
+      "sound": {"pitch": 1.4, "speed": 1.5, "wobble": 0.1},
       "weather": {}
     },
     "stoic_veteran": {
@@ -418,6 +435,7 @@
       "layout": {"eyeY": 10},
       "palette": {"bg": "#121212", "eye": "#e8e2d0", "pupil": "#2a2622", "feature": "#c9b38a", "fx": "#c9b38a"},
       "personality": {"snappiness": 0.3, "energy": 0.35, "expressiveness": 0.75, "blinkRate": 0.6, "restless": 0.2},
+      "sound": {"pitch": 0.7, "timbre": 0.45, "speed": 0.7},
       "weather": {}
     },
     "cyber_analyst": {
@@ -427,6 +445,7 @@
       "layout": {"eyeY": 10},
       "palette": {"bg": "#07090f", "eye": "#7aa2ff", "pupil": "#0a1030", "feature": "#7aa2ff", "fx": "#ff4fd8"},
       "personality": {"snappiness": 0.9, "energy": 0.5, "expressiveness": 0.9, "restless": 0.85},
+      "sound": {"pitch": 1.15, "timbre": 0.8, "speed": 1.3},
       "weather": {}
     },
     "tactical_visor": {
@@ -436,6 +455,7 @@
       "layout": {"spacing": 110},
       "palette": {"bg": "#101215", "plate": "#040506", "eye": "#ff5a3c", "feature": "#ff5a3c"},
       "personality": {"energy": 0.5},
+      "sound": {"pitch": 0.8, "timbre": 0.9},
       "weather": {}
     },
     "friendly_companion": {
@@ -445,6 +465,7 @@
       "layout": {"blushBase": 0.25},
       "palette": {"bg": "#fff3e3", "plate": "#ffe8cc", "eye": "#ffffff", "pupil": "#2b2118", "iris": "#4a90d9", "feature": "#2b2118", "blush": "#ff8a8a", "fx": "#ff9f1c"},
       "personality": {"snappiness": 0.55, "energy": 0.8},
+      "sound": {"pitch": 1.15, "timbre": 0.05, "speed": 0.95, "wobble": 0.15},
       "weather": {}
     },
     "kawaii_pet": {
@@ -454,6 +475,7 @@
       "layout": {"spacing": 105, "eyeY": -20, "eyeScale": 1.1, "mouthY": 110, "blushBase": 0.45},
       "palette": {"bg": "#ffd8e2", "eye": "#ffffff", "pupil": "#1d1430", "iris": "#6b4bd8", "feature": "#3a2340", "blush": "#ff6f91", "fx": "#ff4f8b"},
       "personality": {"snappiness": 0.8, "energy": 1, "expressiveness": 1.15},
+      "sound": {"pitch": 1.9, "timbre": 0, "speed": 1.4, "wobble": 0.2},
       "weather": {}
     },
     "pixel_pal": {
@@ -463,6 +485,7 @@
       "layout": {"spacing": 95, "eyeY": -35, "eyeScale": 0.9, "browGap": 26},
       "palette": {"bg": "#0d1a0f", "eye": "#7dff6b", "feature": "#7dff6b", "blush": "#ffb84d", "fx": "#ffe066"},
       "personality": {"snappiness": 1, "energy": 0.6},
+      "sound": {"pitch": 1.25, "timbre": 1, "speed": 1.15},
       "weather": {}
     },
     "alley_cat": {
@@ -472,6 +495,7 @@
       "layout": {"eyeY": -25, "mouthY": 105, "cheekY": 10},
       "palette": {"bg": "#1a1424", "eye": "#f6d743", "pupil": "#1a1424", "feature": "#f0e6ff", "blush": "#f0e6ff", "fx": "#f6d743"},
       "personality": {"snappiness": 0.75, "restless": 0.8},
+      "sound": {"pitch": 0.9, "timbre": 0.4, "speed": 0.85, "wobble": 0.5},
       "weather": {}
     },
     "cyclops": {
@@ -481,6 +505,7 @@
       "layout": {"eyeY": -40, "eyeScale": 1.25, "mono": true, "mouthY": 125},
       "palette": {"bg": "#050505", "plate": "#141414", "eye": "#ffcc00", "pupil": "#ffcc00", "feature": "#ffcc00", "fx": "#ff6a00"},
       "personality": {"snappiness": 0.7, "energy": 0.6, "restless": 0.7},
+      "sound": {"pitch": 0.75, "timbre": 0.7, "speed": 0.8, "wobble": 0.2},
       "weather": {}
     },
     "buddy_duck": {
@@ -490,6 +515,7 @@
       "layout": {"spacing": 88, "eyeY": -42, "eyeScale": 0.72, "browGap": 24, "browScale": 0.8, "mouthY": 62, "mouthScale": 1.35, "cheekX": 22, "cheekY": 4, "cheekScale": 0.8, "blushBase": 0.35},
       "palette": {"bg": "#ffffff", "plate": "#f4f0e6", "eye": "#16302b", "pupil": "#0c1c19", "iris": "#1c3a34", "feature": "#16302b", "blush": "#ff9a8f", "fx": "#f2b632"},
       "personality": {"snappiness": 0.75, "energy": 1, "expressiveness": 1.1, "blinkRate": 1.1, "restless": 0.6},
+      "sound": {"pitch": 1.3, "timbre": 0.55, "speed": 1.15, "wobble": 0.1},
       "weather": {}
     },
     "buddy_duck_weather": {
@@ -499,6 +525,7 @@
       "layout": {"faceY": 44, "faceScale": 0.86, "spacing": 88, "eyeY": -42, "eyeScale": 0.72, "browGap": 24, "browScale": 0.8, "mouthY": 62, "mouthScale": 1.35, "cheekX": 22, "cheekY": 4, "cheekScale": 0.8, "blushBase": 0.35, "skyY": 62},
       "palette": {"bg": "#bfe3f7", "plate": "#f4f0e6", "eye": "#16302b", "pupil": "#0c1c19", "iris": "#1c3a34", "feature": "#16302b", "blush": "#ff9a8f", "fx": "#f2b632", "sun": "#ffc93c", "moon": "#fff3c4", "cloud": "#9fb2c6", "weather": "#4f86b8"},
       "personality": {"snappiness": 0.75, "energy": 1, "expressiveness": 1.1, "blinkRate": 1.1, "restless": 0.6},
+      "sound": {"pitch": 1.3, "timbre": 0.55, "speed": 1.15, "wobble": 0.1},
       "weather": {
         "storm": {"state": "scared", "intensity": 0.6, "gesture": "startle"},
         "snow": {
@@ -526,6 +553,7 @@
       "layout": {"eyeY": 40, "skyY": 60},
       "palette": {"moon": "#d9e2ec", "cloud": "#5d6f82", "weather": "#7fb2e5"},
       "personality": {},
+      "sound": {"timbre": 0.6},
       "weather": {
         "storm": {"state": "scared", "intensity": 0.4, "gesture": "glitch"},
         "wind": {"state": "focused", "intensity": 0.3, "motion": "scan"},
@@ -539,15 +567,17 @@
       "layout": {"spacing": 86, "eyeY": -62, "eyeScale": 0.8, "browGap": 20, "browScale": 1.15, "mouthY": 52, "mouthScale": 0.55},
       "palette": {"bg": "#120d24", "plate": "#241a45", "eye": "#f6f2e8", "pupil": "#141020", "iris": "#3f7fe0", "feature": "#eeeae0", "hair": "#b8bdc6", "blush": "#ff9fb2"},
       "personality": {"snappiness": 0.5, "energy": 0.6, "expressiveness": 1.05, "restless": 0.4},
+      "sound": {"pitch": 0.6, "timbre": 0.45, "speed": 0.65, "wobble": 0.8},
       "weather": {}
     },
     "huntsman": {
       "name": "Huntsman",
       "blurb": "A big round nose, wide eyes, and a jumpy, cheerful look. Wears the plaid hunting cap.",
       "parts": {"eye": "soft_circle", "pupil": "dot", "brow": "arched_thin", "mouth": "arc", "cheeks": "blush", "plate": "round", "highlight": "on", "nose": "bulb"},
-      "layout": {"spacing": 78, "eyeY": -40, "eyeScale": 0.95, "browGap": 24, "mouthY": 118, "mouthScale": 0.8, "blushBase": 0.35},
+      "layout": {"spacing": 78, "eyeY": -40, "eyeScale": 0.95, "browGap": 24, "mouthY": 118, "mouthScale": 0.8, "noseScale": 1.45, "blushBase": 0.35},
       "palette": {"bg": "#24331f", "plate": "#f1c6a3", "eye": "#ffffff", "pupil": "#1b1410", "feature": "#5b3a28", "nose": "#ee8c78", "blush": "#f28b85"},
       "personality": {"snappiness": 0.55, "energy": 0.55, "expressiveness": 1.1, "restless": 0.65},
+      "sound": {"pitch": 1.1, "timbre": 0.35, "speed": 1.6, "wobble": 0.1},
       "weather": {}
     }
   }

@@ -67,6 +67,20 @@ Press read_power_key();
 // Turns the board off, on boards that can: the power key turns it on again.
 void power_off();
 
+// The speaker, on boards with one: 16-bit mono samples at `rate`. start_speaker() readies it, once; play() sends
+// samples, waiting for room, with the amplifier on; quiet() turns the amplifier off between sounds. Volume 0 to 100.
+bool start_speaker(int rate);
+void play(const int16_t *samples, size_t count);
+void quiet();
+void set_volume(int percent);
+// What the speaker has done since startup, for /api/info: times opened, opens and writes that failed, and the last
+// failure's code.
+struct SpeakerReport {
+  uint32_t opened, open_failures, writes, write_failures;
+  int last_error;
+};
+SpeakerReport speaker_report();
+
 }  // namespace board
 
 #if defined(BUDDY_BOARD_S3_4848S040)

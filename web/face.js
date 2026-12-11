@@ -167,15 +167,15 @@ function drawAntenna(c,R,P,t){const L=R.layout,{h}=eyeDims(R,NEUTRAL),mode=P._an
  if(mode==='pulse'){c.globalAlpha=.25+.25*Math.sin(t*5);c.beginPath();c.arc(tx,ty,22,0,TAU);c.fill()}
  if(mode==='spark'){c.lineWidth=4;c.beginPath();for(let i=0;i<6;i++){if(Math.sin(t*14+i*2.1)<0)continue;const a=i*TAU/6+.3;c.moveTo(tx+Math.cos(a)*17,ty+Math.sin(a)*17);c.lineTo(tx+Math.cos(a)*28,ty+Math.sin(a)*28)}c.stroke()}
  c.globalAlpha=droop?.55:1;c.beginPath();c.arc(tx,ty,11,0,TAU);c.fill();c.globalAlpha=1}
-function drawNose(c,R){const t=R.parts.nose;if(!t||t==='none')return;const L=R.layout,{h}=eyeDims(R,NEUTRAL),x=L.mouthX,y=(L.eyeY+h/2+L.mouthY-10)/2,col=R.palette.nose;
+function drawNose(c,R){const t=R.parts.nose;if(!t||t==='none')return;const L=R.layout,{h}=eyeDims(R,NEUTRAL),x=L.mouthX,y=(L.eyeY+h/2+L.mouthY-10)/2+L.noseY,col=R.palette.nose,s=L.noseScale;
  c.fillStyle=col;c.beginPath();
- if(t==='button')c.ellipse(x,y,13,10,0,0,TAU);
- else if(t==='bulb')c.ellipse(x,y,40,32,0,0,TAU);
- else if(t==='snout')c.ellipse(x,y,30,21,0,0,TAU);
- else{c.moveTo(x-16,y-10);c.quadraticCurveTo(x,y-16,x+16,y-10);c.quadraticCurveTo(x+4,y+16,x,y+16);c.quadraticCurveTo(x-4,y+16,x-16,y-10)}
+ if(t==='button')c.ellipse(x,y,13*s,10*s,0,0,TAU);
+ else if(t==='bulb')c.ellipse(x,y,40*s,32*s,0,0,TAU);
+ else if(t==='snout')c.ellipse(x,y,30*s,21*s,0,0,TAU);
+ else{c.moveTo(x-16*s,y-10*s);c.quadraticCurveTo(x,y-16*s,x+16*s,y-10*s);c.quadraticCurveTo(x+4*s,y+16*s,x,y+16*s);c.quadraticCurveTo(x-4*s,y+16*s,x-16*s,y-10*s)}
  c.fill();
- if(t==='bulb'){c.strokeStyle=shade(col,.8);c.lineWidth=3;c.stroke();c.globalAlpha=.55;c.fillStyle=R.palette.hl;c.beginPath();c.ellipse(x-14,y-12,9,6,0,0,TAU);c.fill();c.globalAlpha=1}
- if(t==='snout'){c.fillStyle=shade(col,.6);c.beginPath();c.ellipse(x-10,y,5,8,0,0,TAU);c.ellipse(x+10,y,5,8,0,0,TAU);c.fill()}}
+ if(t==='bulb'){c.strokeStyle=shade(col,.8);c.lineWidth=3*s;c.stroke();c.globalAlpha=.55;c.fillStyle=R.palette.hl;c.beginPath();c.ellipse(x-14*s,y-12*s,9*s,6*s,0,0,TAU);c.fill();c.globalAlpha=1}
+ if(t==='snout'){c.fillStyle=shade(col,.6);c.beginPath();c.ellipse(x-10*s,y,5*s,8*s,0,0,TAU);c.ellipse(x+10*s,y,5*s,8*s,0,0,TAU);c.fill()}}
 function drawBeard(c,R,over){const t=R.parts.beard;if(!t||t==='none')return;const L=R.layout,mx=L.mouthX,my=L.mouthY,w=L.mono?110:L.spacing+40,col=R.palette.hair;c.fillStyle=col;c.strokeStyle=col;c.lineCap='round';
  if(!over){
   if(t==='full'||t==='wizard'){const d=t==='wizard'?200:100;c.beginPath();c.moveTo(mx-w,my-60);c.bezierCurveTo(mx-w,my+d*.5,mx-w*.45,my+d*.95,mx,my+d);c.bezierCurveTo(mx+w*.45,my+d*.95,mx+w,my+d*.5,mx+w,my-60);c.quadraticCurveTo(mx+w*.55,my-10,mx+30,my-6);c.lineTo(mx-30,my-6);c.quadraticCurveTo(mx-w*.55,my-10,mx-w,my-60);c.closePath();c.fill();

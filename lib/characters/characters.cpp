@@ -143,7 +143,7 @@ std::optional<Problem> read_character(JsonObjectConst in, CharacterEntry &out, s
     warnings.push_back(std::move(p));
   }
   // What the device itself adds to a character is fine to send back.
-  constexpr std::string_view kKnown[] = {"schema", "id", "name", "blurb", "team_colors", "parts", "layout", "palette", "personality", "weather", "built_in", "etag", "warnings"};
+  constexpr std::string_view kKnown[] = {"schema", "id", "name", "blurb", "team_colors", "parts", "layout", "palette", "personality", "sound", "weather", "built_in", "etag", "warnings"};
   for (const JsonPairConst pair : in)
     if (std::find(std::begin(kKnown), std::end(kKnown), std::string_view(pair.key().c_str())) == std::end(kKnown))
       warnings.push_back({pair.key().c_str(), "is not a known field", true});

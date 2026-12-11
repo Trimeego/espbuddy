@@ -24,7 +24,7 @@ inline constexpr Description kBoard = {
     .backlight_inverted = true,
     .i2c = {.sda = 47, .scl = 48},  // shared by the touchscreen, expander, codecs, clock, motion sensor and power chip
     .touch = {.turned = true},  // the display is turned 180 degrees by its controller, the touchscreen in software
-    .features = {.clock = true, .power_key = true},
+    .features = {.sound = true, .clock = true, .power_key = true},
 };
 
 }  // namespace board

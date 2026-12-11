@@ -28,7 +28,7 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .who svg{width:18px;height:18px;color:var(--mute)}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--acc);flex:none}.dot.off{background:var(--warn)}
 main{padding:16px 16px 28px;max-width:1080px;width:100%;margin:0 auto;outline:0}
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:7;display:grid;grid-template-columns:repeat(5,1fr);background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
 .tabs a{display:grid;justify-items:center;align-content:center;gap:2px;height:var(--tab);color:var(--mute);text-decoration:none;font:600 12.5px system-ui,sans-serif}
 .tabs a[aria-current]{color:var(--acc)}
 .tabs a[aria-current] svg{fill:var(--accbg)}
@@ -149,4 +149,5 @@ main:focus-visible{outline:none}
 .compass .chip{padding:0 8px}
 .passes{list-style:none;margin:0;padding:0;display:grid;gap:10px}
 .passes li{display:grid;gap:2px;padding-bottom:10px;border-bottom:1px solid var(--line)}.passes li:last-child{border-bottom:0;padding-bottom:0}
+.idea details a{display:inline-flex;align-items:center;min-height:44px}
 .swatch{display:inline-block;width:.8em;height:.8em;border-radius:50%;vertical-align:-.05em;box-shadow:0 0 0 1px var(--line)}

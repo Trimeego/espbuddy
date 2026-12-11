@@ -16,6 +16,7 @@
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_littlefs.h"
+#include <sys/stat.h>
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "mbedtls/base64.h"
@@ -33,6 +34,7 @@
 #include "game_watch.h"
 #include "sky_show.h"
 #include "sky_watch.h"
+#include "speaker.h"
 #include "stage.h"
 #include "touch.h"
 #include "updater.h"
@@ -151,6 +153,15 @@ esp_err_t get_info(httpd_req_t *request) {
   body["features"]["clock"] = has.clock;
   body["features"]["battery"] = has.battery;
   body["features"]["power_key"] = has.power_key;
+  if constexpr (board::kBoard.features.sound) {
+    const board::SpeakerReport r = board::speaker_report();
+    JsonObject sp = body["speaker"].to<JsonObject>();
+    sp["opened"] = r.opened;
+    sp["open_failures"] = r.open_failures;
+    sp["writes"] = r.writes;
+    sp["write_failures"] = r.write_failures;
+    sp["last_error"] = r.last_error;
+  }
   body["limits"]["request_bytes"] = kMaxBody;
   body["limits"]["saved_characters"] = Characters::kMostSaved;
   body["saved_characters"] = characters->saved();
@@ -343,6 +354,45 @@ esp_err_t post_games_rehearse(httpd_req_t *request) {
   return send(request, "200 OK", body);
 }
 
+// Plays one of Buddy's sounds, on boards with a speaker: {"sound": "chirp"}, and optionally the voice ("pitch",
+// "timbre", "speed", "wobble") and "volume" (0 to 100, for this sound only). The sound plays as the reply goes.
+esp_err_t post_sound(httpd_req_t *request) {
+  if constexpr (!board::kBoard.features.sound) return fail(request, "404 Not Found", "unsupported", "this board has no speaker", "");
+  JsonDocument options, body;
+  if (!read_body(request, options)) return ESP_OK;
+  const std::optional<sound::Name> name = sound::name_from(options["sound"] | "");
+  if (!name) return fail(request, "400 Bad Request", "invalid", "must be chirp, boop, sigh, yawn, purr, cheer, groan, gasp, giggle or alarm", "sound");
+  sound::Voice voice;
+  std::string who;
+  stage::with_director([&](Director &d, double) {
+    const face::Sound &v = d.character().sound;  // the character showing lends its voice, and its recordings
+    voice = {v.pitch, v.timbre, v.speed, v.wobble};
+    who = d.character_id();
+  });
+  // A voice asked for is the synthesized sound; otherwise a character's recording plays if it has one.
+  if (options["character"].is<const char *>()) who = options["character"].as<const char *>();
+  const bool synthesized = options["pitch"].is<float>() || options["timbre"].is<float>() || options["speed"].is<float>() || options["wobble"].is<float>();
+  voice.pitch = options["pitch"] | voice.pitch;
+  voice.timbre = options["timbre"] | voice.timbre;
+  voice.speed = options["speed"] | voice.speed;
+  voice.wobble = options["wobble"] | voice.wobble;
+  speaker::play(*name, voice, options["volume"].is<int>() ? std::clamp(options["volume"].as<int>(), 0, 100) : -1, synthesized ? "" : who);
+  body["sound"] = sound::name_of(*name);
+  return send(request, "200 OK", body);
+}
+
+// Mutes Buddy (POST) or unmutes it (DELETE), on boards with a speaker, as a two-finger tap and a tap on the muted
+// speaker do. Replies with the state.
+esp_err_t mute(httpd_req_t *request) {
+  if constexpr (!board::kBoard.features.sound) return fail(request, "404 Not Found", "unsupported", "this board has no speaker", "");
+  JsonDocument body;
+  stage::with_director([&](Director &d, double now) {
+    d.mute(request->method == HTTP_POST);
+    d.write_state(body.to<JsonObject>(), now);
+  });
+  return send(request, "200 OK", body);
+}
+
 // Stops a rehearsal, a game's or the sky's, at once.
 esp_err_t stop_rehearsal(httpd_req_t *request) {
   JsonDocument body;
@@ -478,10 +528,65 @@ esp_err_t put_character(httpd_req_t *request, const CharacterEntry *old, std::st
 
 esp_err_t delete_character(httpd_req_t *request, std::string_view id) {
   if (!characters->remove(id)) return fail(request, "500 Internal Server Error", "storage", "The character could not be deleted");
+  if constexpr (board::kBoard.features.sound)
+    for (int i = 0; i < static_cast<int>(sound::Name::count); i++) std::remove(speaker::clip_path(id, static_cast<sound::Name>(i)).c_str());
   Settings settings = load_settings();
   if (settings.default_character == id) {
     settings.default_character = Settings().default_character;
     save_settings(settings);
+  }
+  httpd_resp_set_status(request, "204 No Content");
+  return httpd_resp_send(request, nullptr, 0);
+}
+
+// A character's recordings, under /api/characters/<id>/sounds, on boards with a speaker: GET lists which sounds are
+// recorded, PUT /<sound> stores one (16-bit little-endian mono at 16 kHz, no header, at most 2 seconds) and DELETE
+// /<sound> removes it. Built-in characters can have recordings too: they aren't part of the recipe.
+esp_err_t handle_sounds(httpd_req_t *request, std::string_view id, std::string_view rest) {
+  if constexpr (!board::kBoard.features.sound) return fail(request, "404 Not Found", "unsupported", "this board has no speaker", "");
+  if (rest.empty() || rest == "/") {
+    if (request->method != HTTP_GET) return wrong_method(request);
+    JsonDocument body;
+    JsonArray recorded = body["sounds"].to<JsonArray>();
+    for (int i = 0; i < static_cast<int>(sound::Name::count); i++) {
+      const auto name = static_cast<sound::Name>(i);
+      if (FILE *f = fopen(speaker::clip_path(id, name).c_str(), "rb")) fclose(f), recorded.add(sound::name_of(name));
+    }
+    body["max_bytes"] = speaker::kClipMaxBytes;
+    body["rate"] = sound::kRate;
+    return send(request, "200 OK", body);
+  }
+  const std::optional<sound::Name> name = sound::name_from(rest.substr(1));
+  if (!name) return fail(request, "404 Not Found", "unknown_sound", "must be chirp, boop, sigh, yawn, purr, cheer, groan, gasp, giggle or alarm", "");
+  const std::string path = speaker::clip_path(id, *name);
+  if (request->method == HTTP_DELETE) {
+    std::remove(path.c_str());
+  } else if (request->method == HTTP_PUT) {
+    const size_t size = request->content_len;
+    if (size == 0 || size % 2 || size > speaker::kClipMaxBytes)
+      return fail(request, "400 Bad Request", "invalid", "must be 16-bit mono samples at 16 kHz, at most 2 seconds", "");
+    size_t total = 0, used = 0;
+    esp_littlefs_info("characters", &total, &used);
+    if (used + size + 16 * 1024 > total) return fail(request, "507 Insufficient Storage", "full", "There is no room left for recordings", "");
+    mkdir(speaker::kClipFolder, 0775);
+    const std::string draft = path + ".new";
+    FILE *f = fopen(draft.c_str(), "wb");
+    if (!f) return fail(request, "500 Internal Server Error", "storage", "The recording could not be stored", "");
+    char chunk[1024];
+    bool ok = true;
+    for (size_t at = 0; at < size && ok;) {
+      const int got = httpd_req_recv(request, chunk, std::min(sizeof chunk, size - at));
+      ok = got > 0 && fwrite(chunk, 1, got, f) == static_cast<size_t>(got);
+      at += got > 0 ? got : 0;
+    }
+    ok = fclose(f) == 0 && ok;
+    std::remove(path.c_str());
+    if (!ok || std::rename(draft.c_str(), path.c_str()) != 0) {
+      std::remove(draft.c_str());
+      return fail(request, "500 Internal Server Error", "storage", "The recording could not be stored", "");
+    }
+  } else {
+    return wrong_method(request);
   }
   httpd_resp_set_status(request, "204 No Content");
   return httpd_resp_send(request, nullptr, 0);
@@ -494,6 +599,7 @@ esp_err_t handle_character(httpd_req_t *request, std::string_view rest) {
   const bool reading = request->method == HTTP_GET, putting = request->method == HTTP_PUT;
   if (!entry && !putting) return fail(request, "404 Not Found", "unknown_character", "There is no such character");
   if (reading && what == "/image") return get_picture(request, *entry);
+  if (entry && (what == "/sounds" || what.starts_with("/sounds/"))) return handle_sounds(request, id, what.substr(7));
   if (!what.empty()) return not_found(request);
   if (reading) return send_character(request, "200 OK", *entry);
   if (!putting && request->method != HTTP_DELETE) return wrong_method(request);
@@ -754,9 +860,11 @@ esp_err_t handle(httpd_req_t *request) {
   }
   if (!allowed(request)) return fail(request, "403 Forbidden", "forbidden", "Use the device's own address");
   const std::string_view uri = request->uri, path = uri.substr(0, uri.find('?'));
-  if (request->content_len > (path == "/api/update" ? updater::kMaxSize : kMaxBody)) {
+  // A recording streams to storage, so it may be bigger than a JSON body; its handler checks its own limit.
+  const bool recording = request->method == HTTP_PUT && path.starts_with("/api/characters/") && path.find("/sounds/") != std::string_view::npos;
+  if (request->content_len > (path == "/api/update" ? updater::kMaxSize : recording ? speaker::kClipMaxBytes : kMaxBody)) {
     httpd_resp_set_hdr(request, "Connection", "close");
-    fail(request, "413 Content Too Large", "too_large", path == "/api/update" ? "Firmware may be up to 4 MB" : "The body may be up to 8 KB");
+    fail(request, "413 Content Too Large", "too_large", path == "/api/update" ? "Firmware may be up to 4 MB" : recording ? "A recording may be up to 2 seconds" : "The body may be up to 8 KB");
     // The server reads the rest so that the caller gets the reply, unless that would take long.
     return request->content_len > 8 * kMaxBody ? ESP_FAIL : ESP_OK;
   }
@@ -795,6 +903,9 @@ esp_err_t handle(httpd_req_t *request) {
       {HTTP_GET, "/api/games/teams", get_games_teams},
       {HTTP_POST, "/api/games/reveal", post_games_reveal},
       {HTTP_POST, "/api/sleep", sleep_or_wake},
+      {HTTP_POST, "/api/sound", post_sound},
+      {HTTP_POST, "/api/mute", mute},
+      {HTTP_DELETE, "/api/mute", mute},
       {HTTP_DELETE, "/api/sleep", sleep_or_wake},
       {HTTP_GET, "/api/characters", get_characters},
       {HTTP_GET, "/api/weather", get_weather},

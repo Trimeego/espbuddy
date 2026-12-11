@@ -20,7 +20,7 @@ With a real device, faces, feelings, the demo reel, weather and settings are rea
 ## 1. Goals and principles
 
 1. **The face comes first.** Every screen can see what the display shows now and who is using it.
-2. **Four places, and they do not grow.** New features arrive as cards and rows inside Home, Characters, Play and Settings.
+2. **Five places, and they do not grow.** New features arrive as cards and rows inside Home, Characters, Play, Ideas and Settings. Ideas, added 2026-12-11, shows new owners what Buddy is good for, each idea with a one-tap try.
 3. **A program's message always wins, and the app says so.** The app never pretends to hold the display. It names who has it, in plain words.
 4. **Simple first, every dial one step away.** A 10-year-old can make a character with pictures and five sliders. The Character Lab keeps every parameter for people who want them.
 5. **Nothing hidden from developers.** Each action has a "Show the request" line with the exact `curl` command. The app is just another caller.
