@@ -13,7 +13,7 @@ const StateWord *find_state(std::string_view word);
 bool set_part(Parts &parts, std::string_view part, std::string_view value);
 
 // The names of every part, in the vocabulary's order.
-inline constexpr const char *kPartNames[] = {"eye",  "pupil", "brow", "mouth", "cheeks", "plate",     "highlight", "flair",
+inline constexpr const char *kPartNames[] = {"eye",  "pupil", "brow", "mouth", "cheeks", "plate",     "highlight", "flair", "beard", "nose",
                                              "sun",  "moon",  "cloud", "fog",  "wind",   "rain",      "snow",      "lightning",
                                              "readout"};
 

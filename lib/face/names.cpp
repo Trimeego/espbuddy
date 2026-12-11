@@ -25,6 +25,8 @@ bool set_part(Parts &p, std::string_view part, std::string_view value) {
   if (part == "cheeks") return pick(kCheeksNames, value, p.cheeks);
   if (part == "plate") return pick(kPlateNames, value, p.plate);
   if (part == "flair") return pick(kFlairNames, value, p.flair);
+  if (part == "beard") return pick(kBeardNames, value, p.beard);
+  if (part == "nose") return pick(kNoseNames, value, p.nose);
   if (part == "sun") return pick(kSunNames, value, p.sun);
   if (part == "moon") return pick(kMoonNames, value, p.moon);
   if (part == "cloud") return pick(kCloudNames, value, p.cloud);

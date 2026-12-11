@@ -10,7 +10,7 @@ export const recipes = v => map(v.characters, c => ({name: c.name, blurb: c.blur
 
 const page = readFileSync(new URL('../web/reference/character-lab.html', import.meta.url), 'utf8');
 const constants = page.slice(page.indexOf('/* ---------- parameter model'), page.indexOf('/* ---------- drawing'));
-const lab = new Function(constants + 'return {base,NEUTRAL,RANGE,ST,GESTURES,EYES,PARTS,PART_NOTE,FEATHERS,LAYOUT,PALETTE,WEATHER,PERS,PRESETS}')();
+const lab = new Function(constants + 'return {base,NEUTRAL,RANGE,ST,GESTURES,EYES,PARTS,PART_NOTE,FEATHERS,STEAM,FIREWORKS,ANTENNA,ORBIT,RUNES,LAYOUT,PALETTE,WEATHER,PERS,PRESETS}')();
 const map = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v, k)]));
 
 export function fromLab() {
@@ -27,6 +27,11 @@ export function fromLab() {
       ...(s.fx && {effect: {type: s.fx[0], from: s.fx[1]}}),
       ...(s.gl && {glyph: {type: s.gl[0], from: s.gl[1]}}),
       ...(lab.FEATHERS[k] && {feathers: lab.FEATHERS[k]}),
+      ...(lab.STEAM[k] && {steam: lab.STEAM[k]}),
+      ...(lab.FIREWORKS[k] && {fireworks: lab.FIREWORKS[k]}),
+      ...(lab.ANTENNA[k] && {antenna: lab.ANTENNA[k]}),
+      ...(lab.ORBIT[k] && {orbit: lab.ORBIT[k]}),
+      ...(lab.RUNES[k] && {runes: lab.RUNES[k]}),
       ...(s.noBlink && {blinks: false}),
     })),
     gestures: lab.GESTURES,

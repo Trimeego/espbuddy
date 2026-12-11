@@ -49,7 +49,7 @@ void strict() {
       {R"({"name":"Owl","weather":{"rain":"sad"}})", "weather.rain"},
       {R"({"name":"Owl","weather":{"rain":{"state":"soggy"}}})", "weather.rain.state"},
       {R"({"name":"Owl","weather":{"rain":{"state":"sad","intensity":2}}})", "weather.rain.intensity"},
-      {R"({"name":"Owl","weather":{"hot":{"fx":"steam"}}})", "weather.hot.fx"},
+      {R"({"name":"Owl","weather":{"hot":{"fx":"smoke"}}})", "weather.hot.fx"},
       {R"({"name":"Owl","weather":{"cold":{"motion":"shiver"}}})", "weather.cold.motion"},
       {R"({"name":"Owl","weather":{"storm":{"gesture":"jump"}}})", "weather.storm.gesture"},
       {R"({"name":"Owl","weather":{"snow":{"gaze":{"x":0,"y":-3}}}})", "weather.snow.gaze.y"},

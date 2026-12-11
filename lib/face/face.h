@@ -14,6 +14,9 @@ struct Pose : Params {
   float effort = 0;  // the intensity after the character's expressiveness
   Glyph glyph = Glyph::none;
   Fx fx = Fx::none;
+  Antenna antenna = Antenna::none;  // what an antenna does, if the character has one
+  Orbit orbit = Orbit::none;  // what orbiting stars do (none: circle calmly)
+  Runes runes = Runes::none;  // what floating runes do (none: glow softly)
   uint32_t glitch = 0;  // random seed for the glitch bars; 0 draws none
 };
 

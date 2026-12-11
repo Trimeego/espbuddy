@@ -250,10 +250,18 @@ const GESTURES={nod:900,shake:900,bounce:700,wink:450,blink:220,startle:800,glan
 
 /* ---------- parts ---------- */
 const EYES={rounded_rect:{w:96,h:128,r:26},tall_oval:{w:84,h:140,r:42},wide_visor:{w:150,h:70,r:35},soft_circle:{w:120,h:120,e:1},almond:{w:124,h:88},anime:{w:112,h:132,e:1},ring:{w:124,h:124,ring:1},heavy_lid:{w:100,h:120,r:24,minLid:.3},square:{w:108,h:108,r:6},diamond:{w:118,h:132},hexagon:{w:124,h:116}};
-const PARTS={eye:Object.keys(EYES),pupil:['none','dot','iris','slit','ring'],brow:['none','flat_bar','arched_thin','thick_block','tapered_blade','chevron','pill','brush','maro','dotted'],mouth:['none','line','arc','open','tiny','cat','grille','teeth','fang','wave','pixel','equalizer','ring','beak'],cheeks:['none','blush','lines','dots','rings','stripes','whiskers'],plate:['none','round','visor'],highlight:['on','off'],flair:['none','feathers'],sun:['none','disc','rays','glow'],moon:['none','crescent','full'],cloud:['none','puffy','pill','pixel'],fog:['none','bands','haze'],wind:['none','streams','dashes'],rain:['none','streaks','drops'],snow:['none','dots','flakes'],lightning:['none','bolt'],readout:['none','in_icon','corner','thermometer']};
-const PART_NOTE={eye:'Shape and clip mask for pupil and lids',pupil:'What moves with gaze inside the eye',brow:'Optional. Reads browY, browTilt, browCurve, browAsym',mouth:'Optional. Reads open, curve, width, skew; speech drives open',cheeks:'Optional. Blush and lines appear with the blush param; markings stay on and glow with it',plate:'Optional backing shape; lids take its colour',highlight:'Specular dots on the pupil',flair:'Optional. Feathers fly off when scared or very excited',sun:'Weather. Crosses the sky from sunrise to sunset',moon:'Weather. Crosses the sky at night',cloud:'Weather. More of them as the sky clouds over',fog:'Weather. Lies along the bottom of the display',wind:'Weather. Gusts sweep across when it is windy',rain:'Weather. Falls from the clouds',snow:'Weather. Drifts down from the clouds',lightning:'Weather. Flashes now and then in a storm',readout:'Weather. Where the temperature is written'}
+const PARTS={eye:Object.keys(EYES),pupil:['none','dot','iris','slit','ring'],brow:['none','flat_bar','arched_thin','thick_block','tapered_blade','chevron','pill','brush','maro','dotted'],mouth:['none','line','arc','open','tiny','cat','grille','teeth','fang','wave','pixel','equalizer','ring','beak'],cheeks:['none','blush','lines','dots','rings','stripes','whiskers'],plate:['none','round','visor'],highlight:['on','off'],flair:['none','feathers','antenna','steam','fireworks','orbit','runes','arcane'],beard:['none','mustache','handlebar','goatee','full','wizard'],nose:['none','button','bulb','pointed','snout'],sun:['none','disc','rays','glow'],moon:['none','crescent','full'],cloud:['none','puffy','pill','pixel'],fog:['none','bands','haze'],wind:['none','streams','dashes'],rain:['none','streaks','drops'],snow:['none','dots','flakes'],lightning:['none','bolt'],readout:['none','in_icon','corner','thermometer']};
+const PART_NOTE={eye:'Shape and clip mask for pupil and lids',pupil:'What moves with gaze inside the eye',brow:'Optional. Reads browY, browTilt, browCurve, browAsym',mouth:'Optional. Reads open, curve, width, skew; speech drives open',cheeks:'Optional. Blush and lines appear with the blush param; markings stay on and glow with it',plate:'Optional backing shape; lids take its colour',highlight:'Specular dots on the pupil',flair:'Optional. Feathers fly off in a fright, an antenna reacts, steam rises in anger, fireworks burst in delight, stars orbit, runes float; arcane is runes and orbit together',beard:'Optional. Facial hair around the mouth; the mouth peeks out under a mustache',nose:'Optional. Between the eyes and the mouth, over a mustache',sun:'Weather. Crosses the sky from sunrise to sunset',moon:'Weather. Crosses the sky at night',cloud:'Weather. More of them as the sky clouds over',fog:'Weather. Lies along the bottom of the display',wind:'Weather. Gusts sweep across when it is windy',rain:'Weather. Falls from the clouds',snow:'Weather. Drifts down from the clouds',lightning:'Weather. Flashes now and then in a storm',readout:'Weather. Where the temperature is written'}
 /* the intensity at which a character with feathers starts to lose them, in place of the state's own effect */
 const FEATHERS={scared:.5,excited:.7};
+/* the same for steam, which rises from an angry character, and fireworks, which burst over a delighted one */
+const STEAM={angry:.5},FIREWORKS={excited:.8,happy:.95},FLAIR={feathers:FEATHERS,steam:STEAM,fireworks:FIREWORKS};
+/* what an antenna does in each state, from intensity 0.4: its bulb pulses, sparks, or the antenna droops */
+/* what orbiting stars do in each state, from intensity 0.4; otherwise they circle calmly */
+const ORBIT={excited:'fast',love:'fast',happy:'fast',surprised:'scatter',scared:'scatter',dizzy:'spiral',confused:'spiral',sad:'dim',bored:'dim',sleepy:'dim',sleeping:'dim'};
+/* what floating runes do in each state, from intensity 0.4; otherwise they glow softly */
+const RUNES={thinking:'bright',focused:'bright',listening:'bright',curious:'bright',surprised:'flare',excited:'flare',angry:'red',error:'red',sad:'faint',bored:'faint',sleepy:'faint',sleeping:'faint'};
+const ANTENNA={listening:'pulse',thinking:'pulse',focused:'pulse',excited:'spark',surprised:'spark',error:'spark',sad:'droop',bored:'droop',sleepy:'droop',sleeping:'droop'};
 const LAYOUT=[
  ['Face (whole display)','face',[['faceX',-120,120,1,'X'],['faceY',-120,120,1,'Y'],['faceScale',.5,1.5,.01,'Scale'],['rotation',-180,180,1,'Rotation °']]],
  ['Eyes','eye',[['spacing',40,170,1,'Spacing'],['eyeX',-100,100,1,'X'],['eyeY',-140,100,1,'Y'],['eyeScale',.5,1.8,.01,'Size']]],
@@ -261,12 +269,12 @@ const LAYOUT=[
  ['Mouth','mouth',[['mouthX',-120,120,1,'X'],['mouthY',20,200,1,'Y'],['mouthScale',.5,1.8,.01,'Size']]],
  ['Cheeks','cheeks',[['cheekX',-60,60,1,'X'],['cheekY',-50,80,1,'Y'],['cheekScale',.5,1.8,.01,'Size'],['blushBase',0,1,.01,'Resting blush']]],
  ['Sky','sky',[['skyY',20,200,1,'Height'],['skyScale',.5,1.3,.01,'Size'],['skyArc',0,120,1,'Midday rise'],['skySpan',80,220,1,'Travel']]]];
-const PALETTE={bg:'Background',plate:'Plate',eye:'Eye',pupil:'Pupil',iris:'Iris',hl:'Highlight',feature:'Brows / mouth',beak:'Beak',blush:'Blush',fx:'Effects',sun:'Sun',moon:'Moon',cloud:'Clouds',weather:'Wind, fog, rain, snow'};
+const PALETTE={bg:'Background',plate:'Plate',eye:'Eye',pupil:'Pupil',iris:'Iris',hl:'Highlight',feature:'Brows / mouth',beak:'Beak',hair:'Beard / mustache',nose:'Nose',blush:'Blush',fx:'Effects',sun:'Sun',moon:'Moon',cloud:'Clouds',weather:'Wind, fog, rain, snow'};
 /* weather conditions; the first eight are the sky's, in the order they win, then the temperature's */
 const WEATHER={storm:'Thunderstorm',snow:'Snow',rain:'Rain',fog:'Fog',wind:'Windy',sunny:'Sunny',cloudy:'Cloudy',night:'Night',hot:'Hot',cold:'Cold'};
 const PERS={snappiness:[0,1,'How fast it changes'],energy:[0,1.5,'Motion amplitude'],expressiveness:[.5,1.25,'Intensity multiplier'],blinkRate:[0,2,'Blinks per cycle'],restless:[0,1,'Saccades and glances']};
 
-const base=(o)=>({parts:{eye:'rounded_rect',pupil:'none',brow:'flat_bar',mouth:'none',cheeks:'none',plate:'none',highlight:'off',flair:'none',sun:'none',moon:'none',cloud:'none',fog:'none',wind:'none',rain:'none',snow:'none',lightning:'none',readout:'none',...o.parts},layout:{faceX:0,faceY:0,faceScale:1,rotation:0,spacing:100,eyeX:0,eyeY:-30,eyeScale:1,mono:false,browGap:30,browX:8,browScale:1,mouthX:0,mouthY:120,mouthScale:1,cheekX:0,cheekY:0,cheekScale:1,blushBase:0,skyY:70,skyScale:1,skyArc:36,skySpan:180,...o.layout},palette:{bg:'#0b0d10',plate:'#16191e',eye:'#3ee6c4',pupil:'#0b0d10',iris:'#3a7bd5',hl:'#ffffff',feature:'#3ee6c4',beak:'#ffa62b',blush:'#ff6b8a',fx:'#ffd166',sun:'#ffd166',moon:'#e8e4d8',cloud:'#c9d3de',weather:'#9fb3c8',...o.palette},personality:{snappiness:.6,energy:.7,expressiveness:1,blinkRate:1,restless:.5,...o.personality},weather:{storm:{state:'scared',intensity:.3,gesture:'startle'},snow:{state:'curious',intensity:.4,gaze:{x:0,y:-.8}},rain:{state:'sad',intensity:.2,gaze:{x:0,y:-.8}},fog:{state:'confused',intensity:.2},wind:{state:'skeptical',intensity:.3},sunny:{state:'happy',intensity:.3},cloudy:{},night:{},hot:{state:'sleepy',intensity:.3,fx:'sweat'},cold:{motion:'tremble'},...o.weather}});
+const base=(o)=>({parts:{eye:'rounded_rect',pupil:'none',brow:'flat_bar',mouth:'none',cheeks:'none',plate:'none',highlight:'off',flair:'none',beard:'none',nose:'none',sun:'none',moon:'none',cloud:'none',fog:'none',wind:'none',rain:'none',snow:'none',lightning:'none',readout:'none',...o.parts},layout:{faceX:0,faceY:0,faceScale:1,rotation:0,spacing:100,eyeX:0,eyeY:-30,eyeScale:1,mono:false,browGap:30,browX:8,browScale:1,mouthX:0,mouthY:120,mouthScale:1,cheekX:0,cheekY:0,cheekScale:1,blushBase:0,skyY:70,skyScale:1,skyArc:36,skySpan:180,...o.layout},palette:{bg:'#0b0d10',plate:'#16191e',eye:'#3ee6c4',pupil:'#0b0d10',iris:'#3a7bd5',hl:'#ffffff',feature:'#3ee6c4',beak:'#ffa62b',hair:'#6b4a32',nose:'#e8907e',blush:'#ff6b8a',fx:'#ffd166',sun:'#ffd166',moon:'#e8e4d8',cloud:'#c9d3de',weather:'#9fb3c8',...o.palette},personality:{snappiness:.6,energy:.7,expressiveness:1,blinkRate:1,restless:.5,...o.personality},weather:{storm:{state:'scared',intensity:.3,gesture:'startle'},snow:{state:'curious',intensity:.4,gaze:{x:0,y:-.8}},rain:{state:'sad',intensity:.2,gaze:{x:0,y:-.8}},fog:{state:'confused',intensity:.2},wind:{state:'skeptical',intensity:.3},sunny:{state:'happy',intensity:.3},cloudy:{},night:{},hot:{state:'sleepy',intensity:.3,fx:'sweat'},cold:{motion:'tremble'},...o.weather}});
 const PRESETS={
 classic_bot:{name:'Classic Bot',blurb:'Eyes and brows only: glowing slabs, the robot-screen default.',...base({layout:{eyeY:10}})},
 energetic_sidekick:{name:'Energetic Sidekick',blurb:'Eyes and brows only: tall eyes, big reactions.',...base({parts:{eye:'tall_oval',pupil:'dot',brow:'arched_thin',highlight:'on'},layout:{eyeY:10},palette:{bg:'#11141d',eye:'#ffffff',pupil:'#1b1f2a',feature:'#ffb02e',fx:'#ffb02e'},personality:{snappiness:.85,energy:1.1,expressiveness:1.1,restless:.7}})},
@@ -280,7 +288,9 @@ alley_cat:{name:'Alley Cat',blurb:'Hex eyes with slits, brush brows, fang and wh
 cyclops:{name:'Cyclops',blurb:'One ring eye on a round plate, grille mouth.',...base({parts:{eye:'ring',pupil:'dot',brow:'flat_bar',mouth:'grille',plate:'round'},layout:{mono:true,eyeY:-40,eyeScale:1.25,mouthY:125},palette:{bg:'#050505',plate:'#141414',eye:'#ffcc00',pupil:'#ffcc00',feature:'#ffcc00',fx:'#ff6a00'},personality:{snappiness:.7,energy:.6,restless:.7}})},
 buddy_duck:{name:'Buddy the Duck',blurb:'Orange bill, rosy cheeks, and feathers that fly off in a fright.',...base({parts:{eye:'anime',pupil:'iris',brow:'arched_thin',mouth:'beak',cheeks:'blush',plate:'round',highlight:'on',flair:'feathers'},layout:{spacing:88,eyeY:-42,eyeScale:.72,browGap:24,browScale:.8,mouthY:62,mouthScale:1.35,cheekX:22,cheekY:4,cheekScale:.8,blushBase:.35},palette:{bg:'#ffffff',plate:'#f4f0e6',eye:'#16302b',pupil:'#0c1c19',iris:'#1c3a34',hl:'#ffffff',feature:'#16302b',beak:'#ffa62b',blush:'#ff9a8f',fx:'#f2b632'},personality:{snappiness:.75,energy:1,expressiveness:1.1,blinkRate:1.1,restless:.6}})},
 buddy_duck_weather:{name:'Buddy the Weather Duck',blurb:'Buddy with the sky behind him: sun, clouds, rain, snow and the temperature in the sun.',...base({parts:{eye:'anime',pupil:'iris',brow:'arched_thin',mouth:'beak',cheeks:'blush',plate:'round',highlight:'on',flair:'feathers',sun:'rays',moon:'crescent',cloud:'puffy',fog:'bands',wind:'streams',rain:'drops',snow:'flakes',lightning:'bolt',readout:'in_icon'},layout:{faceY:44,faceScale:.86,spacing:88,eyeY:-42,eyeScale:.72,browGap:24,browScale:.8,mouthY:62,mouthScale:1.35,cheekX:22,cheekY:4,cheekScale:.8,blushBase:.35,skyY:62},palette:{bg:'#bfe3f7',plate:'#f4f0e6',eye:'#16302b',pupil:'#0c1c19',iris:'#1c3a34',hl:'#ffffff',feature:'#16302b',beak:'#ffa62b',blush:'#ff9a8f',fx:'#f2b632',sun:'#ffc93c',moon:'#fff3c4',cloud:'#9fb2c6',weather:'#4f86b8'},personality:{snappiness:.75,energy:1,expressiveness:1.1,blinkRate:1.1,restless:.6},weather:{storm:{state:'scared',intensity:.6,gesture:'startle'},snow:{state:'excited',intensity:.5,gaze:{x:0,y:-.8},gesture:'bounce'},rain:{state:'sad',intensity:.3,gaze:{x:0,y:-.8}},fog:{state:'confused',intensity:.3},wind:{state:'skeptical',intensity:.3,motion:'sway'},sunny:{state:'happy',intensity:.4},cloudy:{},night:{state:'sleepy',intensity:.25},hot:{state:'sleepy',intensity:.4,fx:'sweat'},cold:{motion:'tremble'}}})},
-classic_bot_weather:{name:'Classic Bot Weather',blurb:'Classic Bot under a pixel sky, with the temperature in the corner.',...base({parts:{sun:'disc',moon:'crescent',cloud:'pixel',fog:'bands',wind:'dashes',rain:'streaks',snow:'dots',lightning:'bolt',readout:'corner'},layout:{eyeY:40,skyY:60},palette:{cloud:'#5d6f82',weather:'#7fb2e5',moon:'#d9e2ec'},weather:{storm:{state:'scared',intensity:.4,gesture:'glitch'},rain:{state:'sad',intensity:.2,gaze:{x:0,y:-.8}},snow:{state:'curious',intensity:.4,gaze:{x:0,y:-.8}},wind:{state:'focused',intensity:.3,motion:'scan'},night:{state:'sleepy',intensity:.2},hot:{state:'sleepy',intensity:.3,fx:'sweat'},cold:{motion:'tremble'}}})}
+classic_bot_weather:{name:'Classic Bot Weather',blurb:'Classic Bot under a pixel sky, with the temperature in the corner.',...base({parts:{sun:'disc',moon:'crescent',cloud:'pixel',fog:'bands',wind:'dashes',rain:'streaks',snow:'dots',lightning:'bolt',readout:'corner'},layout:{eyeY:40,skyY:60},palette:{cloud:'#5d6f82',weather:'#7fb2e5',moon:'#d9e2ec'},weather:{storm:{state:'scared',intensity:.4,gesture:'glitch'},rain:{state:'sad',intensity:.2,gaze:{x:0,y:-.8}},snow:{state:'curious',intensity:.4,gaze:{x:0,y:-.8}},wind:{state:'focused',intensity:.3,motion:'scan'},night:{state:'sleepy',intensity:.2},hot:{state:'sleepy',intensity:.3,fx:'sweat'},cold:{motion:'tremble'}}})},
+wizard:{name:'Wizard',blurb:'A long gray beard, bushy brows, blue eyes, runes floating about him and stars circling his head.',...base({parts:{eye:'soft_circle',pupil:'iris',brow:'brush',mouth:'arc',plate:'round',highlight:'on',flair:'arcane',beard:'wizard'},layout:{spacing:86,eyeY:-62,eyeScale:.8,browGap:20,browScale:1.15,mouthY:52,mouthScale:.55},palette:{bg:'#120d24',plate:'#241a45',eye:'#f6f2e8',pupil:'#141020',iris:'#3f7fe0',feature:'#eeeae0',hair:'#b8bdc6',blush:'#ff9fb2',fx:'#ffd166'},personality:{snappiness:.5,energy:.6,expressiveness:1.05,restless:.4}})},
+huntsman:{name:'Huntsman',blurb:'A big round nose, wide eyes, and a jumpy, cheerful look. Wears the plaid hunting cap.',...base({parts:{eye:'soft_circle',pupil:'dot',brow:'arched_thin',mouth:'arc',cheeks:'blush',plate:'round',highlight:'on',nose:'bulb'},layout:{spacing:78,eyeY:-40,eyeScale:.95,browGap:24,mouthY:118,mouthScale:.8,blushBase:.35},palette:{bg:'#24331f',plate:'#f1c6a3',eye:'#ffffff',pupil:'#1b1410',feature:'#5b3a28',nose:'#ee8c78',blush:'#f28b85',fx:'#ffd166'},personality:{snappiness:.55,energy:.55,expressiveness:1.1,restless:.65}})}
 };
 const clone=o=>JSON.parse(JSON.stringify(o));
 
@@ -403,11 +413,59 @@ function feather(c,m,col,quill){c.fillStyle=col;c.beginPath();c.moveTo(m*.12,-m*
  c.bezierCurveTo(-m*.3,m*.6,-m*.5,m*.45,-m*.52,m*.24);c.lineTo(-m*.24,m*.2);c.lineTo(-m*.56,m*.02);c.bezierCurveTo(-m*.62,-m*.5,-m*.3,-m*.95,m*.12,-m*1.1);c.fill();
  c.strokeStyle=quill;c.lineWidth=m*.09;c.beginPath();c.moveTo(m*.1,-m*.7);c.quadraticCurveTo(m*.04,0,0,m*.7);c.stroke();
  c.strokeStyle=col;c.lineWidth=m*.13;c.beginPath();c.moveTo(0,m*.7);c.lineTo(-m*.1,m*1.15);c.stroke()}
+function drawOrbit(c,R,P,t){const L=R.layout,{h}=eyeDims(R,NEUTRAL),m=P._orbit,cy=Math.max(L.eyeY-h/2-100,-190),spin=t*(m==='fast'?2.4:m==='spiral'?1.6:m==='dim'?.25:.6);
+ c.fillStyle=R.palette.fx;c.globalAlpha=m==='dim'?.35:1;c.beginPath();
+ for(let i=0;i<5;i++){const a=spin+i*TAU/5,k=m==='scatter'?1.45+.1*Math.sin(t*9+i):m==='spiral'?.55+.45*Math.sin(t*3+i*.8):1,x=L.eyeX+Math.cos(a)*190*k,y=cy+Math.sin(a)*28*k,s=(m==='fast'?12:9)+4*Math.sin(a);
+  for(let j=0;j<8;j++){const r=j%2?s*.32:s,b=j*TAU/8;j?c.lineTo(x+Math.cos(b)*r,y+Math.sin(b)*r):c.moveTo(x+r,y)}c.closePath()}
+ c.fill();c.globalAlpha=1}
+function drawRunes(c,R,P,t){const L=R.layout,m=P._runes,x=Math.min(L.spacing+120,195),flare=m==='flare',s=flare?21:16;
+ const at=[[-x,L.eyeY-70],[x,L.eyeY-70],[-x,L.mouthY+30],[x,L.mouthY+30]];
+ c.strokeStyle=m==='red'?'#ff4a3d':R.palette.fx;c.lineWidth=flare?5:4;c.lineCap='round';c.lineJoin='round';
+ c.globalAlpha=m==='bright'?.6+.35*Math.sin(t*4):flare?1:m==='red'?.9:m==='faint'?.2:.45;c.beginPath();
+ at.forEach(([ax,ay],i)=>{const y=ay+6*Math.sin(t*1.3+i*1.7)+(m==='faint'?8:0),M=(dx,dy)=>c.moveTo(ax+dx*s,y+dy*s),N=(dx,dy)=>c.lineTo(ax+dx*s,y+dy*s);
+  if(i===0){M(0,-1);N(0,1);M(0,-.3);N(.7,-.9)}
+  else if(i===1){M(0,-1);N(.6,0);N(0,1);N(-.6,0);c.closePath()}
+  else if(i===2){M(0,1);N(0,-1);M(-.6,-.4);N(0,-1);N(.6,-.4)}
+  else{M(0,1);N(0,-1);M(-.6,-1);N(0,-.3);N(.6,-1)}});
+ c.stroke();c.globalAlpha=1}
+function drawAntenna(c,R,P,t){const L=R.layout,{h}=eyeDims(R,NEUTRAL),mode=P._antenna,droop=mode==='droop',bx=L.eyeX,by=L.eyeY-h/2-30,len=70,lean=droop?1.9:.12*Math.sin(t*1.7),tx=bx+Math.sin(lean)*len,ty=by-Math.cos(lean)*len,col=R.palette.fx;
+ c.lineCap='round';c.strokeStyle=R.palette.feature;c.lineWidth=6;c.beginPath();c.moveTo(bx,by);c.quadraticCurveTo(bx,by-len*.55,tx,ty);c.stroke();
+ c.fillStyle=col;c.strokeStyle=col;
+ if(mode==='pulse'){c.globalAlpha=.25+.25*Math.sin(t*5);c.beginPath();c.arc(tx,ty,22,0,TAU);c.fill()}
+ if(mode==='spark'){c.lineWidth=4;c.beginPath();for(let i=0;i<6;i++){if(Math.sin(t*14+i*2.1)<0)continue;const a=i*TAU/6+.3;c.moveTo(tx+Math.cos(a)*17,ty+Math.sin(a)*17);c.lineTo(tx+Math.cos(a)*28,ty+Math.sin(a)*28)}c.stroke()}
+ c.globalAlpha=droop?.55:1;c.beginPath();c.arc(tx,ty,11,0,TAU);c.fill();c.globalAlpha=1}
+function drawNose(c,R){const t=R.parts.nose;if(!t||t==='none')return;const L=R.layout,{h}=eyeDims(R,NEUTRAL),x=L.mouthX,y=(L.eyeY+h/2+L.mouthY-10)/2,col=R.palette.nose;
+ c.fillStyle=col;c.beginPath();
+ if(t==='button')c.ellipse(x,y,13,10,0,0,TAU);
+ else if(t==='bulb')c.ellipse(x,y,40,32,0,0,TAU);
+ else if(t==='snout')c.ellipse(x,y,30,21,0,0,TAU);
+ else{c.moveTo(x-16,y-10);c.quadraticCurveTo(x,y-16,x+16,y-10);c.quadraticCurveTo(x+4,y+16,x,y+16);c.quadraticCurveTo(x-4,y+16,x-16,y-10)}
+ c.fill();
+ if(t==='bulb'){c.strokeStyle=shade(col,.8);c.lineWidth=3;c.stroke();c.globalAlpha=.55;c.fillStyle=R.palette.hl;c.beginPath();c.ellipse(x-14,y-12,9,6,0,0,TAU);c.fill();c.globalAlpha=1}
+ if(t==='snout'){c.fillStyle=shade(col,.6);c.beginPath();c.ellipse(x-10,y,5,8,0,0,TAU);c.ellipse(x+10,y,5,8,0,0,TAU);c.fill()}}
+function drawBeard(c,R,over){const t=R.parts.beard;if(!t||t==='none')return;const L=R.layout,mx=L.mouthX,my=L.mouthY,w=L.mono?110:L.spacing+40,col=R.palette.hair;c.fillStyle=col;c.strokeStyle=col;c.lineCap='round';
+ if(!over){
+  if(t==='full'||t==='wizard'){const d=t==='wizard'?200:100;c.beginPath();c.moveTo(mx-w,my-60);c.bezierCurveTo(mx-w,my+d*.5,mx-w*.45,my+d*.95,mx,my+d);c.bezierCurveTo(mx+w*.45,my+d*.95,mx+w,my+d*.5,mx+w,my-60);c.quadraticCurveTo(mx+w*.55,my-10,mx+30,my-6);c.lineTo(mx-30,my-6);c.quadraticCurveTo(mx-w*.55,my-10,mx-w,my-60);c.closePath();c.fill();
+   if(t==='wizard'){c.strokeStyle=shade(col,.78);c.lineWidth=4;c.beginPath();for(const k of [-1,0,1]){c.moveTo(mx+k*26,my+44);c.quadraticCurveTo(mx+k*30,my+110,mx+k*12,my+170)}c.stroke()}}
+  else if(t==='goatee'){c.beginPath();c.moveTo(mx-18,my+22);c.quadraticCurveTo(mx,my+16,mx+18,my+22);c.quadraticCurveTo(mx+15,my+50,mx,my+68);c.quadraticCurveTo(mx-15,my+50,mx-18,my+22);c.closePath();c.fill()}
+  return}
+ if(t==='goatee')return;
+ c.beginPath();
+ for(const s of [-1,1]){c.moveTo(mx,my-22);
+  if(t==='wizard'){c.bezierCurveTo(mx+s*28,my-34,mx+s*64,my-20,mx+s*70,my+26);c.bezierCurveTo(mx+s*50,my,mx+s*24,my-4,mx,my-12)}
+  else{c.bezierCurveTo(mx+s*26,my-34,mx+s*56,my-22,mx+s*62,my-2);c.bezierCurveTo(mx+s*44,my-10,mx+s*22,my-6,mx,my-12)}
+  c.closePath()}
+ c.fill();c.strokeStyle=shade(col,.78);c.lineWidth=3;c.stroke();c.strokeStyle=col;
+ if(t==='handlebar'){c.lineWidth=6;c.beginPath();for(const s of [-1,1]){c.moveTo(mx+s*60,my-4);c.quadraticCurveTo(mx+s*80,my-10,mx+s*76,my-28);c.quadraticCurveTo(mx+s*72,my-36,mx+s*64,my-30)}c.stroke()}}
 function fxAnchor(R){const L=R.layout,{h}=eyeDims(R,NEUTRAL);return [L.eyeX+(L.mono?125:L.spacing+70),L.eyeY-h/2-70]}
 function drawFx(c,R,P,t){const fx=P._fx;if(!fx)return;const L=R.layout,col=R.palette.fx,{h}=eyeDims(R,NEUTRAL),[ax,ay]=fxAnchor(R);
  c.fillStyle=col;c.strokeStyle=col;c.lineCap='round';c.textAlign='center';
  if(fx==='feathers'){for(let i=0;i<7;i++){const p=(t*(.3+i%3*.05)+i*.381)%1,s=i%2?1:-1,out=Math.min(1,p*5),x=L.eyeX+s*(L.mono?150:L.spacing+50+out*(24+i%3*14))+Math.sin(p*9+i)*12,y=L.eyeY-95-i%3*22-out*18+p*p*250+p*60;
   c.save();c.globalAlpha=Math.min(1,p*12,(1-p)*3);c.translate(x,y);c.rotate(s*.7+Math.sin(p*9+i+.8)*.75);feather(c,17+i%3*4,col,shade(R.palette.bg,.8));c.restore()}c.globalAlpha=1}
+ else if(fx==='steam'){c.fillStyle='#dfe5ec';for(let i=0;i<6;i++){const s=i%2?1:-1,p=(t*.8+i/6)%1;c.globalAlpha=.75*(1-p)*Math.min(1,p*6);c.beginPath();c.arc(L.eyeX+s*((L.mono?70:L.spacing+30)+p*34),L.eyeY-h/2-24-p*96,9+p*15,0,TAU);c.fill()}c.globalAlpha=1}
+ else if(fx==='fireworks'){const cols=[col,R.palette.blush,R.palette.eye],fy=Math.max(ay,-135),at=[[L.eyeX-(L.mono?120:L.spacing+60),fy+10],[L.eyeX+20,fy-25],[ax+10,fy+40]];c.lineWidth=4;
+  for(let i=0;i<3;i++){const p=(t*.6+i/3)%1,r=14+56*(1-(1-p)*(1-p)),[x,y]=at[i];c.globalAlpha=Math.min(1,(1-p)*2.5);c.strokeStyle=cols[i];c.beginPath();
+   for(let j=0;j<8;j++){const a=j*TAU/8+i;c.moveTo(x+Math.cos(a)*r*.55,y+Math.sin(a)*r*.55);c.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r)}c.stroke()}c.globalAlpha=1}
  else if(fx==='sparkle'){[[ax,ay],[2*L.eyeX-ax-6,ay+36],[ax+26,ay+150]].forEach(([x,y],i)=>star(c,x,y,8+7*(.5+.5*Math.sin(t*4+i*2))))}
  else if(fx==='hearts'){for(let i=0;i<3;i++){const p=(t*.5+i/3)%1;c.globalAlpha=1-p;heart(c,ax-14+i*16+Math.sin(p*TAU+i)*10,ay+50-p*90,24)}c.globalAlpha=1}
  else if(fx==='tear'){const p=(t*.7)%1,x=L.eyeX+(L.mono?-40:-L.spacing+16);c.fillStyle='#6cc4ff';c.globalAlpha=1-p*.6;drop(c,x,L.eyeY+h/2+10+p*90,9);c.globalAlpha=1}
@@ -509,9 +567,12 @@ function drawFace(c,S,R,P,t,o={}){const pal=R.palette,L=R.layout,pt=R.parts;
  c.save();c.translate(L.faceX+P.headX,L.faceY+P.headY);c.rotate(P.headRot*Math.PI/180);c.scale(L.faceScale,L.faceScale);
  if(pt.plate==='visor'){const hw=L.spacing+125;c.fillStyle=pal.plate;rr(c,L.eyeX-hw,L.eyeY-100,2*hw,200,100);c.fill()}
  const lidC=pt.plate==='none'?pal.bg:pal.plate,mouthBg=pt.plate==='round'?pal.plate:pal.bg;
+ if(pt.flair==='antenna')drawAntenna(c,R,P,t);
+ if(pt.flair==='runes'||pt.flair==='arcane')drawRunes(c,R,P,t);
+ if(pt.flair==='orbit'||pt.flair==='arcane')drawOrbit(c,R,P,t);
  drawCheeks(c,R,P);
  for(const s of (L.mono?[0]:[-1,1]))drawEye(c,R,P,s,lidC,t);
- drawMouth(c,R,P,mouthBg,t);drawFx(c,R,P,t);
+ drawBeard(c,R,false);drawMouth(c,R,P,mouthBg,t);drawBeard(c,R,true);drawNose(c,R);drawFx(c,R,P,t);
  if(o.overlay)drawOverlay(c,R,P);
  c.restore();
  if(P._glitch){c.setTransform(1,0,0,1,0,0);c.scale(S/480,S/480);c.fillStyle=pal.eye;for(let i=0;i<5;i++){c.globalAlpha=.18+Math.random()*.2;c.fillRect(0,Math.random()*480,480,3+Math.random()*9)}c.globalAlpha=1}
@@ -520,7 +581,7 @@ function drawFace(c,S,R,P,t,o={}){const pal=R.palette,L=R.layout,pt=R.parts;
 /* ---------- targets, motion, gestures ---------- */
 function targetsFor(name,inten,R){const S=ST[name]||ST.neutral,eff=clamp(inten*R.personality.expressiveness,0,1.25),T={...NEUTRAL};
  for(const k in S.t)T[k]=NEUTRAL[k]+(S.t[k]-NEUTRAL[k])*eff;
- T._glyph=S.gl&&inten>=S.gl[1]?S.gl[0]:null;T._fx=S.fx&&inten>=S.fx[1]?S.fx[0]:null;if(R.parts.flair==='feathers'&&inten>=FEATHERS[name])T._fx='feathers';T._eff=eff;return T}
+ T._glyph=S.gl&&inten>=S.gl[1]?S.gl[0]:null;T._fx=S.fx&&inten>=S.fx[1]?S.fx[0]:null;const F=FLAIR[R.parts.flair];if(F&&inten>=(F[name]??2))T._fx=R.parts.flair;T._antenna=inten>=.4?ANTENNA[name]??null:null;T._orbit=inten>=.4?ORBIT[name]??null:null;T._runes=inten>=.4?RUNES[name]??null:null;T._eff=eff;return T}
 function applyMotion(P,m,eff,energy,t){if(!m)return;const [type,amp,f]=m,A=amp*eff*energy;
  if(type==='bob')P.headY+=Math.sin(t*f*TAU)*A;
  else if(type==='bounce')P.headY-=Math.abs(Math.sin(t*f*Math.PI))*A;
