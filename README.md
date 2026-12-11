@@ -4,13 +4,13 @@
 
 Design a face in your browser, watch it appear on the display as you edit, and change its expression with one HTTP request.
 
-![The thirteen built-in characters](docs/guide/characters.webp)
+![The fifteen built-in characters](docs/guide/characters.webp)
 
 ```sh
 curl --json '{"character":"alley_cat","state":"curious","caption":"Hello there"}' http://espbuddy.local/api/express
 ```
 
-- **13 characters and 21 expressions.** Any expression works on any character, at any intensity.
+- **15 characters and 21 expressions.** Any expression works on any character, at any intensity.
 - **Weather.** Characters with weather parts show the sky outside and react to it, from [Open-Meteo](https://open-meteo.com) with no key.
 - **The sky.** Buddy stares up when the space station passes over, marks meteor showers and eclipses, and rests its eyes toward the sun or moon. It works the sky out itself, so no service is told where it is. [More](docs/guide.md#sky).
 - **Game day.** Pick up to three teams and Buddy watches their games with you: it counts down to kickoff, wears the team's colors, cheers your scores, groans at theirs, gets nervous in a close finish, and waits for your TV's delay. Scores from ESPN's unofficial scoreboard. [More](docs/guide.md#game-day).

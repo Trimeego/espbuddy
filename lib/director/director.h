@@ -97,6 +97,10 @@ class Director {
   static constexpr double kMessageFresh = 120;
   void happen(happening::Happening h, double now);  // adds it, or replaces the one with its id
   void end_happening(std::string_view id, double now);  // now: its `after` shows for its linger
+  // Rehearsals are pretend, so they go at once, with nothing after: on a tap while one shows, or when asked to.
+  // rehearsals_stopped() is when, so a replay that is still feeding one can stop too.
+  void stop_rehearsals(double now);
+  double rehearsals_stopped() const { return rehearsals_stopped_; }
   void forget_happening(std::string_view id);
   // A short reaction to something inside a happening, such as a score, over its face for `seconds`, and over programs'
   // faces too. One that can't show now waits, as catch-up, and only the newest kMoments wait. So does the `after` of a
@@ -258,6 +262,7 @@ class Director {
   bool team_colors_ = true;   // the character takes a happening's colors
   Now happening_now_{face::State::neutral, 0};
   std::optional<face::Point> happening_gaze_;
+  double rehearsals_stopped_ = -1;
   std::string showing_, happening_caption_;  // the happening (or "moment") showing, and its caption
   std::string lent_;                          // whose colors the character wears, or ""
   face::Character unlent_;                    // what it wore before

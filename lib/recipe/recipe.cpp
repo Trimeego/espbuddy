@@ -148,6 +148,8 @@ void write_recipe(const Character &c, JsonObject out) {
   parts["cheeks"] = kCheeksNames[static_cast<int>(c.parts.cheeks)];
   parts["plate"] = kPlateNames[static_cast<int>(c.parts.plate)];
   parts["flair"] = kFlairNames[static_cast<int>(c.parts.flair)];
+  parts["beard"] = kBeardNames[static_cast<int>(c.parts.beard)];
+  parts["nose"] = kNoseNames[static_cast<int>(c.parts.nose)];
   parts["sun"] = kSunNames[static_cast<int>(c.parts.sun)];
   parts["moon"] = kMoonNames[static_cast<int>(c.parts.moon)];
   parts["cloud"] = kCloudNames[static_cast<int>(c.parts.cloud)];

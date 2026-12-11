@@ -819,6 +819,35 @@ void happenings() {
     d.send(R"({"state":"help","caption":"Need you"})").wait(Director::kMessageFresh + 1);
     CHECK(d.get("caption") == "Need you");
   }
+  {  // A rehearsal goes at once on a tap, with nothing after; a real happening stays, and a tap only startles.
+    Device d;
+    d.send(R"({"state":"focused","caller":"Talaria"})");
+    d.director.happen(sky_show::rehearsal(d.now, std::nullopt), d.now);
+    d.pass(15);
+    CHECK(d.director.happening_shown() == "sky:rehearsal");
+    d.director.touch(face::Point{240, 400}, 0, d.now);
+    d.pass(.1);
+    d.director.touch({}, 0, d.now);
+    CHECK(d.director.happening_shown().empty() && d.get("caller") == "Talaria" && d.director.rehearsals_stopped() == d.now);
+    d.pass(120);
+    CHECK(d.director.happening_shown().empty() && d.get("moments_waiting") == "0");
+    d.director.happen(*sky_show::rehearse_event("meteors", d.now, std::nullopt), d.now);
+    d.pass(15);
+    d.director.stop_rehearsals(d.now);
+    CHECK(d.director.happening_shown().empty());
+    d.director.happen(game(d.now - 1, d.now + 3600), d.now);
+    d.pass(1);
+    d.director.touch(face::Point{240, 400}, 0, d.now);
+    d.pass(.1);
+    d.director.touch({}, 0, d.now);
+    CHECK(d.director.happening_shown() == "game:nyg");
+    d.pass(3600);  // over: the final score lingers, until a tap
+    CHECK(d.director.happening_shown() == "game:nyg");
+    d.director.touch(face::Point{240, 400}, 0, d.now);
+    d.pass(.1);
+    d.director.touch({}, 0, d.now);
+    CHECK(d.director.happening_shown().empty() && d.get("caller") == "Talaria");
+  }
   {  // A pass shows over agents' fresh faces (never help or error); a game's moments do too; a missed pass leaves nothing.
     Device d;
     d.send(R"({"state":"focused","caller":"Talaria"})");

@@ -29,7 +29,13 @@ Pose pose_for(State state, float intensity, const Character &character) {
   }
   if (intensity >= s.glyph_from) pose.glyph = s.glyph;
   if (intensity >= s.fx_from) pose.fx = s.fx;
-  if (character.parts.flair == Flair::feathers && intensity >= s.feathers_from) pose.fx = Fx::feathers;
+  const int flair = static_cast<int>(character.parts.flair);
+  if (kFlairFx[flair] != Fx::none && intensity >= s.flair_from[flair]) pose.fx = kFlairFx[flair];
+  if (intensity >= .4f) {
+    pose.antenna = s.antenna;
+    pose.orbit = s.orbit;
+    pose.runes = s.runes;
+  }
   return pose;
 }
 

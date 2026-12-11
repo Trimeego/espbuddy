@@ -92,15 +92,16 @@ function who() {
     const h = s.happening, pretend = h.id === 'game:rehearsal' ? ' A rehearsal: a recorded game, fast.' : '';
     const hidden = S.games?.games?.some(g => 'game:' + g.id === h.id && g.hidden);
     const title = {before: 'A game is about to start', during: 'A game is on', after: 'The game is over'}[h.phase] ?? 'Game day';
-    return {...base, kind: 'happening', pill: 'Game day', title, detail: `${s.caption}.${pretend} Programs' faces come back when it ends.`,
-      ...(hidden && {act: ['reveal', 'Show me the score']})};
+    return {...base, kind: 'happening', pill: 'Game day', title, detail: `${s.caption}.${pretend} Programs' faces come back when it ends.${pretend ? ' A tap on the display stops it.' : ''}`,
+      ...(pretend ? {act: ['stoprehearsal', 'Stop the rehearsal']} : hidden && {act: ['reveal', 'Show me the score']})};
   }
   if (source === 'happening') {
     const h = s.happening, pass = h?.id?.startsWith('sky:'), station = h?.id === 'sky:iss' || h?.id === 'sky:rehearsal';
     const pretend = h?.id?.startsWith('sky:rehearsal') ? ` A rehearsal: a pretend ${station ? 'pass' : 'sky event'}.` : '';
     const title = station ? {before: 'The space station is coming', during: 'The space station is passing over', after: 'The space station has passed'}[h.phase] : null;
     return {...base, kind: 'happening', pill: h?.caller || s.caller || 'Happening', title: title ?? s.caption ?? `${s.caller} is on the display`,
-      detail: (station ? `${s.caption}.${pretend}` : pass ? `Something in the sky worth seeing.${pretend}` : `${s.caller ?? 'Something'} is on the display for a moment.`) + ' Programs\' faces come back when it ends.'};
+      detail: (station ? `${s.caption}.${pretend}` : pass ? `Something in the sky worth seeing.${pretend}` : `${s.caller ?? 'Something'} is on the display for a moment.`) + ' Programs\' faces come back when it ends.' + (pretend ? ' A tap on the display stops it.' : ''),
+      ...(pretend && {act: ['stoprehearsal', 'Stop the rehearsal']})};
   }
   if (source === 'show') return {...base, kind: 'show', title: 'A show is playing', detail: 'The demo reel is on the display.', act: ['stopshow', 'Stop the show']};
   if (source === 'weather') return {...base, kind: 'weather', title: `${name} is watching ${WEATHER_WORD[s.weather.conditions[0]] ?? 'the weather'}`, detail: `Nobody is using the display, so it reacts to the weather${s.weather.conditions[1] ? ` and ${WEATHER_WORD[s.weather.conditions[1]]}` : ''}.`};
@@ -776,6 +777,7 @@ const DO = {
   addteam: () => { const id = $('#team')?.value, t = ui.teams?.find(x => x.id === id); if (!t) return;
     patch({games_teams: [...S.settings.games_teams, {league: ui.league, team: id}]}, `Following the ${t.short || t.name}.`); ui.league = null; ui.teams = null; },
   dropteam: v => { const teams = S.settings.games_teams.filter((_, i) => i !== +v); patch({games_teams: teams}, 'Removed.'); },
+  stoprehearsal: () => act(async () => { await api('games/rehearse', undefined, 'DELETE'); }, 'Stopped.'),
   reveal: () => act(async () => { const r = await api('games/reveal', {}); await loadGames(); render(); return r.revealed ? 'Showing the score.' : 'Nothing is hidden now.'; }),
   teamcolors: (v, el) => { draft.recipe.team_colors = el.checked; },
   rehearsegame: v => act(async () => { await api('games/rehearse', v === 'away' ? {side: 'away'} : {}); }, 'Watch the display: about three minutes.'),

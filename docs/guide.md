@@ -21,7 +21,7 @@ There is nothing to log in to. The lists below match the firmware this guide cam
 
 ## Characters
 
-![The thirteen built-in characters](guide/characters.webp)
+![The fifteen built-in characters](guide/characters.webp)
 
 | Id | Name | Looks like | Mouth | Expressiveness |
 |---|---|---|---|---|
@@ -38,6 +38,8 @@ There is nothing to log in to. The lists below match the firmware this guide cam
 | `buddy_duck` | Buddy the Duck | Orange bill, rosy cheeks, and feathers that fly off in a fright. | `beak` | 1.1 |
 | `buddy_duck_weather` | Buddy the Weather Duck | Buddy with the sky behind him: sun, clouds, rain, snow and the temperature in the sun. | `beak` | 1.1 |
 | `classic_bot_weather` | Classic Bot Weather | Classic Bot under a pixel sky, with the temperature in the corner. | none | 1 |
+| `wizard` | Wizard | A long gray beard, bushy brows, blue eyes, runes floating about him and stars circling his head. | `arc` | 1.05 |
+| `huntsman` | Huntsman | A big round nose, wide eyes, and a jumpy, cheerful look. Wears the plaid hunting cap. | `arc` | 1.1 |
 
 The last two show the [weather](#weather).
 
@@ -199,9 +201,30 @@ Values: `none`, `round`, `visor`
 
 **`highlight`**: `on` or `off`, the shine on the pupils
 
-**`flair`**: `feathers` fly off when `scared` (from 0.5) or `excited` (from 0.7), in place of the usual effect
+**`flair`**: a little extra that reacts to the feeling
+- `feathers` fly off when `scared` (from 0.5) or `excited` (from 0.7), in place of the usual effect
+- `antenna`: a stalk with a bulb on top of the head. From 0.4, the bulb pulses when `listening`, `thinking` or `focused`, sparks when `excited`, `surprised` or in `error`, and the antenna droops when `sad`, `bored`, `sleepy` or `sleeping`
+- `steam` rises when `angry` (from 0.5), in place of the anger mark
+- `fireworks` burst when `excited` (from 0.8) or `happy` (from 0.95), in place of the sparkles
+- `orbit`: five stars circling above the head. From 0.4 they speed up when `excited`, `happy` or in `love`, scatter when `surprised` or `scared`, spiral when `dizzy` or `confused`, and dim and slow when `sad`, `bored`, `sleepy` or `sleeping`
+- `runes`: four symbols floating beside the face, glowing softly. From 0.4 they brighten and pulse when `thinking`, `focused`, `listening` or `curious`, flare when `surprised` or `excited`, turn red when `angry` or in `error`, and fade when `sad`, `bored`, `sleepy` or `sleeping`
+- `arcane`: `runes` and `orbit` together
 
-Values: `none`, `feathers`
+![Each flair in a feeling that sets it off](guide/flair.webp)
+
+Values: `none`, `feathers`, `antenna`, `steam`, `fireworks`, `orbit`, `runes`, `arcane`
+
+**`beard`**: facial hair around the mouth, in the `hair` color. Beards sit behind the mouth and mustaches over it, so the mouth peeks out; a small `mouthScale` peeks out least. `full` and `wizard` come with a mustache, and the wizard's beard is long and its mustache droops
+
+![Every beard value](guide/beard.webp)
+
+Values: `none`, `mustache`, `handlebar`, `goatee`, `full`, `wizard`
+
+**`nose`**: between the eyes and the mouth, in the `nose` color, over a mustache. `bulb` is big and round with a shine, `snout` has nostrils
+
+![Every nose value](guide/nose.webp)
+
+Values: `none`, `button`, `bulb`, `pointed`, `snout`
 
 The weather parts are drawn only under a sky (see [Weather](#weather)). Each is `none` by default.
 
@@ -301,6 +324,8 @@ Positions are in pixels on the 480 × 480 display. Eyes and mouth are measured f
 | `hl` | `#ffffff` | Highlight |
 | `feature` | `#3ee6c4` | Brows / mouth |
 | `beak` | `#ffa62b` | Beak |
+| `hair` | `#6b4a32` | Beard / mustache |
+| `nose` | `#e8907e` | Nose |
 | `blush` | `#ff6b8a` | Blush |
 | `fx` | `#ffd166` | Effects |
 | `sun` | `#ffd166` | Sun, and lightning |

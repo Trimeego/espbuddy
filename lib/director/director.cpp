@@ -681,6 +681,18 @@ void Director::end_happening(std::string_view id, double now) {
   show(now);
 }
 
+namespace {
+bool is_rehearsal(std::string_view id) { return id.starts_with("game:rehearsal") || id.starts_with("sky:rehearsal"); }
+}  // namespace
+
+void Director::stop_rehearsals(double now) {
+  std::erase_if(happenings_, [](const Followed &f) { return is_rehearsal(f.h.id); });
+  std::erase_if(moments_, [](const Moment &m) { return is_rehearsal(m.id); });
+  if (tail_ && is_rehearsal(tail_->id)) tail_.reset();
+  rehearsals_stopped_ = now;
+  show(now);
+}
+
 void Director::forget_happening(std::string_view id) {
   std::erase_if(happenings_, [&](const Followed &f) { return f.h.id == id; });
 }
@@ -710,6 +722,21 @@ void Director::touch(std::optional<Point> finger, int quarter_turns, double now,
   constexpr double kTap = .4;
   if (focus_touch(finger, quarter_turns, now, second.has_value())) return;
   if (!finger) {
+    // A tap puts a rehearsal away, or a game's final score.
+    if (finger_.down && !finger_.lids_from && !finger_.woke && !shut_ && now - finger_.since < kTap) {
+      if (is_rehearsal(showing_)) {
+        finger_ = {};
+        return stop_rehearsals(now);
+      }
+      const auto over = std::find_if(happenings_.begin(), happenings_.end(), [&](const Followed &f) {
+        return f.h.id == showing_ && f.h.id.starts_with("game:") && happening::phase_of(f.h, now) == happening::Phase::after;
+      });
+      if (over != happenings_.end()) {
+        happenings_.erase(over);
+        finger_ = {};
+        return show(now);
+      }
+    }
     const bool toy = buddy_ && finger_.down && !finger_.lids_from && !finger_.woke && !shut_ && touch_toys(now);
     if (finger_.lids_from && !shut_ && finger_.lids > .5f) {
       stop_demo();
