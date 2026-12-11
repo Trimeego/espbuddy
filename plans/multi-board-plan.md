@@ -41,6 +41,25 @@ The design came out of an interview with the owner on 2026-12-10, and they agree
     image is the same size (2,902,256 bytes). Host tests: 0 failures, 0 different pictures.
   - **Moved to phase 2:** renaming the PlatformIO environment, which the release workflow and `ota_upload.py` name too.
   - **Still to see:** a day of use.
+- **Phase 2 built, 2026-12-10.** `CMakeLists.txt` takes the board from `BUDDY_BOARD`, which each environment in
+  `platformio.ini` passes (`board_build.cmake_extra_args`), and names the project after it: `espbuddy` for the original,
+  `espbuddy-s3-lcd-4b` for the 4B. `src/CMakeLists.txt` picks the board's file and its `BUDDY_BOARD_<ID>` from the same
+  variable, so the project name and the board can't disagree. The 4B's environment is `s3-lcd-4b`; **`device` stays
+  the original board's** rather than being renamed, since the docs, the release workflow and every habit use it.
+  - **The 4B's image** (2,898,736 bytes) has the board package's pins and esp_lcd_st7701's 480 × 480 timing; its display
+    controller isn't set up yet (phase 3).
+  - **Updates:** `updates::manifest_for(board)` gives `manifest.json` for the original and `manifest-<board>.json` for
+    others; `read_manifest` refuses a manifest for another board, and one without `board` is the original's.
+    `tools/manifest.py` writes `board` from the image's project name; `tools/ota_upload.py` checks the Buddy's board first.
+  - **Releases:** the workflow builds both boards, fails an image over 3.8 MB or for the wrong board, signs each, and
+    publishes the original's files under today's names and the 4B's with `-s3-lcd-4b`. The recovery page asks which board.
+  - **Checked:** a signed 4B image sent to the original board's `/api/update` was refused ("This is not ESPBuddy
+    firmware for this device"); `ota_upload.py` refused it before sending; pointed at a 4B manifest, the original board
+    refused it ("The release is for another board (s3-lcd-4b)"), and it still reads GitHub's 1.3.1 `manifest.json`. The
+    publish job's file names and the recovery page's install manifests were checked by running their scripts on both
+    builds. Host tests: 0 failures.
+  - **Still to see:** a pre-release (`v1.4.0-beta.1`) built by the workflow itself. The 4B shares the original's partition
+    table for now; if its table changes, the recovery page's offsets (`0x8000`, `0xF000`, `0x20000`) must follow.
 
 ## The two boards
 

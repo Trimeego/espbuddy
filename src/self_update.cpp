@@ -5,6 +5,7 @@
 #include <mutex>
 #include <optional>
 
+#include "board.h"
 #include "doze.h"
 #include "esp_crt_bundle.h"
 #include "esp_http_client.h"
@@ -50,7 +51,7 @@ double now_s() { return esp_timer_get_time() / 1e6; }
 
 std::string manifest_url() {
   const std::lock_guard guard(lock);
-  return s.manifest.empty() ? updates::kManifest : s.manifest;
+  return s.manifest.empty() ? updates::manifest_for(board::kBoard.id) : s.manifest;
 }
 
 // Shows how the update is going, as the internal caller Buddy, so a program's message still wins.
@@ -126,7 +127,7 @@ void run_check() {
     char part[512];
     for (int got; (got = esp_http_client_read(client, part, sizeof part)) > 0 && body.size() < kMaxManifest;) body.append(part, got);
     esp_http_client_cleanup(client);
-    release = updates::read_manifest(body, updater::kMaxSize, problem);
+    release = updates::read_manifest(body, updater::kMaxSize, board::kBoard.id, problem);
   }
   if (!problem.empty()) ESP_LOGW(kTag, "check: %s", problem.c_str());
   finish_check(release, problem);

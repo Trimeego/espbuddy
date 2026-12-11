@@ -29,7 +29,16 @@ except NameError:
         sys.exit('No device password. To store it: security add-generic-password -a espbuddy -s espbuddy -w')
     token = base64.b64encode(password.encode()).decode()
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from manifest import ORIGINAL_BOARD, describe
     from sign import sign
+    # Another board's firmware would install and leave the display dark, so check before sending.
+    _, _, image_board = describe(open(sys.argv[1], "rb").read())
+    there = curl("info", "-m", "10")
+    if "error" in there:
+        sys.exit(there["error"]["message"])
+    device_board = there.get("board", {}).get("id", ORIGINAL_BOARD)  # firmware before boards came is the original's
+    if device_board != image_board:
+        sys.exit(f"This firmware is for the {image_board} board, but {api} is a {device_board}. Build its own environment.")
     signed = sign(sys.argv[1])
     reply = curl("update", "-H", "Content-Type: application/octet-stream", "-H", "Expect:", "--data-binary", "@" + str(signed),
                  secret=f'header = "Authorization: Bearer {token}"\n')

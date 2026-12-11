@@ -36,9 +36,10 @@ jobs:
         run: |
           mkdir site
           cp web/recovery/index.html site/
-          # Without a tag, gh takes the latest release, which is never a pre-release.
-          gh release download --dir site --pattern firmware.bin --pattern bootloader.bin --pattern partitions.bin \
-            --pattern ota_data_initial.bin --pattern manifest.json
+          # Without a tag, gh takes the latest release, which is never a pre-release. Every board's files: the original
+          # board's have plain names, another's end in its id (firmware-s3-lcd-4b.bin), from v1.4.0 on.
+          gh release download --dir site --pattern 'firmware*.bin' --pattern 'bootloader*.bin' --pattern 'partitions*.bin' \
+            --pattern 'ota_data_initial*.bin' --pattern 'manifest*.json'
           for f in firmware.bin bootloader.bin partitions.bin ota_data_initial.bin; do
             [ -s "site/$f" ] || { echo "::error::The latest release has no $f. Releases from v1.1.2 on carry the files recovery needs."; exit 1; }
           done
@@ -46,15 +47,22 @@ jobs:
       - name: The install manifest, for ESP Web Tools
         run: |
           python3 - <<'PY'
-          import json
-          version = json.load(open("site/manifest.json"))["version"]
-          parts = [("bootloader.bin", 0x0), ("partitions.bin", 0x8000), ("ota_data_initial.bin", 0xF000), ("firmware.bin", 0x20000)]
-          json.dump({"name": "ESPBuddy", "version": version, "new_install_prompt_erase": True,
-                     "builds": [{"chipFamily": "ESP32-S3", "parts": [{"path": p, "offset": o} for p, o in parts]}]},
-                    open("site/install.json", "w"), indent=1)
+          import glob, json, os
+          # One install manifest per board: install.json for the original, install-<board>.json for another.
+          for manifest in sorted(glob.glob("site/manifest*.json")):
+              suffix = os.path.basename(manifest)[len("manifest"):-len(".json")]
+              release = json.load(open(manifest))
+              parts = [(f"bootloader{suffix}.bin", 0x0), (f"partitions{suffix}.bin", 0x8000),
+                       (f"ota_data_initial{suffix}.bin", 0xF000), (f"firmware{suffix}.bin", 0x20000)]
+              for path, _ in parts:
+                  if not os.path.getsize(f"site/{path}"):
+                      raise SystemExit(f"The latest release's {path} is empty")
+              json.dump({"name": "ESPBuddy", "version": release["version"], "new_install_prompt_erase": True,
+                         "builds": [{"chipFamily": "ESP32-S3", "parts": [{"path": p, "offset": o} for p, o in parts]}]},
+                        open(f"site/install{suffix}.json", "w"), indent=1)
+              os.remove(manifest)
           PY
-          rm site/manifest.json
-          cat site/install.json
+          cat site/install*.json
 
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

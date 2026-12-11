@@ -1,5 +1,5 @@
 // What Buddy runs on: the one place in the firmware that knows the board. Each board describes itself in
-// boards/<id>.h and keeps what only it does in boards/<id>.cpp; the build picks one with BUDDY_BOARD_<ID>.
+// boards/<id>.h and keeps what only it does in boards/<id>.cpp. The build picks one: BUDDY_BOARD in platformio.ini.
 #pragma once
 #include <cstdint>
 
@@ -44,6 +44,8 @@ void sleep_panel_controller();
 
 #if defined(BUDDY_BOARD_S3_4848S040)
 #include "boards/s3_4848s040.h"
+#elif defined(BUDDY_BOARD_S3_LCD_4B)
+#include "boards/s3_lcd_4b.h"
 #else
-#error "No board chosen: build with -DBUDDY_BOARD_<ID>, as platformio.ini does"
+#error "No board chosen: CMakeLists.txt passes BUDDY_BOARD_<ID> from the BUDDY_BOARD that platformio.ini names"
 #endif
