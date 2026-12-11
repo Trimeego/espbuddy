@@ -17,3 +17,6 @@ enclosure/private/
 
 # Firmware signing keys never belong in the repo
 *.pem
+
+# Written by PlatformIO's first CMake pass from the project folder; the real one is under .pio/build
+/clips.gen.cpp
