@@ -2,6 +2,7 @@
 // charger, a clock chip and a motion sensor (plans/multi-board-plan.md). Pins from Waveshare's board package,
 // waveshare/esp32_s3_touch_lcd_4b 2.0.0, and timing from esp_lcd_st7701's 480 x 480 panel; checked on the board in
 // phase 3. A feature is true here only once the firmware supports it.
+// Waveshare's documentation: https://docs.waveshare.com/ESP32-S3-Touch-LCD-4B
 #pragma once
 
 namespace board {
@@ -21,8 +22,9 @@ inline constexpr Description kBoard = {
             .bounce_rows = 20},
     .backlight = 4,
     .backlight_inverted = true,
-    .touch = {.sda = 47, .scl = 48, .turned = false},  // the bus the expander, codecs, clock and motion sensor share
-    .features = {},
+    .i2c = {.sda = 47, .scl = 48},  // shared by the touchscreen, expander, codecs, clock, motion sensor and power chip
+    .touch = {.turned = true},  // the display is turned 180 degrees by its controller, the touchscreen in software
+    .features = {.clock = true, .power_key = true},
 };
 
 }  // namespace board

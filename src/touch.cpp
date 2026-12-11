@@ -15,18 +15,8 @@ esp_lcd_touch_handle_t handle;
 }  // namespace
 
 bool init() {
-  i2c_master_bus_config_t bus_config = {};
-  bus_config.i2c_port = I2C_NUM_0;
-  bus_config.sda_io_num = static_cast<gpio_num_t>(board::kBoard.touch.sda);
-  bus_config.scl_io_num = static_cast<gpio_num_t>(board::kBoard.touch.scl);
-  bus_config.clk_source = I2C_CLK_SRC_DEFAULT;
-  bus_config.glitch_ignore_cnt = 7;
-  bus_config.flags.enable_internal_pullup = true;
-  i2c_master_bus_handle_t bus;
-  if (esp_err_t err = i2c_new_master_bus(&bus_config, &bus); err != ESP_OK) {
-    ESP_LOGE(kTag, "I2C bus: %s", esp_err_to_name(err));
-    return false;
-  }
+  i2c_master_bus_handle_t bus = board::i2c_bus();
+  if (!bus) return false;
 
   uint32_t address = 0;
   for (uint32_t candidate : {0x5D, 0x14}) {

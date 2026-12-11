@@ -42,7 +42,7 @@ environment accepts only `v*` tags, and tags are admin-only.
 ## Working on the firmware
 
 ```sh
-pio run -e device -t upload   # build and flash over USB: always works, signed or not
+pio run -e device -t upload   # build, sign and flash over USB
 pio run -e device -t ota      # build, sign and send over Wi-Fi: needs the key
 test/run.sh                   # host tests (no device needed)
 ```
@@ -52,8 +52,13 @@ ESP32-S3-Touch-LCD-4B ([the plan](../plans/multi-board-plan.md)). Each board's i
 (`espbuddy`, `espbuddy-s3-lcd-4b`), and a Buddy refuses an image with another one, so another board's firmware can't
 install. `pio run -t ota` checks the Buddy's board before sending, too.
 
-- **Over USB** anything installs, because the bootloader doesn't check signatures at startup. That's how you develop
-  without the key.
+- **Over USB** the bootloader doesn't check signatures, but the firmware checks at startup that it carries one, the
+  key it verifies updates with, and stops if it doesn't: an unsigned image restarts about every second. So
+  `pio run -t upload` signs first too (`tools/ota_upload.py`). Without the maker's key, sign with your own
+  (`ESPBUDDY_KEY_FILES`): that Buddy then takes updates signed with your key, not releases.
+- **A board stuck restarting** goes into download mode when it starts with BOOT held. On the 4B, a software restart
+  doesn't read BOOT: hold it while the USB TO UART port's reset line resets the chip (esptool's default reset), or
+  while powering it up.
 - **Over Wi-Fi** your build must be signed. `tools/ota_upload.py` signs with `~/.config/espbuddy/keys/espbuddy-release.pem`
   (or `ESPBUDDY_KEYS` / `ESPBUDDY_KEY_FILES`). Without the maker's key the Buddy answers 422, *"The file is damaged,
   or not signed with the maker's key"*, and keeps running what it had. Don't make your own key to get around this: a

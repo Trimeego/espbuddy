@@ -9,7 +9,7 @@ status: agreed, not started
 # Implementation Plan: More boards, sound and voice
 
 **One Buddy, more than one board.** Buddy runs today on one board, the ESP32-S3-4848S040. This plan adds the Waveshare
-[ESP32-S3-Touch-LCD-4B](https://www.waveshare.com/esp32-s3-touch-lcd-4b.htm). On that board Buddy gets a voice: its own
+[ESP32-S3-Touch-LCD-4B](https://www.waveshare.com/esp32-s3-touch-lcd-4b.htm) ([documentation](https://docs.waveshare.com/ESP32-S3-Touch-LCD-4B)). On that board Buddy gets a voice: its own
 sounds, spoken replies, and a plain voice assistant you talk to. It also gains motion reactions, a clock that keeps
 time, a power key and a battery. The original board stays a full peer. It gets every feature that needs no speaker,
 microphone or extra hardware, from the same code and the same releases.
@@ -60,6 +60,25 @@ The design came out of an interview with the owner on 2026-12-10, and they agree
     builds. Host tests: 0 failures.
   - **Still to see:** a pre-release (`v1.4.0-beta.1`) built by the workflow itself. The 4B shares the original's partition
     table for now; if its table changes, the recovery page's offsets (`0x8000`, `0xF000`, `0x20000`) must follow.
+- **Phase 3 written, 2026-12-10, not yet run on a 4B.** The board layer gains `i2c_bus()` (one bus for every chip,
+  `src/board.cpp`), `start()`, `read_clock()`/`set_clock()`, `read_power_key()` and `power_off()`; the original board's
+  are empty. On the 4B (`src/boards/s3_lcd_4b.cpp`), with no extra components:
+  - **Expander** (TCA9554, 0x20): resets the display and touchscreen together with the touchscreen's interrupt line low
+    (so it answers at 0x5D), keeps the amplifier off, and carries the ST7701's 9-bit words, one I2C write per clock
+    edge (about a second at startup and after each doze). The commands are the board package's.
+  - **Clock** (PCF85063, 0x51): read at startup when the time is unknown, unless its oscillator-stopped bit is set;
+    written whenever SNTP syncs.
+  - **Power key** (AXP2101, 0x34): short and long press interrupts read every 150 ms. Short: wakes a doze, or closes or
+    opens the eyes (focus time keeps them open, as for the sleep API). Long: powers off.
+  - **Checked:** both boards build (4B 2,903,504 bytes); the original runs it with touch and 30 fps.
+  - **On the 4B, 2026-12-10:** the expander, clock chip, power chip and touchscreen (0x5D) all answer; the picture is
+    right, colours included, with the board package's commands and timing, turned 180 degrees by the controller (SDIR
+    0xC7 = 0x04, MADCTL ML) and touch turned to match. Its console is its own USB port
+    (`sdkconfig.defaults.s3-lcd-4b`, passed with `SDKCONFIG_DEFAULTS` in `platformio.ini`), which also installs.
+  - **Found on the way:** an unsigned image stops at startup (`CONFIG_SECURE_SIGNED_ON_UPDATE_NO_SECURE_BOOT` wants a
+    signature to verify updates with), so `pio run -t upload` now signs first, on both boards.
+  - **Still to see on the 4B:** the clock across a power cycle, the power key and that the AXP2101 owns it, a doze and
+    back.
 
 ## The two boards
 

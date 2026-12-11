@@ -1,5 +1,8 @@
 #include <cstdio>
 
+#include <sys/time.h>
+
+#include "board.h"
 #include "characters.h"
 #include "doze.h"
 #include "esp_littlefs.h"
@@ -62,6 +65,27 @@ void watch_touch(void *) {
   }
 }
 
+// The power key, on boards with one: a short press closes the eyes or opens them, a long press turns Buddy off.
+void watch_power_key(void *) {
+  for (;; vTaskDelay(pdMS_TO_TICKS(150))) {
+    const board::Press press = board::read_power_key();
+    if (press == board::Press::long_press) {
+      ESP_LOGI("main", "power key held: turning off");
+      board::power_off();
+    } else if (press == board::Press::short_press) {
+      if (doze::dozing()) {
+        doze::wake();
+        continue;
+      }
+      stage::with_director([](Director &d, double now) {
+        // Focus time keeps the eyes open, as it does for the sleep API.
+        if (!d.shut() && !d.focus_refusal(now).empty()) return;
+        d.close_eyes(!d.shut(), now);
+      });
+    }
+  }
+}
+
 }  // namespace
 
 extern "C" void app_main() {
@@ -79,6 +103,13 @@ extern "C" void app_main() {
   static Characters characters(storage.base_path, skipped);
   for (const std::string &file : skipped) ESP_LOGW("main", "%s is not a readable character", file.c_str());
 
+  board::start();
+  // A board with a clock chip knows the time before the internet answers, or without it.
+  if (const std::optional<std::time_t> kept = board::read_clock(); kept && std::time(nullptr) < 1700000000) {
+    const timeval tv = {.tv_sec = *kept, .tv_usec = 0};
+    settimeofday(&tv, nullptr);
+    ESP_LOGI("main", "time from the clock chip");
+  }
   panel::init();  // its interrupt runs on this core (0); drawing runs on the other
   const Settings settings = load_settings();
   // A device set up before the first run existed has a network, and never sees it.
@@ -90,6 +121,7 @@ extern "C" void app_main() {
   wifi::start(settings.name);
   // The clock, from the internet whenever the device is online, for local time and the moon. It keeps trying until it can.
   esp_sntp_config_t sntp = ESP_NETIF_SNTP_DEFAULT_CONFIG("pool.ntp.org");
+  if (board::kBoard.features.clock) sntp.sync_cb = [](timeval *tv) { board::set_clock(tv->tv_sec); };
   esp_netif_sntp_init(&sntp);
   live_weather::start();
   sky_watch::start();
@@ -102,4 +134,5 @@ extern "C" void app_main() {
   updater::started();
   xTaskCreatePinnedToCore(read_commands, "commands", 3072, nullptr, 1, nullptr, 0);
   xTaskCreatePinnedToCore(watch_touch, "touch", 4096, nullptr, 2, nullptr, 0);
+  if (board::kBoard.features.power_key) xTaskCreatePinnedToCore(watch_power_key, "power key", 3072, nullptr, 1, nullptr, 0);
 }

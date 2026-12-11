@@ -18,7 +18,8 @@ inline constexpr Description kBoard = {
             .bounce_rows = 20},
     .backlight = 38,
     .backlight_inverted = false,
-    .touch = {.sda = 19, .scl = 45, .turned = true},
+    .i2c = {.sda = 19, .scl = 45},
+    .touch = {.turned = true},
     .features = {},
 };
 

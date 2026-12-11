@@ -5,6 +5,7 @@ managed_components/
 sdkconfig
 sdkconfig.*
 !sdkconfig.defaults
+!sdkconfig.defaults.*
 backups/
 secrets.*
 node_modules/

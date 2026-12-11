@@ -1,6 +1,7 @@
-"""Installs firmware over Wi-Fi: pio run -t ota, or ota_upload.py <firmware.bin>.
+"""Installs firmware over Wi-Fi: pio run -t ota, or ota_upload.py <firmware.bin>. Also signs it for pio run -t upload.
 
-The firmware is signed first (tools/sign.py), because a Buddy refuses an update without the maker's signature.
+The firmware is signed first (tools/sign.py), because a Buddy refuses an update without the maker's signature. Over USB
+too: the firmware checks at startup that it carries a signature, to verify updates with, and stops if it doesn't.
 
 The device password comes from ESPBUDDY_PASSWORD or the Mac keychain (an item called "espbuddy").
 ESPBUDDY_HOST is the device's address, if it is not espbuddy.local.
@@ -15,6 +16,16 @@ import time
 try:
     Import("env")  # PlatformIO runs this file to learn about the target
     env.AddCustomTarget("ota", "$BUILD_DIR/${PROGNAME}.bin", '"$PYTHONEXE" "$PROJECT_DIR/tools/ota_upload.py" "$SOURCE"', title="Update over Wi-Fi")
+
+    def sign_for_usb(source, target, env):
+        import shutil
+        sys.path.insert(0, os.path.join(env.subst("$PROJECT_DIR"), "tools"))
+        from sign import sign
+        firmware = env.subst("$BUILD_DIR/${PROGNAME}.bin")
+        # In place, so that esptool writes the signed image; the next build makes a fresh one from the ELF.
+        shutil.move(str(sign(firmware)), firmware)
+
+    env.AddPreAction("upload", sign_for_usb)
 except NameError:
     api = f"http://{os.environ.get('ESPBUDDY_HOST', 'espbuddy.local')}/api/"
 
