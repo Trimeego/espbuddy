@@ -42,6 +42,119 @@ def resting(parts):
     return skip
 
 
+def sliders(b, need):
+    """The 4B's key sliders: fit, captive, never pressing a key at rest, reaching it when pushed, printable."""
+    front, rear = b["front"] + b["ring"], b["rear"]
+    g = MODULE_GAP_X
+    reach = BUTTON_GAP + g + BUTTON_TRAVEL                # push needed with the module as far from the key as it goes
+    need("4B key slack, module against the keys", BUTTON_GAP - g >= 0.15,
+         f"{BUTTON_GAP - g:.2f} mm between slider and cap (module may sit {g} mm off centre)")
+    need("4B key reachable, module away from the keys", PROTRUDE - reach >= 0.5,
+         f"push {reach:.2f} mm to click; the round end is still {PROTRUDE - reach:.2f} mm proud")
+    screws = Manifold.batch_boolean([Manifold.cylinder(9.5, 1.25, 1.25, 32).translate([x, y, -SEAM - 0.5])
+                                     for x, y in SCREWS], OpType.Add)
+    for dx in (-g, 0.0, g):
+        mod = module_ghost(dx)
+        need(f"4B module {dx:+.2f} clears front", vol(mod, front) < 0.5, f"{vol(mod, front):.2f} mm3")
+        # the module goes in from behind: its caps sweep from the seam to their place
+        sweep = Manifold.batch_boolean([cap_box(y, 0, SEAM).translate([dx, 0, 0]) for y in BUTTON_YS.values()], OpType.Add)
+        need(f"4B caps {dx:+.2f} slide in past the wall", vol(sweep, front) < 0.01, f"{vol(sweep, front):.3f} mm3")
+    for name in BUTTON_YS:
+        s = slider_in_body(name)
+        L = slider_length(name)
+        need(f"4B {name} slider at rest clears front", vol(s, front) < 0.01, f"{vol(s, front):.3f} mm3")
+        need(f"4B {name} slider clears rear", vol(s, rear) == 0)
+        sp = slider_in_body(name, 0.6)                      # off its shoulder, so only the sideways gap is left
+        need(f"4B {name} slider slides", sp.min_gap(front, 2) >= SLIDE - 0.02, f"{sp.min_gap(front, 2):.2f} mm all round")
+        pressed = slider_in_body(name, reach)
+        need(f"4B {name} slider pushed {reach:.2f} clears front", vol(pressed, front) < 0.01, f"{vol(pressed, front):.3f} mm3")
+        out = slider_in_body(name, -0.3)
+        need(f"4B {name} slider can't come out", vol(out, front) > 1, f"{vol(out, front):.1f} mm3 of flange on the shoulder")
+        far = slider_in_body(name, -(FLANGE_T + 0.5))
+        need(f"4B {name} slider can't come out at all", vol(far, front) > 5)
+        for dx in (-g, g):
+            gap = s.min_gap(module_ghost(dx), 3)
+            need(f"4B {name} slider clear of the cap, module {dx:+.2f}", vol(s, module_ghost(dx)) == 0 and gap > 0.1,
+                 f"{gap:.2f} mm")
+        cap_hit = slider_in_body(name, BUTTON_GAP + g + 0.05)
+        need(f"4B {name} slider meets the cap", vol(cap_hit, module_ghost(-g)) > 0)
+        tip = s.bounding_box()[3] - skin_x(BUTTON_YS[name], MODULE_FRONT - BUTTON_Z)
+        need(f"4B {name} round end proud of the body", abs(tip - PROTRUDE) < 0.05, f"{tip:.2f} mm, slider {L:.1f} mm long")
+        guide = skin_x(BUTTON_YS[name], MODULE_FRONT - BUTTON_Z) - (SLIDER_IN + FLANGE_T)
+        need(f"4B {name} bore long enough to guide", guide > 2 * SHAFT_D, f"{guide:.1f} mm of bore for a {SHAFT_D} mm shaft")
+        piece = button_slider(name)
+        need(f"4B {name} slider prints upright without supports", overhang(piece) < 0.5, f"{overhang(piece):.2f} mm2")
+        ch = button_channel(name)
+        need(f"4B {name} channel clear of the screws", ch.min_gap(screws, 10) > 1.2, f"{ch.min_gap(screws, 10):.1f} mm of wall")
+    names = list(BUTTON_YS)
+    web = button_channel(names[0]).min_gap(button_channel(names[1]), 10)
+    need("4B wall between the key channels", web > 1.2, f"{web:.1f} mm")
+    web = button_channel(names[-1]).min_gap(usb_opening(), 10)
+    need("4B wall between keys and USB", web > 1.2, f"{web:.1f} mm")
+    a, c = sorted(USB_YS)
+    web = c - a - USB_SLOT[0]
+    need("4B web between the USB slots", web >= 1.6, f"{web:.2f} mm")
+    # microphones and the charge LED: through the wall, over the housing's holes, and clear of their neighbours
+    keys = Manifold.batch_boolean([button_channel(n) for n in BUTTON_YS], OpType.Add)
+    seen = lambda y, z, r: side_bore(CrossSection.circle(r, 32), MODULE_W / 2 - 0.01, MODULE_W / 2 + 0.3, y, z)
+    for y in MIC_YS:
+        ch = mic_channel(y)
+        need(f"4B mic {y:+.1f} goes through the wall", vol(mic_rod(y), front) == 0)
+        hole = seen(y, MODULE_FRONT - MIC_Z, 0.55)
+        need(f"4B mic {y:+.1f} channel over the housing's hole", (hole - ch).volume() < 0.001)
+        for what, other, least in (("screws", screws, 0.8), ("key channels", keys, 1.2), ("USB slots", usb_opening(), 1.2)):
+            gap = ch.min_gap(other, 10)
+            need(f"4B mic {y:+.1f} clear of the {what}", gap > least, f"{gap:.1f} mm of wall")
+    led = led_window()
+    need("4B charge LED in sight along the window", vol(led_rod(), front) == 0,
+         f"tilted {LED_TILT:.0f} deg toward the front")
+    need("4B charge LED window over the LED", (seen(LED_Y, MODULE_FRONT - LED_Z, 0.55) - led).volume() < 0.001)
+    for what, other, least in (("key channels", keys, 1.2), ("screws", screws, 1.2)):
+        gap = led.min_gap(other, 10)
+        need(f"4B charge LED window clear of the {what}", gap > least, f"{gap:.2f} mm of wall")
+    # beyond where it opens into the USB slot, the LED's channel has its own wall
+    beyond = led ^ box(MODULE_W / 2 + LED_MERGE + 0.5, 99, -99, 99, -99, 99)
+    gap = beyond.min_gap(usb_opening(), 10)
+    need("4B charge LED channel clear of the USB slot beyond the join", gap > 1.0, f"{gap:.2f} mm of wall")
+    for name, d in (("mic holes", MIC_D_SKIN), ("charge LED hole", LED_D)):
+        need(f"4B {name} small at the skin", d <= 2.0, f"{d} mm across")
+    # speaker grille on the left edge: slots through the wall, the chamber over every one of the module's holes
+    grille = speaker_grille()
+    z = MODULE_FRONT - GRILLE_Z
+    xin = -(MODULE_W / 2 + MODULE_GAP_X) + 1
+    through = [vol(side_bore(CrossSection.circle(0.05, 8), -75, xin, y, z), front) == 0 for y in slot_ys()]
+    need("4B speaker slots go through the wall", all(through), f"{sum(through)} of {len(through)}")
+    pegs = speaker_holes(length=MODULE_GAP_X + 0.6)        # each hole, carried 0.6 mm into the wall
+    need("4B speaker chamber open over all the module's holes", vol(pegs, front) < 0.001, f"{vol(pegs, front):.3f} mm3 blocked")
+    open_area = SPK_N * (SPK_SLOT_W * (SPK_SLOT_L - SPK_SLOT_W) + np.pi * (SPK_SLOT_W / 2) ** 2)
+    holes = GRILLE_SIZE[0] * GRILLE_SIZE[1]
+    need("4B speaker slots open wider than the module's grille", open_area > holes,
+         f"{open_area:.0f} mm2 of slot for a {holes:.0f} mm2 grille")
+    ys = slot_ys()
+    reach = min(GRILLE_Y - (min(ys) - SPK_SLOT_W / 2), max(ys) + SPK_SLOT_W / 2 - GRILLE_Y) - GRILLE_SIZE[0] / 2
+    need("4B speaker slots span the module's grille", reach >= 1.0, f"{reach:.1f} mm beyond each end")
+    span = SPK_SLOT_L / 2 - GRILLE_SIZE[1] / 2
+    need("4B speaker slots cover its depth", span >= 1.0, f"{span:.1f} mm in front of and behind it")
+    need("4B speaker slots keep fingers out", SPK_SLOT_W <= 2.0, f"{SPK_SLOT_W} mm wide")
+    need("4B wall between speaker slots", SPK_PITCH - SPK_SLOT_W >= 1.2, f"{SPK_PITCH - SPK_SLOT_W:.1f} mm")
+    gap = grille.min_gap(screws, 15)
+    need("4B speaker grille clear of the screws", gap > 1.2, f"{gap:.1f} mm of wall")
+    # the front prints face down: count downward faces near the new holes. The USB slots' flat roofs are bridges
+    face_down = front.rotate([0, 180, 0])
+    left = lambda c: (np.abs(-c[:, 0] + 50) < 9) & (np.abs(c[:, 1] - GRILLE_Y) < 14) & (c[:, 2] > 3)
+    area = overhang(face_down, skip=lambda c: ~left(c))
+    need("4B speaker grille prints without supports", area < 1, f"{area:.1f} mm2 facing down steeper than 45 deg")
+    # face down, body X is -x. Each region is 41 < X < 59 round one hole's height, and more than 3 mm off the bed
+    # (below that is the face's own rounding, the same as the 4848 body)
+    near = lambda c, y, h: (np.abs(-c[:, 0] - 50) < 9) & (np.abs(c[:, 1] - y) < h) & (c[:, 2] > 3)
+    for what, spots in (("key channels", [(y, 5) for y in BUTTON_YS.values()]), ("mic channels", [(y, 3) for y in MIC_YS]),
+                        ("charge LED window", [(LED_Y + 0.6, 2.4)])):
+        area = overhang(face_down, skip=lambda c, spots=spots: ~np.any([near(c, y, h) for y, h in spots], 0))
+        need(f"4B {what} print without supports", area < 1, f"{area:.1f} mm2 facing down steeper than 45 deg")
+    print(f"     USB slot roofs: each a {USB_SLOT[0] - 2 * USB_SLOT[2]:.1f} mm flat bridge between rounded corners, "
+          f"{skin_x(0, MODULE_FRONT - USB_Z) - MODULE_W / 2 - MODULE_GAP_X:.1f} mm through the wall")
+
+
 def report():
     b = body(); bad = []
     def need(name, ok, detail=""):
@@ -57,7 +170,9 @@ def report():
     need("battery clears rear", vol(bat, b['rear']) < 0.1, f"{vol(bat, b['rear']):.2f}")
     need("battery clears module", vol(bat, mod) == 0, f"gap {MODULE_BACK - (-D+3.2+BATTERY[2]):.1f} mm")
     need("front/rear do not overlap", vol(front, b['rear']) < 0.5, f"{vol(front, b['rear']):.2f}")
-    need("plug gap all round", (plug.min_gap(front, 10)) > 0.8, f"{plug.min_gap(front, 10):.2f} mm")
+    need("plug gap all round", (plug.min_gap(front, 10)) > PLUG_GAP, f"{plug.min_gap(front, 10):.2f} mm")
+    if LCD_4B:
+        sliders(b, need)
     world = to_world(front + b['rear'])
     for s in (-1, 1):
         p = ankle_axis(pin(), s, -PIN_IN_BODY + 0.3)
