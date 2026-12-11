@@ -20,3 +20,6 @@ enclosure/private/
 
 # Written by PlatformIO's first CMake pass from the project folder; the real one is under .pio/build
 /clips.gen.cpp
+
+# The maker's own corner marks for a gift card, and the cards made with them (tools/card.mjs)
+docs/card/private/
