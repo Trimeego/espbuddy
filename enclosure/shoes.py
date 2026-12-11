@@ -6,7 +6,7 @@ upright as drawn, with a D socket from its top for the ankle pin.
 import numpy as np
 from manifold3d import CrossSection, Manifold, OpType
 from model import (grid, mesh, smin, capsule, ellipsoid, box, prism, tidy, ballast, shoe_socket,
-                   duck_foot, sneaker, DUCK_TOP, SHOE_TOP)
+                   duck_foot, sneaker, DUCK_TOP, SHOE_TOP, BBS)
 from hats import printable
 
 
@@ -69,8 +69,8 @@ def wizard_boot(side):
     boot = mesh(f, lo, h) ^ box(-99, 99, -99, 99, 0.0, BOOT_TOP)
     sole = boot ^ box(-99, 99, -99, 99, -1, 2.4)
     sock = shoe_socket(BOOT_TOP, side)
-    cut = sock + ballast(boot - sock, "wizard_boot")
-    return {"brown": tidy(boot - sole - cut), "black": tidy(sole - cut)}
+    BBS["wizard_boot"] = []                           # no ballast: Buddy stands on them without BBs (tried)
+    return {"brown": tidy(boot - sole - sock), "black": tidy(sole - sock)}
 
 
 # ---------------------------------------------------------------- bike shoes

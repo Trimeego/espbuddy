@@ -19,6 +19,7 @@
 | `wizard_boots.3mf` | Left and right traveller's boots | 1 brown, 2 black |
 | `hat_bike_helmet.3mf` | Helmet with vents and a visor, its pin | 1 red, 2 black |
 | `bike_shoes.3mf` | Left and right, straps and dial | 1 white, 2 black, 3 red |
+| `hat_hunter_cap.3mf` | Buffalo-check hunting cap with fleecy earflaps down (lying on its flat back, bill up), its pin | 1 red, 2 maroon, 3 black, 4 cream |
 
 Open in Snapmaker Orca and print in the pose given. No supports, except for the crest: turn on supports on the build plate only, for a few feather tips. The slicer owns the print settings.
 
@@ -41,11 +42,11 @@ Needs four M3 x 16 screws.
 1. Put the module in the front from behind, with USB-C at the opening on the right as you face the screen.
 2. Optional battery: strap it to the two loops inside the back. Plug it into `BAT`, **after checking the plug's polarity with a meter** (see [Battery socket](#battery-socket)).
 3. Screw the back on. Glue the pins in the body, flat side forward.
-4. Sneakers: fill the bores in the soles with 4.5 mm steel BBs and close each with a drop of glue.
+4. Sneakers and wizard boots need no ballast: Buddy stands on them as printed.
 5. Press the feet on. If the face is not upright, set the orientation to 180 at `http://espbuddy.local/settings`.
 6. Crest: glue its two halves together round its pin, flat side of the pin toward the front feathers.
 7. Hats: glue each hat's pin into its base, flat side toward the front of the hat. Once the glue is set, the hat presses into the socket on top of the head and pulls out by hand, like the shoes. Put the propeller on the cap's post and glue the little round retainer on the post's tip, hole down. Keep glue off the propeller so it spins.
-8. Wizard boots and bike shoes: fill the bores in the soles with BBs like the sneakers. The cat paws need only a few: the forelegs reach back under Buddy, which keeps it up.
+8. Bike shoes: fill the bores in the soles with 4.5 mm steel BBs and close each with a drop of glue. The cat paws need only a few: the forelegs reach back under Buddy, which keeps it up.
 9. Baseball cap: glue the pin into the ribbed core, not the cap. The core stays in the head, and the cap presses down over its ribs. To wear it askew, sideways or backward, lift the cap, turn it, and press it back on: it has 12 places, 30 degrees apart.
 
 ## Battery socket

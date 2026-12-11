@@ -385,8 +385,8 @@ def sneaker(side):
     cap = box(-99, 99, -99, -2, 6.9, 30) - Manifold.cylinder(60, 30, 30, 200).translate([0, 4.5, -5])
     white = sole + (up ^ cap) + lace
     navy = up - (sole + cap + lace)
-    cut = sock + ballast((white + navy) - sock, "sneaker")
-    return {"white": tidy(white - cut), "navy": tidy(navy - cut)}
+    BBS["sneaker"] = []                               # no ballast: Buddy stands on them without BBs (tried)
+    return {"white": tidy(white - sock), "navy": tidy(navy - sock)}
 
 
 def to_world(m):
