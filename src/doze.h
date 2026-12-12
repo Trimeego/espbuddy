@@ -15,10 +15,12 @@ void wake();
 bool dozing();
 // When the latest doze started, in microseconds since startup, or 0 while awake.
 int64_t since();
-// The latest doze, once it is over: how long it lasted, how often the chip slept lightly, and for how long in all.
+// The latest doze, once it is over: how long it lasted, how often the chip slept lightly, for how long in all, and
+// how often it woke to keep a battery on.
 struct Report {
   double seconds = 0, asleep_seconds = 0;
   uint32_t sleeps = 0;
+  uint32_t nudges = 0;  // the moments it worked hard to keep a USB battery on
 };
 Report last();
 // For testing without a finger: the next doze wakes by itself after this many seconds, 0 for never.
