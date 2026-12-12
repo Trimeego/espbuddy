@@ -2,22 +2,23 @@
 // filmed with only one or two boards: the drawn buddies are faces in a Chrome window (tools/stage/), drawn by the
 // Lab's code and sent the same messages the boards get, from the same timeline the app uses (cues in web/talk.js).
 //
-//   node tools/stage.mjs [scene ids… | all] [--cast espbuddy.local,drawn,drawn] [--no-chars] [--gap 3]
+//   node tools/stage.mjs [scene ids… | all] [--cast espbuddy.local,drawn,drawn] [--gap 3]
 //
 // --cast lists the buddies left to right, as the camera sees them: a board (its address, or name@address), or "drawn". Without it,
-// the cast is espbuddy.local and the buddies it hears on the network, then drawn ones up to four. A scene's parts go to
-// the first places in the cast, so put the boards first. Without scene ids, every scene for three or four is played.
+// the cast is espbuddy.local and the buddies it hears on the network, then drawn ones up to four. A board stays the
+// character it is (it may be dressed for it): parts are cast as the app casts them (castParts in web/talk.js), to the
+// board already that part's character first, then to the other boards, then to drawn buddies, which wear their part's
+// character. Without scene ids, every scene for three or four is played.
 // The drawn buddies share one window: put it beside the boards, after them. Ctrl-C stops, and the boards go back to
 // what they showed. For checking, STAGE_SHOTS=<folder> runs the window headless and saves a picture of it per line.
 import {readFileSync} from 'node:fs';
 import {extname} from 'node:path';
 import {chromium} from 'playwright-core';
-import {cues, checkScenes} from '../web/talk.js';
+import {castParts, cues, checkScenes} from '../web/talk.js';
 import {saved, recipes} from '../test/vocabulary_from_lab.mjs';
 
 const root = new URL('..', import.meta.url);
 const args = process.argv.slice(2), flag = (name, fallback) => { const i = args.indexOf(name); return i < 0 ? fallback : args.splice(i, 2)[1]; };
-const noChars = args.includes('--no-chars') && args.splice(args.indexOf('--no-chars'), 1);
 const castArg = flag('--cast'), gap = +flag('--gap', 3) * 1000;
 const vocabulary = saved(), characters = recipes(vocabulary);
 const isGesture = f => f in vocabulary.gestures;
@@ -39,7 +40,7 @@ async function findCast() {
 // A place is "drawn", a host, or name@host as the peer list gives it.
 const cast = (await findCast()).map(s => { const [name, host = name] = s.split('@'); return {name: name.replace(/\.local$/, ''), host, drawn: s === 'drawn'}; });
 for (const b of cast.filter(b => !b.drawn)) {
-  try { b.before = await get(b.host, 'state'); } catch { console.log(`Can't reach ${b.name}: is it awake and on this network?`); process.exit(1); }
+  try { b.before = await get(b.host, 'state'); b.character = b.before.character; } catch { console.log(`Can't reach ${b.name}: is it awake and on this network?`); process.exit(1); }
 }
 const wanted = args.filter(a => !a.startsWith('--'));
 const scenes = wanted.length && wanted[0] !== 'all'
@@ -82,13 +83,17 @@ process.on('SIGINT', () => { if (stopping) process.exit(130); stopping = true; c
 console.log(`Cast, left to right: ${cast.map(b => b.name).join(', ')}`);
 try {
   for (const [k, scene] of scenes.entries()) {
-    const parts = Object.keys(scene.parts), here = cast.slice(0, parts.length);
+    const parts = Object.keys(scene.parts), got = castParts(scene, cast), by = Object.fromEntries(parts.map(p => [p, cast[got[p]]]));
     // A buddy with no part this time sits it out, still looking on.
-    await Promise.all(cast.slice(parts.length).map(b => send(b, {state: 'neutral', gaze: {x: -.6, y: 0}})));
-    console.log(`${scene.title}: ${parts.map((p, i) => `${scene.parts[p].label} → ${here[i].name}`).join(', ')}`);
-    for (const cue of cues(scene, here.length, isGesture, !noChars)) {
+    const playing = new Set(Object.values(got));
+    await Promise.all(cast.filter((b, i) => !playing.has(i)).map(b => send(b, {state: 'neutral', gaze: {x: 0, y: 0}})));
+    // A drawn buddy wears its part's character, or one no board is wearing.
+    const spare = Object.keys(characters).find(c => !cast.some(b => b.character === c));
+    const wear = p => by[p].drawn ? scene.parts[p].character ?? spare : null;
+    console.log(`${scene.title}: ${parts.map(p => `${scene.parts[p].label} → ${by[p].name}${by[p].drawn ? ` (${characters[wear(p)].name})` : ''}`).join(', ')}`);
+    for (const cue of cues(scene, got, isGesture, wear)) {
       const started = Date.now();
-      await Promise.all(parts.map((p, i) => send(here[i], cue.send[p])));
+      await Promise.all(parts.map(p => send(by[p], cue.send[p])));
       if (process.env.STAGE_SHOTS && page && cue.line) { await sleep(Math.min(700, cue.ms * .5)); await page.screenshot({path: `${process.env.STAGE_SHOTS}/${scene.id}-${String(cue.line).padStart(2, '0')}.png`}); }
       await sleep(Math.max(0, cue.ms - (Date.now() - started)));
       if (stopping) break;
