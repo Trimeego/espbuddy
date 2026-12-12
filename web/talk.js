@@ -70,7 +70,7 @@ export function checkScenes(data, known) {
   return problems;
 }
 
-const talk = {buddies: null, scenes: null, built: null, mine: [], show: null, pick: null, dress: false, playing: null, line: 0, now: null, next: null, missed: {}, stop: false};
+const talk = {buddies: null, scenes: null, built: null, mine: [], show: null, pick: null, dress: false, playing: null, line: 0, count: null, now: null, next: null, missed: {}, stop: false};
 const talkUrl = b => b.self ? '' : `http://${b.address || b.name + '.local'}`;
 async function loadTalk(fresh) {
   talk.loading = true;
@@ -134,15 +134,23 @@ function openShow(id) {
     cast = Object.fromEntries(parts.map(p => { const n = was.cast[p]; return [p, names.includes(n) && !used.has(n) && used.add(n) ? n : null]; }));
     order = Array.isArray(was.order) && was.order.length === parts.length && parts.every(p => was.order.includes(p)) ? was.order : null;
   } else {
+    // A new show starts from where the buddies stood last time: that is the desk, not the scene.
+    const desk = kept('talk.desk') ?? [], at = n => (desk.indexOf(n) + 1) || 99;
+    here.sort((a, b) => at(a.name) - at(b.name)); names.sort((a, b) => at(a) - at(b));
     const got = suggestCast(s, here.map(b => ({character: b.state?.character})));
     cast = Object.fromEntries(parts.map(p => [p, got[p] == null ? null : names[got[p]]]));
   }
   // People stand after the buddies, unless the owner placed them.
   order ??= [...parts].sort((a, b) => (cast[a] ? names.indexOf(cast[a]) : 99 + parts.indexOf(a)) - (cast[b] ? names.indexOf(cast[b]) : 99 + parts.indexOf(b)));
-  talk.show = {id, cast, order}; talk.pick = null; talk.missed = {};
-  saveShow(); render(); scrollTo(0, 0);
+  talk.show = {id, cast, order}; talk.pick = null; talk.missed = {}; talk.dress = false;
+  render(); scrollTo(0, 0);
 }
-const saveShow = () => keep('talk.show.' + talk.show.id, {cast: talk.show.cast, order: talk.show.order});
+// Kept when the owner changes something, never merely on opening: a buddy asleep today keeps its role for tomorrow.
+function saveShow() {
+  const {id, cast, order} = talk.show, placed = order.map(p => cast[p]).filter(Boolean);
+  keep('talk.show.' + id, {cast, order});
+  keep('talk.desk', [...placed, ...(kept('talk.desk') ?? []).filter(n => !placed.includes(n))]);
+}
 // A buddy goes to a role, or "off" stage. One already in that role swaps places with it, or leaves the stage.
 function place(name, to) {
   const c = talk.show.cast, from = Object.keys(c).find(p => c[p] === name);
@@ -209,8 +217,8 @@ function styles() {
 .tk-role{display:grid;justify-items:center;align-content:start;gap:4px;padding:8px 4px;border:1.5px dashed var(--edge);border-radius:var(--r);text-align:center;cursor:pointer}
 .tk-role b{font-size:17px}.tk-role small{color:var(--mute)}
 .tk-bench{display:flex;flex-wrap:wrap;gap:8px;min-height:84px;padding:8px;border:1.5px dashed var(--line);border-radius:var(--r)}
-.tk-line{display:flex;gap:8px;overflow-x:auto;padding:6px 2px}.tk-slot{display:grid;justify-items:center;gap:4px}
-.tk-slot .row button{min-height:40px;padding:0 12px}.tk-free{min-height:32px!important;padding:0 10px!important;font-size:13.5px!important;border:0!important}
+.tk-line{display:flex;flex-wrap:wrap;gap:6px;padding:6px 2px}.tk-slot{display:grid;justify-items:center;gap:4px}
+.tk-slot .tk-tok{width:76px;font-size:13.5px}.tk-slot .tk-tok canvas,.tk-slot .tk-who{width:48px;height:48px}.tk-slot .row{gap:4px}.tk-slot .tk-tok :is(b,small){max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tk-slot .row button{min-height:36px;padding:0 9px}.tk-free{min-height:32px!important;padding:0 10px!important;font-size:13.5px!important;border:0!important}
 .tk-over{background:var(--accbg)!important;border-color:var(--acc)!important}
 .tk-ghost{position:fixed;z-index:50;pointer-events:none;transform:translate(-50%,-50%) scale(1.06);box-shadow:0 12px 30px -6px #0006;opacity:.95}
 .tk-now{outline:3px solid var(--acc);outline-offset:2px}
@@ -263,8 +271,8 @@ function stage() {
   const forPerson = l => l && (l.who === '*' ? people.length : people.includes(l.who));
   return `<div class="row"><button data-do="talkclose" ${playing ? 'disabled' : ''}>← All scripts</button></div>
   <div class="tight"><h2>${esc(s.title)}</h2><p class="mute">${esc(s.blurb)}</p></div>
-   ${playing ? `<div class="tk-prompt" aria-live="polite">${talk.line ? `<small class="mute">Line ${talk.line} of ${s.lines.length}${forPerson(talk.now) ? ' · your line' : ''}</small><div>${line(talk.now)}</div>` : '<b>Ready…</b>'}
-    ${forPerson(talk.next) ? `<small class="mute">Next for a person: ${line(talk.next)}</small>` : ''}</div>` : ''}
+   ${playing ? `<div class="tk-prompt" aria-live="polite">${talk.line ? `<small class="mute">Line ${talk.line} of ${s.lines.length}${forPerson(talk.now) ? ' · <b>say it now</b>' : ''}</small><div>${line(talk.now)}</div>` : `<b>Starting in ${esc(talk.count ?? '3')}…</b>`}
+    ${forPerson(talk.next) ? `<small class="mute">${talk.next === s.lines[talk.line] ? '<b>Up next:</b>' : 'Next for a person:'} ${line(talk.next)}</small>` : ''}</div>` : ''}
   <section class="card"><h2>Cast</h2><p class="mute small">Drag a buddy onto a role, or tap the buddy and then the role. A role without a buddy is played by a person: their lines show below as the scene plays. A buddy keeps its own face.</p>
    <div class="tk-roles">${Object.keys(s.parts).map(role).join('')}</div>
    <h3>Offstage</h3><div class="tk-bench" data-drop="buddy" data-v="off" data-do="talkput">${bench.map(b => token(b)).join('') || '<span class="mute small">Everyone has a role.</span>'}</div></section>
@@ -331,8 +339,8 @@ async function playTalk() {
   talk.playing = s; talk.line = 0; talk.now = talk.next = null; talk.missed = {}; talk.stop = false; render();
   try {
     for (const cue of cues(s, slot, f => !!S.catalog.gestures[f], wear)) {
-      if (cue.line) { talk.line = cue.line; talk.now = s.lines[cue.line - 1]; talk.next = s.lines.slice(cue.line).find(mine) ?? null; }
-      else talk.next = s.lines.find(mine) ?? null;
+      if (cue.line) { talk.line = cue.line; talk.count = null; talk.now = s.lines[cue.line - 1]; talk.next = s.lines.slice(cue.line).find(mine) ?? null; }
+      else { talk.count = Object.values(cue.send)[0].caption; talk.next = s.lines.find(mine) ?? null; }
       render();
       const started = Date.now();
       await Promise.all(played.map(p => send(p, cue.send[p])));
@@ -341,6 +349,6 @@ async function playTalk() {
     await sleep(1200);
   } finally {  // everyone goes back to what it showed; its character too, only if the show dressed it
     await Promise.all(played.map(p => before[p] && send(p, {state: before[p].requested_state ?? before[p].state ?? 'neutral', ...(before[p].intensity != null && {intensity: before[p].intensity}), ...(dress && {character: before[p].character})})));
-    talk.playing = null; talk.now = talk.next = null; render();
+    talk.playing = null; talk.now = talk.next = talk.count = null; render();
   }
 }

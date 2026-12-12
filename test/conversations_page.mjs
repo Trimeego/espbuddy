@@ -39,7 +39,7 @@ await page.click('button[data-do=talkstage][data-v=road_trip]');
 await page.waitForSelector('.tk-role'); await page.waitForTimeout(300);
 const cdp = await ctx.newCDPSession(page);
 const center = async sel => { const b = await page.locator(sel).first().boundingBox(); return {x: b.x + b.width / 2, y: b.y + b.height / 2}; };
-async function touchDrag(from, to) {
+async function touchDrag(from, to, dx = 0) {
   await page.locator(from).first().scrollIntoViewIfNeeded();
   const a = await center(from), H = 860;
   let b = await center(to);
@@ -53,13 +53,13 @@ async function touchDrag(from, to) {
     a.y = ey;
   }
   for (let i = 1; i <= 12; i++) await move(a.x + (b.x - a.x) * i / 12, a.y + (b.y - a.y) * i / 12);
-  for (let n = 0; n < 3; n++) { await page.waitForTimeout(80); b = await center(to); await move(b.x, b.y); }
+  for (let n = 0; n < 3; n++) { await page.waitForTimeout(80); b = await center(to); await move(b.x + dx, b.y); }
   await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
   await page.waitForTimeout(500);
 }
-const show = () => page.evaluate(() => JSON.parse(localStorage['talk.show.road_trip']));
+const show = () => page.evaluate(() => JSON.parse(localStorage['talk.show.road_trip'] ?? 'null'));
 const results = {};
-let s = await show();
+let s;
 await picture('2-cast');
 await touchDrag('.tk-role[data-v=C] [data-drag=buddy]', '.tk-bench');
 s = await show(); results.dragOffstage = s.cast.C === null;
@@ -87,7 +87,7 @@ await page.waitForSelector('button[data-do=talkstop]');
 while (await page.$('button[data-do=talkstop]')) {
   const t = (await page.locator('.tk-prompt').innerText().catch(() => '')).replace(/\s+/g, ' ');
   if (t) prompts.add(t);
-  if (/your line/.test(t) && !shot++) await picture('4-person-line');
+  if (/say it now/.test(t) && !shot++) await picture('4-person-line');
   await page.waitForTimeout(300);
 }
 const host = {espbuddy: 'stage.test', 'wiz-buddy': 'wiz.test', 'hunter-buddy': 'hunter.test'};
@@ -95,7 +95,17 @@ const sent = Object.entries(got).filter(([, l]) => l.length).map(([h]) => h);
 results.onlyCastSent = sent.length === 2 && !sent.includes(host[s.cast.C ?? 'none'] ?? '') && Object.values(s.cast).filter(Boolean).every(n => sent.includes(host[n]));
 results.noCharacter = Object.values(got).flat().every(m => !('character' in m));
 results.restored = Object.keys(boards).every(k => ['character', 'requested_state', 'intensity'].every(f => boards[k][f] === start[k][f]));
-results.personPrompted = [...prompts].some(p => /your line/.test(p)) && [...prompts].some(p => /Next for a person/.test(p));
+results.personPrompted = [...prompts].some(p => /say it now/.test(p)) && [...prompts].some(p => /Up next/.test(p)) && [...prompts].some(p => /Starting in/.test(p));
+// Four roles fit the phone's width: the first dragged to the last place, the other way along the line.
+await page.locator('button[data-do=talkclose]').tap(); await page.click('button[data-do=talkstage][data-v=family_dinner]'); await page.waitForTimeout(200);
+results.fourFit = await page.evaluate(() => { const l = document.querySelector('.tk-line'), slots = [...l.querySelectorAll('.tk-slot')]; return slots.length === 4 && new Set(slots.map(e => e.offsetTop)).size === 1 && l.scrollWidth <= l.clientWidth; });
+const fd = (await page.evaluate(() => [...document.querySelectorAll('.tk-slot')].map(e => e.dataset.v)));
+// A new show starts from where the buddies stood last time (the road trip put wiz-buddy before espbuddy), not the
+// order they were found in: the dinner's first role goes to wiz-buddy.
+results.deskOrder = (await page.locator('.tk-role[data-v=A] [data-drag=buddy]').getAttribute('data-v')) === 'wiz-buddy';
+await touchDrag(`.tk-slot[data-v=${fd[0]}] [data-drag=slot]`, `.tk-slot[data-v=${fd[3]}]`, 20);
+results.fourReorder = JSON.stringify((await page.evaluate(() => JSON.parse(localStorage['talk.show.family_dinner']))).order) === JSON.stringify([...fd.slice(1), fd[0]]);
+await picture('5-four');
 // Dressed: bad_joke's roles suit classic_bot and stoic_veteran; they wear them for the scene, then their own again.
 await page.locator('button[data-do=talkclose]').tap(); await page.click('button[data-do=talkstage][data-v=bad_joke]'); await page.waitForTimeout(200);
 await page.locator('input[data-do=talkdress]').check();
