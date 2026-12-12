@@ -87,9 +87,9 @@ try {
     // A buddy with no part this time sits it out, still looking on.
     const playing = new Set(Object.values(got));
     await Promise.all(cast.filter((b, i) => !playing.has(i)).map(b => send(b, {state: 'neutral', gaze: {x: 0, y: 0}})));
-    // A drawn buddy wears its part's character, or one no board is wearing.
-    const spare = Object.keys(characters).find(c => !cast.some(b => b.character === c));
-    const wear = p => by[p].drawn ? scene.parts[p].character ?? spare : null;
+    // A drawn buddy wears its part's character, or one no board is wearing, a different one for each drawn place.
+    const spare = Object.keys(characters).filter(c => !cast.some(b => b.character === c) && !c.endsWith('_weather'));
+    const wear = p => by[p].drawn ? scene.parts[p].character ?? spare[cast.indexOf(by[p]) % spare.length] : null;
     console.log(`${scene.title}: ${parts.map(p => `${scene.parts[p].label} → ${by[p].name}${by[p].drawn ? ` (${characters[wear(p)].name})` : ''}`).join(', ')}`);
     for (const cue of cues(scene, got, isGesture, wear)) {
       const started = Date.now();

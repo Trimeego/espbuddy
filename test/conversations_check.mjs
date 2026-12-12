@@ -9,7 +9,9 @@ const known = {states: new Set(Object.keys(vocab.states)), gestures: new Set(Obj
 const problems = checkScenes(data, known);
 for (const p of problems) console.log(`FAIL ${p}`);
 const count = n => data.scenes.filter(s => Object.keys(s.parts).length === n).length;
-// Built-in scenes are kept short for filming; an owner's may run to two minutes.
+// Built-in scenes are kept short for filming; an owner's may run to two minutes. They name no characters: anyone can
+// play any part, as the buddy it is.
+for (const s of data.scenes) if (Object.values(s.parts).some(p => p.character)) problems.push(s.id), console.log(`FAIL ${s.id}: a built-in part names a character`);
 for (const s of data.scenes) {
   const seconds = 3 + s.lines.reduce((t, l) => t + (l.ms ?? Math.max(1200, [...(l.say ?? '')].length * 60 + 700)) / 1000, 0);
   if (seconds > 75) problems.push(s.id), console.log(`FAIL ${s.id}: runs ${Math.round(seconds)} s`);
@@ -23,7 +25,8 @@ for (const want of ['id must be', 'parts must be', 'no character nobody', 'feeli
 if (checkScenes({}, known).length !== 1 || checkScenes({scenes: []}, known).length) problems.push('shape'), console.log('FAIL the file shape');
 // Casting: a board stays the character it is. A part goes to the board already its character, the rest to the other
 // boards left to right, then to drawn buddies; and no message to a board puts another character on it.
-const dnd = data.scenes.find(s => s.id === 'dnd');  // wizard, huntsman, alley_cat, kawaii_pet
+const dnd = {parts: {A: {character: 'wizard'}, B: {character: 'huntsman'}, C: {character: 'alley_cat'}, D: {character: 'kawaii_pet'}},
+  lines: data.scenes.find(s => s.id === 'dnd').lines};
 const castCheck = (buddies, want, what) => { const got = JSON.stringify(castParts(dnd, buddies)); if (got !== JSON.stringify(want)) problems.push(what), console.log(`FAIL casting ${what}: ${got}`); };
 castCheck([{character: 'buddy_duck'}, {character: 'huntsman'}, {character: 'wizard'}, {character: 'buddy_duck'}], {A: 2, B: 1, C: 0, D: 3}, 'by character first');
 castCheck([{character: 'buddy_duck'}, {drawn: true}, {character: 'buddy_duck'}, {character: 'buddy_duck'}], {A: 0, B: 2, C: 3, D: 1}, 'boards before drawn');
