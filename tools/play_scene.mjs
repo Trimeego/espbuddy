@@ -1,7 +1,7 @@
 // Plays a Conversations scene on the buddies on the network, the way Play > Conversations in the app does, from a
 // headless Chrome: node tools/play_scene.mjs <scene id> [buddy address]. The scene ids are in web/conversations.json,
-// or the owner's own; the buddy is espbuddy.local unless named. Parts go to the buddies in the order the page lists
-// them, so place them in the app when it matters which buddy plays which.
+// or the owner's own; the buddy is espbuddy.local unless named. The cast and line up are the ones last set for that
+// scene in this Chrome profile, or the app's suggestion: stage it in the app when it matters who plays which role.
 import {chromium} from 'playwright-core';
 
 const [id, host = 'espbuddy.local'] = process.argv.slice(2);
@@ -14,11 +14,13 @@ const page = await browser.newPage();
 const errors = [];
 page.on('pageerror', e => errors.push(e.message));
 await page.goto(`http://${host}/#/play/talk`);
-const play = `button[data-do=talkplay][data-v="${id}"]:not([disabled])`;
+const stage = `button[data-do=talkstage][data-v="${id}"]:not([disabled])`, play = 'button[data-do=talkplay]:not([disabled])';
 try {
-  await page.waitForSelector(play, {timeout: 30000});
+  await page.waitForSelector(stage, {timeout: 30000});
+  await page.click(stage);
+  await page.waitForSelector(play, {timeout: 5000});
 } catch {
-  console.log(`No scene "${id}" that the buddies on the network can play: is it one of web/conversations.json's, with enough buddies awake?`);
+  console.log(`No scene "${id}" to stage, or no buddy awake to play it: is it one of web/conversations.json's?`);
   await browser.close();
   process.exit(1);
 }
