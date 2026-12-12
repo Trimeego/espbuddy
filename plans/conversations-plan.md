@@ -11,6 +11,11 @@ app, and the open questions below. `node tools/play_scene.mjs <scene id>` plays 
 buddies, faces in a Chrome window drawn by the Lab's code, so a scene for four can be filmed with fewer boards. It
 and the app share one timeline (`cues` in web/talk.js).
 
+2026-12-12, later: scenes have roles (Wizard, Dad, Jokester), not characters. The owner stages a show: drags a buddy
+onto each role or leaves it to a person, whose lines the phone shows, and lines everyone up left to right, people too,
+so the buddies look at them. A buddy keeps its own face; "Dress buddies as their roles" is off by default. Three
+family scenes (The dad joke, Are we there yet?, Family dinner). tools/stage.mjs takes --cast A=board,B=person,C=drawn.
+
 Two to four buddies on the same network act out a canned conversation, looking at whoever is speaking, so it can be
 filmed. The app conducts it; the buddies only show faces. Decided with the owner:
 

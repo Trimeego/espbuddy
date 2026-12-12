@@ -270,7 +270,7 @@ function homeUpdate() {
     return `<section class="card" style="border-color:var(--acc)"><div class="head"><h2>Updated to ${esc(done)}</h2><button class="quiet" data-do="updseen" data-v="${esc(done)}">Hide</button></div>${u.last_update.notes ? `<p>${esc(u.last_update.notes)}</p>` : ''}</section>`;
   if (u.available && !u.automatic && store.get('update_dismissed') !== u.latest.version)
     return `<section class="card"><div class="head"><h2>Version ${esc(u.latest.version)} is ready</h2><button class="quiet" data-do="upddismiss" data-v="${esc(u.latest.version)}">Not now</button></div>${u.latest.notes ? `<p>${esc(u.latest.notes)}</p>` : ''}
-    <div class="row"><button class="primary" data-do="updinstall">Install</button></div><p class="mute small">${esc(S.settings.name)} restarts, in about a minute. Automatic updates are off, under Settings, For developers.</p></section>`;
+    <div class="row"><button class="primary" data-do="updinstall">Install</button></div><p class="mute small">${esc(S.settings.name)} restarts, in about a minute. Automatic updates are off, in Settings.</p></section>`;
   return '';
 }
 pages.home = () => {
@@ -532,11 +532,19 @@ pages.settings = () => { const s = S.settings, w = S.weather; return `<div class
    ${'games_teams' in s ? row('settings/games', 'ball', 'Game day', gamesSummary()) : ''}
    ${row('settings/safety', 'lock', 'Wi-Fi and safety', `${esc(S.wifi.network)} · password, update, start over`)}
   </div>
+  ${updatesCard()}
   <div class="menu">
    ${row('/guide', 'book', 'Guide', 'Characters, feelings and weather')}
    ${row('settings/developers', 'code', 'For developers', 'MCP for Claude and other agents, and the HTTP API')}
    ${row('settings/about', 'info', 'About', `Version ${esc(S.info.firmware)} · build ${esc(S.info.build)}`)}
   </div></div>`; };
+// Updates, on the main Settings page: anyone may need to check for a new version or install one now.
+const updatesCard = () => S.update ? `<section class="card" id="updates"><div class="head"><h2>Updates</h2><span class="pill">Version ${esc(S.update.running)}</span></div>
+   <label class="switch"><span>Automatic updates<small>Installs new versions from GitHub at night, while nobody is using ${esc(S.settings.name)}. Only versions signed by its maker install.</small></span><input type="checkbox" data-set="auto_update" ${S.settings.auto_update ? 'checked' : ''}></label>
+   <p>${updateLine(S.update)}</p>
+   ${S.update.manifest_url ? `<p class="note warn">Checking a test address, not the latest release: <code>${esc(S.update.manifest_url)}</code>. Change it on the maker page.</p>` : ''}
+   <div class="row"><button data-do="updcheck">Check now</button>${S.update.available ? `<button class="primary" data-do="updinstall">Install ${esc(S.update.latest.version)}</button>` : ''}</div>
+   <p class="mute small">Each check asks GitHub for the latest release, sending only the version.</p></section>` : '';
 const sub = (title, body, lead = '') => `<div class="stack" style="max-width:720px">${back('settings', 'Settings')}<div class="tight"><h1>${title}</h1>${lead ? `<p class="mute">${lead}</p>` : ''}</div>${body}</div>`;
 pages.buddy = () => { const s = S.settings; return sub('Name and startup', `
   <form class="card" data-form="name"><label>Name<input type="text" name="name" value="${esc(s.name)}" required maxlength="32" pattern="[a-z0-9]([a-z0-9\\-]*[a-z0-9])?" autocapitalize="off" autocomplete="off"></label>
@@ -738,12 +746,7 @@ pages.developers = () => { const s = S.state, i = S.info, a = `http://${esc(S.se
    <p class="mute small">${esc(S.settings.name)} sends this to every agent as it connects. Agents follow it more reliably when it is in their own instructions too: for Claude Code, paste it into <code>CLAUDE.md</code>, or <code>~/.claude/CLAUDE.md</code> for every project.</p>
    <div class="row">${copy('mcpprompt')}</div></section>`
   : `<section class="card"><h2>MCP server</h2><p class="mute small">This firmware has no MCP server yet. Update it under Wi-Fi and safety.</p></section>`}
-  ${S.update ? `<section class="card" id="updates"><div class="head"><h2>Updates</h2><span class="pill">Version ${esc(S.update.running)}</span></div>
-   <label class="switch"><span>Automatic updates<small>Installs new versions from GitHub at night, while nobody is using ${esc(S.settings.name)}. Only versions signed by its maker install.</small></span><input type="checkbox" data-set="auto_update" ${S.settings.auto_update ? 'checked' : ''}></label>
-   <p>${updateLine(S.update)}</p>
-   ${S.update.manifest_url ? `<p class="note warn">Checking a test address, not the latest release: <code>${esc(S.update.manifest_url)}</code>. Change it on the maker page.</p>` : ''}
-   <div class="row"><button data-do="updcheck">Check now</button>${S.update.available ? `<button class="primary" data-do="updinstall">Install ${esc(S.update.latest.version)}</button>` : ''}</div>
-   <p class="mute small">Each check asks GitHub for the latest release, sending only the version. Agents can check too, with the <code>check_for_updates</code> and <code>install_update</code> tools.</p></section>` : ''}
+
   <section class="card"><h2>On the display now</h2><p>${s.caller ? `<b>${esc(s.caller)}</b> sent <code>${esc(s.requested_state)}</code> ${ago(s.last_message_ms)}.` : `No program has given its name. Last message ${ago(s.last_message_ms)}.`}</p>
    <p class="mute small">The latest message wins. This app is a caller too, named “${APP}”, and agents on MCP are “MCP”.</p><pre>curl ${a}/api/state</pre></section>
   <section class="card"><h2>Send a face over HTTP</h2><pre>curl --json '{"state":"happy","caption":"Build passed","caller":"CI","duration_ms":8000}' ${a}/api/express</pre>

@@ -163,8 +163,9 @@ async function settings(page) {
   check((await text(page, '#toast')).includes('Type'), 'asks for the name before erasing');
   const wrong = await page.evaluate(async () => (await fetch('/api/password', {method: 'PUT', headers: {Authorization: 'Bearer ' + btoa('not it')}, body: '{}'})).status);
   check(wrong === 401 || wrong === 403 || wrong === 422, 'protected requests need the password: ' + wrong);
-  // Updates: the switch saves; Check now asks the device (Install isn't pressed: it would restart it).
-  await go(page, '#/settings/developers');
+  // Updates, on the main Settings page: the switch saves; Check now asks the device (Install isn't pressed: it would
+  // restart it).
+  await go(page, '#/settings');
   check(await page.isVisible('#updates .pill'), 'shows the running version');
   await page.uncheck('[data-set=auto_update]'); await sleep(800);
   check((await get('settings')).auto_update === false && (await get('update')).automatic === false, 'turns automatic updates off');

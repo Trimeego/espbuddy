@@ -1,17 +1,17 @@
 {
- "about": "Scenes for buddies to act out together, for filming (plans/conversations-plan.md). Each part is played by one buddy, left to right as placed. A line's 'say' is its caption (40 characters at most, so it fits every board); 'state' its feeling; 'gesture' a movement (nod, shake, bounce, wink, blink, startle, glance_left, glance_right, eyeroll, sigh, glitch); 'to' is who it's said to; 'react' gives the others a feeling or a gesture meanwhile; 'ms' overrides how long it lasts; 'look' can be 'camera', or 'each other' on a line for everyone. 'who' may be '*' for everyone at once.",
+ "about": "Scenes for buddies to act out together, for filming (plans/conversations-plan.md). Each part is a role, such as a wizard or a dad: whoever stages the show picks the buddy for each role, or a person stands in, and places them left to right; a role's 'character' is only a hint for casting, and a buddy keeps its own face unless the show dresses it. A line's 'say' is its caption (40 characters at most, so it fits every board); 'state' its feeling; 'gesture' a movement (nod, shake, bounce, wink, blink, startle, glance_left, glance_right, eyeroll, sigh, glitch); 'to' is who it's said to; 'react' gives the others a feeling or a gesture meanwhile; 'ms' overrides how long it lasts; 'look' can be 'camera', or 'each other' on a line for everyone. 'who' may be '*' for everyone at once.",
  "scenes": [
   {
    "id": "disturbance",
    "title": "A disturbance",
-   "blurb": "The Wizard senses something. The Huntsman knows exactly what it was.",
+   "blurb": "The wizard senses something. The hunter knows exactly what it was.",
    "parts": {
     "A": {
-     "label": "The Wizard",
+     "label": "Wizard",
      "character": "wizard"
     },
     "B": {
-     "label": "The Huntsman",
+     "label": "Hunter",
      "character": "huntsman"
     }
    },
@@ -101,11 +101,11 @@
    "blurb": "Big presentation in five minutes. One of them is not ready.",
    "parts": {
     "A": {
-     "label": "The coach",
+     "label": "Coach",
      "character": "energetic_sidekick"
     },
     "B": {
-     "label": "The nervous one",
+     "label": "Nervous one",
      "character": "friendly_companion"
     }
    },
@@ -197,11 +197,11 @@
    "blurb": "Setup, groan, punchline, a very slow laugh.",
    "parts": {
     "A": {
-     "label": "The comedian",
+     "label": "Jokester",
      "character": "classic_bot"
     },
     "B": {
-     "label": "The tough crowd",
+     "label": "Tough crowd",
      "character": "stoic_veteran"
     }
    },
@@ -299,11 +299,11 @@
    "blurb": "Two buddies. No blinking. Total silence. Mostly.",
    "parts": {
     "A": {
-     "label": "The challenger",
+     "label": "Challenger",
      "character": "kawaii_pet"
     },
     "B": {
-     "label": "The champion",
+     "label": "Champion",
      "character": "alley_cat"
     }
    },
@@ -401,11 +401,11 @@
    "blurb": "One of them really, really wants it to be Friday.",
    "parts": {
     "A": {
-     "label": "The hopeful",
+     "label": "Optimist",
      "character": "pixel_pal"
     },
     "B": {
-     "label": "The calendar",
+     "label": "Calendar",
      "character": "cyber_analyst"
     }
    },
@@ -504,20 +504,118 @@
    ]
   },
   {
+   "id": "dad_joke",
+   "title": "The dad joke",
+   "blurb": "Dad has a joke. The kid has heard it. Dad tells it anyway.",
+   "parts": {
+    "A": {
+     "label": "Dad"
+    },
+    "B": {
+     "label": "Kid"
+    }
+   },
+   "lines": [
+    {
+     "who": "A",
+     "state": "happy",
+     "say": "Hey kiddo. Want to hear a joke?",
+     "to": "B",
+     "react": {
+      "B": "skeptical"
+     }
+    },
+    {
+     "who": "B",
+     "state": "skeptical",
+     "say": "Is it the one about the pizza?",
+     "to": "A"
+    },
+    {
+     "who": "A",
+     "state": "smug",
+     "say": "Nah. It's too cheesy.",
+     "to": "B",
+     "gesture": "wink",
+     "react": {
+      "B": "eyeroll"
+     }
+    },
+    {
+     "who": "B",
+     "state": "bored",
+     "say": "Dad.",
+     "to": "A",
+     "gesture": "sigh",
+     "ms": 1800
+    },
+    {
+     "who": "A",
+     "state": "excited",
+     "say": "I only know one about paper.",
+     "to": "B",
+     "react": {
+      "B": "curious"
+     }
+    },
+    {
+     "who": "B",
+     "state": "curious",
+     "say": "Fine. What about paper?",
+     "to": "A"
+    },
+    {
+     "who": "A",
+     "state": "smug",
+     "say": "Never mind. It was tearable.",
+     "to": "B",
+     "react": {
+      "B": "angry"
+     }
+    },
+    {
+     "who": "B",
+     "state": "angry",
+     "say": "That's it. I'm moving out.",
+     "to": "A",
+     "ms": 2200
+    },
+    {
+     "who": "A",
+     "state": "curious",
+     "say": "Hi Moving Out. I'm Dad.",
+     "to": "B",
+     "gesture": "bounce",
+     "react": {
+      "B": "surprised"
+     }
+    },
+    {
+     "who": "B",
+     "state": "happy",
+     "say": "…Okay, that one was good.",
+     "look": "camera",
+     "react": {
+      "A": "love"
+     }
+    }
+   ]
+  },
+  {
    "id": "heist",
    "title": "The heist",
    "blurb": "Three buddies plan to steal the last cookie. What could go wrong?",
    "parts": {
     "A": {
-     "label": "The mastermind",
+     "label": "Mastermind",
      "character": "tactical_visor"
     },
     "B": {
-     "label": "The sneak",
+     "label": "Sneak",
      "character": "alley_cat"
     },
     "C": {
-     "label": "The new one",
+     "label": "Rookie",
      "character": "buddy_duck"
     }
    },
@@ -535,7 +633,7 @@
     {
      "who": "A",
      "state": "focused",
-     "say": "Cat, you take the vents.",
+     "say": "Sneak, you take the vents.",
      "to": "B",
      "react": {
       "C": "curious"
@@ -554,7 +652,7 @@
     {
      "who": "A",
      "state": "focused",
-     "say": "Duck, you're the distraction.",
+     "say": "Rookie, you're the distraction.",
      "to": "C",
      "react": {
       "B": "curious"
@@ -563,14 +661,14 @@
     {
      "who": "C",
      "state": "excited",
-     "say": "I can quack REALLY loud!",
+     "say": "I can be REALLY loud!",
      "to": "A",
      "gesture": "bounce"
     },
     {
      "who": "A",
      "state": "scared",
-     "say": "No quacking. Quiet distraction.",
+     "say": "Not loud. A quiet distraction.",
      "to": "C",
      "react": {
       "B": "skeptical"
@@ -630,15 +728,15 @@
    "blurb": "A host, a chef who cooks with magic, and a very honest taster.",
    "parts": {
     "A": {
-     "label": "The host",
+     "label": "Host",
      "character": "friendly_companion"
     },
     "B": {
-     "label": "The chef",
+     "label": "Chef",
      "character": "wizard"
     },
     "C": {
-     "label": "The taster",
+     "label": "Taster",
      "character": "kawaii_pet"
     }
    },
@@ -755,7 +853,7 @@
      "character": "classic_bot_weather"
     },
     "C": {
-     "label": "The referee",
+     "label": "Referee",
      "character": "stoic_veteran"
     }
    },
@@ -854,15 +952,15 @@
    "blurb": "Two hide. One walks in. Somebody jumps the gun.",
    "parts": {
     "A": {
-     "label": "The planner",
+     "label": "Planner",
      "character": "energetic_sidekick"
     },
     "B": {
-     "label": "The guest of honor",
+     "label": "Guest of honor",
      "character": "cyclops"
     },
     "C": {
-     "label": "The jumpy one",
+     "label": "Jumpy one",
      "character": "buddy_duck"
     }
    },
@@ -976,19 +1074,19 @@
    "blurb": "A dungeon master, a hunter, a rogue and a bard. Roll for initiative.",
    "parts": {
     "A": {
-     "label": "The dungeon master",
+     "label": "Dungeon master",
      "character": "wizard"
     },
     "B": {
-     "label": "The hunter",
+     "label": "Hunter",
      "character": "huntsman"
     },
     "C": {
-     "label": "The rogue",
+     "label": "Rogue",
      "character": "alley_cat"
     },
     "D": {
-     "label": "The bard",
+     "label": "Bard",
      "character": "kawaii_pet"
     }
    },
@@ -1114,19 +1212,19 @@
    "blurb": "Four buddies, one song, no agreement on the tempo.",
    "parts": {
     "A": {
-     "label": "The drummer",
+     "label": "Drummer",
      "character": "pixel_pal"
     },
     "B": {
-     "label": "The singer",
+     "label": "Singer",
      "character": "energetic_sidekick"
     },
     "C": {
-     "label": "The bassist",
+     "label": "Bassist",
      "character": "cyclops"
     },
     "D": {
-     "label": "The keys",
+     "label": "Keys",
      "character": "buddy_duck"
     }
    },
@@ -1241,7 +1339,7 @@
      "character": "cyber_analyst"
     },
     "B": {
-     "label": "The moderator",
+     "label": "Moderator",
      "character": "stoic_veteran"
     },
     "C": {
@@ -1357,19 +1455,19 @@
    "blurb": "Four buddies, one photo. Nobody can agree on a good side.",
    "parts": {
     "A": {
-     "label": "The photographer",
+     "label": "Photographer",
      "character": "friendly_companion"
     },
     "B": {
-     "label": "The duck",
+     "label": "Show-off",
      "character": "buddy_duck"
     },
     "C": {
-     "label": "The cat",
+     "label": "Critic",
      "character": "alley_cat"
     },
     "D": {
-     "label": "The veteran",
+     "label": "Grump",
      "character": "stoic_veteran"
     }
    },
@@ -1398,7 +1496,7 @@
     {
      "who": "C",
      "state": "skeptical",
-     "say": "Your beak is in every shot, Buddy.",
+     "say": "You're in every shot. Every single one.",
      "to": "B",
      "react": {
       "B": "embarrassed"
@@ -1416,7 +1514,7 @@
     {
      "who": "A",
      "state": "happy",
-     "say": "Lovely! Veteran, could you smile?",
+     "say": "Lovely! Grump, could you smile?",
      "to": "D"
     },
     {
@@ -1432,7 +1530,7 @@
     {
      "who": "C",
      "state": "smug",
-     "say": "He smiled in 1998. Once.",
+     "say": "Last smile on record: 1998.",
      "look": "camera",
      "react": {
       "D": "skeptical"
@@ -1471,7 +1569,7 @@
     {
      "who": "D",
      "state": "happy",
-     "say": "Again. For the duck.",
+     "say": "Again. For the blinker.",
      "to": "B",
      "react": {
       "B": "love"
@@ -1488,23 +1586,23 @@
   },
   {
    "id": "birthday_bot",
-   "title": "Happy birthday, Bot",
-   "blurb": "A surprise party for a robot who is quite sure it isn't his birthday.",
+   "title": "Happy birthday, Robot",
+   "blurb": "A surprise party for a robot who is quite sure it isn't its birthday.",
    "parts": {
     "A": {
-     "label": "The birthday bot",
+     "label": "Robot",
      "character": "classic_bot"
     },
     "B": {
-     "label": "The planner",
+     "label": "Planner",
      "character": "pixel_pal"
     },
     "C": {
-     "label": "The cheerleader",
+     "label": "Cheerleader",
      "character": "energetic_sidekick"
     },
     "D": {
-     "label": "The one with the candle",
+     "label": "Candle holder",
      "character": "cyclops"
     }
    },
@@ -1512,7 +1610,7 @@
     {
      "who": "B",
      "state": "excited",
-     "say": "Surprise! Happy birthday, Bot!",
+     "say": "Surprise! Happy birthday, Robot!",
      "to": "A",
      "react": {
       "C": "excited",
@@ -1613,22 +1711,22 @@
   {
    "id": "trivia_night",
    "title": "Trivia night",
-   "blurb": "The Wizard asks the questions. One buddy knows everything; two know what they like.",
+   "blurb": "The quizmaster asks. One knows everything; two know what they like.",
    "parts": {
     "A": {
-     "label": "The quizmaster",
+     "label": "Quizmaster",
      "character": "wizard"
     },
     "B": {
-     "label": "The know-it-all",
+     "label": "Know-it-all",
      "character": "cyber_analyst"
     },
     "C": {
-     "label": "The guesser",
+     "label": "Guesser",
      "character": "kawaii_pet"
     },
     "D": {
-     "label": "The hungry one",
+     "label": "Hungry one",
      "character": "huntsman"
     }
    },
@@ -1662,7 +1760,7 @@
     {
      "who": "A",
      "state": "skeptical",
-     "say": "Let the others try, Analyst.",
+     "say": "Let the others try, Know-it-all.",
      "to": "B",
      "react": {
       "B": "embarrassed"
@@ -1749,15 +1847,15 @@
    "blurb": "One wants explosions, one wants kittens, and one has the remote.",
    "parts": {
     "A": {
-     "label": "The action fan",
+     "label": "Action fan",
      "character": "tactical_visor"
     },
     "B": {
-     "label": "The cute fan",
+     "label": "Cute fan",
      "character": "kawaii_pet"
     },
     "C": {
-     "label": "The one with the remote",
+     "label": "Remote holder",
      "character": "stoic_veteran"
     }
    },
@@ -1835,7 +1933,7 @@
     {
      "who": "B",
      "state": "embarrassed",
-     "say": "He's asleep. It's the opening credits.",
+     "say": "Asleep. In the opening credits.",
      "to": "A"
     },
     {
@@ -1870,15 +1968,15 @@
    "blurb": "Three buddies give each other nicknames. One of them is very short.",
    "parts": {
     "A": {
-     "label": "The namer",
+     "label": "Namer",
      "character": "pixel_pal"
     },
     "B": {
-     "label": "The cyclops",
+     "label": "Serious one",
      "character": "cyclops"
     },
     "C": {
-     "label": "The huntsman",
+     "label": "Eager one",
      "character": "huntsman"
     }
    },
@@ -1896,7 +1994,7 @@
     {
      "who": "A",
      "state": "thinking",
-     "say": "Cyclops… you're 'Captain Focus'.",
+     "say": "You… are 'Captain Focus'.",
      "to": "B"
     },
     {
@@ -1908,7 +2006,7 @@
     {
      "who": "B",
      "state": "curious",
-     "say": "And Pixel Pal is… 'Square Eyes'.",
+     "say": "And you are… 'Too Many Ideas'.",
      "to": "A",
      "react": {
       "A": "surprised"
@@ -1934,7 +2032,7 @@
     {
      "who": "B",
      "state": "thinking",
-     "say": "'Nose.'",
+     "say": "'Snack.'",
      "to": "C",
      "ms": 1500,
      "react": {
@@ -1944,14 +2042,14 @@
     {
      "who": "C",
      "state": "surprised",
-     "say": "Just… 'Nose'?",
+     "say": "Just… 'Snack'?",
      "gesture": "startle",
      "to": "B"
     },
     {
      "who": "A",
      "state": "happy",
-     "say": "It's a great nose.",
+     "say": "Snacks save lives.",
      "to": "C",
      "react": {
       "B": "nod"
@@ -1960,7 +2058,7 @@
     {
      "who": "C",
      "state": "love",
-     "say": "…It IS a great nose.",
+     "say": "…Snacks DO save lives.",
      "look": "camera",
      "react": {
       "A": "excited",
@@ -1979,18 +2077,18 @@
   {
    "id": "compliments",
    "title": "The compliment contest",
-   "blurb": "Who can say the nicest thing? The cat would rather not take part.",
+   "blurb": "Who can say the nicest thing? One of them would rather not take part.",
    "parts": {
     "A": {
-     "label": "The cheerleader",
+     "label": "Cheerleader",
      "character": "energetic_sidekick"
     },
     "B": {
-     "label": "The sweetheart",
+     "label": "Sweetheart",
      "character": "friendly_companion"
     },
     "C": {
-     "label": "The cool one",
+     "label": "Cool one",
      "character": "alley_cat"
     }
    },
@@ -2008,7 +2106,7 @@
     {
      "who": "A",
      "state": "happy",
-     "say": "Companion, your eyes are so warm!",
+     "say": "You have the kindest eyes!",
      "to": "B",
      "react": {
       "B": "love"
@@ -2033,7 +2131,7 @@
     {
      "who": "B",
      "state": "happy",
-     "say": "Cat? Your turn to say something nice.",
+     "say": "Cool one? Your turn to be nice.",
      "to": "C",
      "react": {
       "A": "curious"
@@ -2072,7 +2170,7 @@
     {
      "who": "A",
      "state": "excited",
-     "say": "Tolerable! That's cat for love!",
+     "say": "Tolerable! That's cool-speak for love!",
      "look": "camera",
      "react": {
       "C": "embarrassed"
@@ -2101,6 +2199,251 @@
      "state": "love",
      "look": "each other",
      "ms": 2200
+    }
+   ]
+  },
+  {
+   "id": "road_trip",
+   "title": "Are we there yet?",
+   "blurb": "Dad drives, Mom navigates, and the kid in the back has one question.",
+   "parts": {
+    "A": {
+     "label": "Dad"
+    },
+    "B": {
+     "label": "Mom"
+    },
+    "C": {
+     "label": "Kid"
+    }
+   },
+   "lines": [
+    {
+     "who": "C",
+     "state": "bored",
+     "say": "Are we there yet?",
+     "to": "A",
+     "react": {
+      "A": "focused",
+      "B": "neutral"
+     }
+    },
+    {
+     "who": "A",
+     "state": "focused",
+     "say": "No.",
+     "to": "C",
+     "ms": 1300
+    },
+    {
+     "who": "C",
+     "state": "bored",
+     "say": "Are we there yet?",
+     "to": "B",
+     "react": {
+      "B": "skeptical"
+     }
+    },
+    {
+     "who": "B",
+     "state": "skeptical",
+     "say": "Still no. Look at the trees!",
+     "to": "C",
+     "react": {
+      "A": "happy"
+     }
+    },
+    {
+     "who": "A",
+     "state": "happy",
+     "say": "I spy something green!",
+     "gesture": "bounce",
+     "react": {
+      "B": "eyeroll",
+      "C": "curious"
+     }
+    },
+    {
+     "who": "C",
+     "state": "thinking",
+     "say": "A tree. It is always a tree.",
+     "to": "A"
+    },
+    {
+     "who": "B",
+     "state": "focused",
+     "say": "Honey, the exit was back there.",
+     "to": "A",
+     "react": {
+      "A": "surprised"
+     }
+    },
+    {
+     "who": "A",
+     "state": "embarrassed",
+     "say": "I meant to do that. Scenic route.",
+     "to": "B",
+     "react": {
+      "C": "smug"
+     }
+    },
+    {
+     "who": "C",
+     "state": "smug",
+     "say": "So… are we there yet?",
+     "to": "A",
+     "gesture": "wink"
+    },
+    {
+     "who": "*",
+     "state": "happy",
+     "say": "NO!",
+     "look": "each other",
+     "gesture": "bounce",
+     "ms": 1500
+    },
+    {
+     "who": "C",
+     "state": "sleepy",
+     "say": "Wake me when we are.",
+     "look": "camera",
+     "react": {
+      "A": "love",
+      "B": "love"
+     }
+    }
+   ]
+  },
+  {
+   "id": "family_dinner",
+   "title": "Family dinner",
+   "blurb": "Dad and the jokester trade groaners. Mom keeps score. The kid wants the potatoes.",
+   "parts": {
+    "A": {
+     "label": "Dad"
+    },
+    "B": {
+     "label": "Jokester"
+    },
+    "C": {
+     "label": "Mom"
+    },
+    "D": {
+     "label": "Kid"
+    }
+   },
+   "lines": [
+    {
+     "who": "C",
+     "state": "happy",
+     "say": "Dinner's ready! No jokes at the table.",
+     "look": "camera",
+     "react": {
+      "A": "smug",
+      "B": "smug"
+     }
+    },
+    {
+     "who": "A",
+     "state": "smug",
+     "say": "This steak is rare. Like my jokes.",
+     "to": "C",
+     "react": {
+      "C": "eyeroll"
+     }
+    },
+    {
+     "who": "B",
+     "state": "excited",
+     "say": "Your jokes are well done. Burnt.",
+     "to": "A",
+     "react": {
+      "D": "happy"
+     }
+    },
+    {
+     "who": "A",
+     "state": "surprised",
+     "say": "Oh, it is ON.",
+     "to": "B",
+     "gesture": "startle",
+     "ms": 1500
+    },
+    {
+     "who": "D",
+     "state": "curious",
+     "say": "Can someone pass the potatoes?",
+     "to": "C"
+    },
+    {
+     "who": "B",
+     "state": "smug",
+     "say": "Sure. They grow on you. Like me.",
+     "to": "D",
+     "gesture": "wink",
+     "react": {
+      "D": "bored"
+     }
+    },
+    {
+     "who": "A",
+     "state": "smug",
+     "say": "Don't lettuce argue, family.",
+     "look": "camera",
+     "react": {
+      "B": "surprised",
+      "C": "sleepy"
+     }
+    },
+    {
+     "who": "C",
+     "state": "skeptical",
+     "say": "That is one point each. Zero for taste.",
+     "look": "camera"
+    },
+    {
+     "who": "B",
+     "state": "focused",
+     "say": "Peas, Mom, give us another chance.",
+     "to": "C",
+     "react": {
+      "A": "love"
+     }
+    },
+    {
+     "who": "A",
+     "state": "excited",
+     "say": "PEAS! Nice one!",
+     "to": "B",
+     "gesture": "bounce"
+    },
+    {
+     "who": "D",
+     "state": "bored",
+     "say": "I will just get the potatoes myself.",
+     "gesture": "sigh",
+     "look": "camera",
+     "react": {
+      "C": "happy"
+     }
+    },
+    {
+     "who": "C",
+     "state": "happy",
+     "say": "Kid wins. Everyone else: dishes.",
+     "look": "camera",
+     "react": {
+      "A": "sad",
+      "B": "sad",
+      "D": "excited"
+     }
+    },
+    {
+     "who": "*",
+     "state": "happy",
+     "say": "Aww!",
+     "look": "each other",
+     "ms": 1600
     }
    ]
   }

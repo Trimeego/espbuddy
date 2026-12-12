@@ -16,4 +16,5 @@ done
 c++ $FLAGS lib/sound/*.cpp test/sound_test.cpp -o build/sound_test
 build/sound_test
 node test/conversations_check.mjs
+node test/conversations_page.mjs
 exec node test/faces.mjs "$@"
