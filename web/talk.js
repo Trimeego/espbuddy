@@ -129,36 +129,45 @@ const page = () => {
    ${talk.problems ? `<div class="stack tight"><b>Nothing was added. Fix these and upload again:</b><ul>${talk.problems.slice(0, 12).map(p => `<li>${esc(p)}</li>`).join('')}</ul>${talk.problems.length > 12 ? `<small class="mute">and ${talk.problems.length - 12} more</small>` : ''}</div>` : ''}
    ${Object.keys(talk.missed).length ? `<p class="mute">Missed lines: ${Object.entries(talk.missed).map(([k, v]) => `${esc(k)} ${v}`).join(', ')}. Is it asleep, in focus time or off the network?</p>` : ''}</section></div>`;
 };
-async function playTalk(scene) {
-  const parts = Object.keys(scene.parts), cast = talk.buddies.filter(b => !b.off).slice(0, parts.length), n = cast.length;
+// A scene as timed cues, for the app and tools/stage.mjs alike: {ms, line, send: {part: express message}}, a countdown
+// first, then one per line. `n` buddies stand in the parts' order, left to right; `gesture(f)` says whether a reaction
+// is a gesture; `chars` puts each buddy in its part's character.
+export function* cues(scene, n, gesture, chars = true) {
+  const parts = Object.keys(scene.parts);
   const at = Object.fromEntries(parts.map((p, i) => [p, n < 2 ? 0 : -1 + 2 * i / (n - 1)]));
   const toward = (from, to) => ({x: Math.max(-1, Math.min(1, (at[to] - at[from]) * .9)), y: 0});
+  // "each other", on a line for everyone: each looks toward the middle of the others.
+  const others = p => ({x: Math.max(-1, Math.min(1, (parts.filter(q => q !== p).reduce((t, q) => t + at[q], 0) / (n - 1) - at[p]) * .9)), y: 0});
+  const feel = Object.fromEntries(parts.map(p => [p, 'neutral'])), wear = p => chars && scene.parts[p].character ? {character: scene.parts[p].character} : {};
+  for (const count of ['3', '2', '1'])  // the camera is rolling before anyone speaks
+    yield {ms: 1000, line: 0, send: Object.fromEntries(parts.map(p => [p, {state: 'neutral', caption: count, gaze: {x: 0, y: 0}, ...wear(p)}]))};
+  let last = null;
+  for (const [i, line] of scene.lines.entries()) {
+    const ms = line.ms ?? Math.max(1200, (line.say?.length ?? 0) * 60 + 700), all = line.who === '*', speakers = all ? parts : [line.who];
+    for (const p of speakers) if (line.state) feel[p] = line.state;
+    const nudge = {};  // a listener's gesture, such as a nod while the other talks
+    for (const [p, f] of Object.entries(line.react ?? {})) if (gesture(f)) nudge[p] = f; else feel[p] = f;
+    const target = all || line.look === 'camera' || line.look === 'each other' ? null : line.to ?? line.look ?? (last && last !== line.who ? last : null);
+    yield {ms, line: i + 1, send: Object.fromEntries(parts.map(p => [p, speakers.includes(p)
+      ? {state: feel[p], ...(line.say && {caption: line.say, speak: {mode: 'babble', duration_ms: ms - 250}}), ...(line.gesture && {gesture: line.gesture}), gaze: all && line.look === 'each other' && n > 1 ? others(p) : target && target !== p ? toward(p, target) : {x: 0, y: 0}, ...wear(p)}
+      : {state: feel[p], gaze: toward(p, all ? p : line.who), ...(nudge[p] && {gesture: nudge[p]}), ...wear(p)}]))};
+    if (!all) last = line.who;
+  }
+}
+
+async function playTalk(scene) {
+  const parts = Object.keys(scene.parts), cast = talk.buddies.filter(b => !b.off).slice(0, parts.length);
   const send = (p, msg) => { const b = cast[parts.indexOf(p)];
     return fetch(talkUrl(b) + '/api/express', {method: 'POST', headers: {'Content-Type': 'application/json'}, signal: AbortSignal.timeout(3000), body: JSON.stringify({...msg, caller: 'Conversation'})})
       .then(r => { if (!r.ok) throw 0; }).catch(() => { talk.missed[b.name] = (talk.missed[b.name] ?? 0) + 1; }); };
-  const before = cast.map(b => b.state), feel = Object.fromEntries(parts.map(p => [p, 'neutral'])), wear = p => talk.chars && scene.parts[p].character ? {character: scene.parts[p].character} : {};
+  const before = cast.map(b => b.state);
   talk.playing = scene; talk.line = 0; talk.missed = {}; talk.stop = false; render();
   try {
-    for (const count of ['3', '2', '1']) {  // the camera is rolling before anyone speaks
-      await Promise.all(parts.map(p => send(p, {state: 'neutral', caption: count, gaze: {x: 0, y: 0}, ...wear(p)})));
-      await sleep(1000); if (talk.stop) return;
-    }
-    let last = null;
-    for (const line of scene.lines) {
-      talk.line++; render();
-      const ms = line.ms ?? Math.max(1200, (line.say?.length ?? 0) * 60 + 700), all = line.who === '*', speakers = all ? parts : [line.who];
-      for (const p of speakers) if (line.state) feel[p] = line.state;
-      const nudge = {};  // a listener's gesture, such as a nod while the other talks
-      for (const [p, f] of Object.entries(line.react ?? {})) if (S.catalog.gestures[f]) nudge[p] = f; else feel[p] = f;
-      const target = all || line.look === 'camera' || line.look === 'each other' ? null : line.to ?? line.look ?? (last && last !== line.who ? last : null);
+    for (const cue of cues(scene, cast.length, f => !!S.catalog.gestures[f], talk.chars)) {
+      if (cue.line) { talk.line = cue.line; render(); }
       const started = Date.now();
-      // "each other", on a line for everyone: each looks toward the middle of the others.
-      const others = p => ({x: Math.max(-1, Math.min(1, (parts.filter(q => q !== p).reduce((t, q) => t + at[q], 0) / (n - 1) - at[p]) * .9)), y: 0});
-      await Promise.all(parts.map(p => speakers.includes(p)
-        ? send(p, {state: feel[p], ...(line.say && {caption: line.say, speak: {mode: 'babble', duration_ms: ms - 250}}), ...(line.gesture && {gesture: line.gesture}), gaze: all && line.look === 'each other' && n > 1 ? others(p) : target && target !== p ? toward(p, target) : {x: 0, y: 0}, ...wear(p)})
-        : send(p, {state: feel[p], gaze: toward(p, all ? p : line.who), ...(nudge[p] && {gesture: nudge[p]}), ...wear(p)})));
-      if (!all) last = line.who;
-      await sleep(Math.max(0, ms - (Date.now() - started))); if (talk.stop) return;
+      await Promise.all(Object.entries(cue.send).map(([p, msg]) => send(p, msg)));
+      await sleep(Math.max(0, cue.ms - (Date.now() - started))); if (talk.stop) return;
     }
     await sleep(1200);
   } finally {  // everyone goes back to what it showed

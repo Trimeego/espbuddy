@@ -1350,6 +1350,759 @@
      "ms": 2600
     }
    ]
+  },
+  {
+   "id": "group_photo",
+   "title": "Group photo",
+   "blurb": "Four buddies, one photo. Nobody can agree on a good side.",
+   "parts": {
+    "A": {
+     "label": "The photographer",
+     "character": "friendly_companion"
+    },
+    "B": {
+     "label": "The duck",
+     "character": "buddy_duck"
+    },
+    "C": {
+     "label": "The cat",
+     "character": "alley_cat"
+    },
+    "D": {
+     "label": "The veteran",
+     "character": "stoic_veteran"
+    }
+   },
+   "lines": [
+    {
+     "who": "A",
+     "state": "happy",
+     "say": "Group photo! Everyone squeeze in.",
+     "look": "camera",
+     "react": {
+      "B": "excited",
+      "C": "bored",
+      "D": "neutral"
+     }
+    },
+    {
+     "who": "B",
+     "state": "excited",
+     "say": "Me in the middle! Me first!",
+     "gesture": "bounce",
+     "to": "A",
+     "react": {
+      "C": "skeptical"
+     }
+    },
+    {
+     "who": "C",
+     "state": "skeptical",
+     "say": "Your beak is in every shot, Buddy.",
+     "to": "B",
+     "react": {
+      "B": "embarrassed"
+     }
+    },
+    {
+     "who": "B",
+     "state": "embarrassed",
+     "say": "It's my good side. Both sides are.",
+     "to": "C",
+     "react": {
+      "A": "happy"
+     }
+    },
+    {
+     "who": "A",
+     "state": "happy",
+     "say": "Lovely! Veteran, could you smile?",
+     "to": "D"
+    },
+    {
+     "who": "D",
+     "state": "neutral",
+     "say": "I am smiling.",
+     "to": "A",
+     "react": {
+      "A": "confused",
+      "C": "smug"
+     }
+    },
+    {
+     "who": "C",
+     "state": "smug",
+     "say": "He smiled in 1998. Once.",
+     "look": "camera",
+     "react": {
+      "D": "skeptical"
+     }
+    },
+    {
+     "who": "D",
+     "state": "skeptical",
+     "gesture": "eyeroll",
+     "ms": 1500,
+     "react": {
+      "B": "happy"
+     }
+    },
+    {
+     "who": "A",
+     "state": "excited",
+     "say": "Okay! Three, two, one…",
+     "look": "camera",
+     "react": {
+      "B": "excited",
+      "C": "happy",
+      "D": "happy"
+     }
+    },
+    {
+     "who": "B",
+     "state": "surprised",
+     "say": "Wait! I blinked!",
+     "gesture": "startle",
+     "react": {
+      "C": "eyeroll",
+      "A": "happy"
+     }
+    },
+    {
+     "who": "D",
+     "state": "happy",
+     "say": "Again. For the duck.",
+     "to": "B",
+     "react": {
+      "B": "love"
+     }
+    },
+    {
+     "who": "*",
+     "state": "happy",
+     "gesture": "bounce",
+     "look": "each other",
+     "ms": 2200
+    }
+   ]
+  },
+  {
+   "id": "birthday_bot",
+   "title": "Happy birthday, Bot",
+   "blurb": "A surprise party for a robot who is quite sure it isn't his birthday.",
+   "parts": {
+    "A": {
+     "label": "The birthday bot",
+     "character": "classic_bot"
+    },
+    "B": {
+     "label": "The planner",
+     "character": "pixel_pal"
+    },
+    "C": {
+     "label": "The cheerleader",
+     "character": "energetic_sidekick"
+    },
+    "D": {
+     "label": "The one with the candle",
+     "character": "cyclops"
+    }
+   },
+   "lines": [
+    {
+     "who": "B",
+     "state": "excited",
+     "say": "Surprise! Happy birthday, Bot!",
+     "to": "A",
+     "react": {
+      "C": "excited",
+      "D": "happy"
+     }
+    },
+    {
+     "who": "A",
+     "state": "surprised",
+     "say": "It is not my birthday.",
+     "gesture": "startle",
+     "to": "B"
+    },
+    {
+     "who": "B",
+     "state": "thinking",
+     "say": "Your last update was a year ago.",
+     "to": "A"
+    },
+    {
+     "who": "A",
+     "state": "confused",
+     "say": "…That is my birthday.",
+     "look": "camera"
+    },
+    {
+     "who": "C",
+     "state": "excited",
+     "say": "Speech! Speech! Speech!",
+     "gesture": "bounce",
+     "react": {
+      "A": "embarrassed"
+     }
+    },
+    {
+     "who": "A",
+     "state": "thinking",
+     "say": "Thank you. Beep. That is all.",
+     "to": "C",
+     "react": {
+      "C": "happy"
+     }
+    },
+    {
+     "who": "D",
+     "state": "smug",
+     "say": "Best speech since your boot screen.",
+     "to": "A",
+     "react": {
+      "B": "happy"
+     }
+    },
+    {
+     "who": "C",
+     "state": "happy",
+     "say": "Make a wish and blow out the candle!",
+     "to": "A"
+    },
+    {
+     "who": "A",
+     "state": "focused",
+     "say": "Wish: no more surprise parties.",
+     "to": "C",
+     "react": {
+      "B": "embarrassed",
+      "D": "smug"
+     }
+    },
+    {
+     "who": "D",
+     "state": "happy",
+     "say": "Too late. We booked next year.",
+     "to": "A",
+     "react": {
+      "A": "surprised"
+     }
+    },
+    {
+     "who": "A",
+     "state": "love",
+     "say": "…Same time?",
+     "gesture": "nod",
+     "react": {
+      "B": "love",
+      "C": "excited",
+      "D": "happy"
+     }
+    },
+    {
+     "who": "*",
+     "state": "excited",
+     "gesture": "bounce",
+     "look": "each other",
+     "ms": 2200
+    }
+   ]
+  },
+  {
+   "id": "trivia_night",
+   "title": "Trivia night",
+   "blurb": "The Wizard asks the questions. One buddy knows everything; two know what they like.",
+   "parts": {
+    "A": {
+     "label": "The quizmaster",
+     "character": "wizard"
+    },
+    "B": {
+     "label": "The know-it-all",
+     "character": "cyber_analyst"
+    },
+    "C": {
+     "label": "The guesser",
+     "character": "kawaii_pet"
+    },
+    "D": {
+     "label": "The hungry one",
+     "character": "huntsman"
+    }
+   },
+   "lines": [
+    {
+     "who": "A",
+     "state": "smug",
+     "say": "Trivia night! First question…",
+     "look": "camera",
+     "react": {
+      "B": "focused",
+      "C": "excited",
+      "D": "curious"
+     }
+    },
+    {
+     "who": "A",
+     "state": "thinking",
+     "say": "What is the capital of France?",
+     "look": "camera"
+    },
+    {
+     "who": "B",
+     "state": "smug",
+     "say": "Paris. Next.",
+     "to": "A",
+     "react": {
+      "C": "surprised"
+     }
+    },
+    {
+     "who": "A",
+     "state": "skeptical",
+     "say": "Let the others try, Analyst.",
+     "to": "B",
+     "react": {
+      "B": "embarrassed"
+     }
+    },
+    {
+     "who": "C",
+     "state": "excited",
+     "say": "Is it… snacks?",
+     "gesture": "bounce",
+     "to": "A",
+     "react": {
+      "B": "eyeroll"
+     }
+    },
+    {
+     "who": "D",
+     "state": "happy",
+     "say": "Bread! The answer is always bread.",
+     "to": "A",
+     "react": {
+      "A": "confused"
+     }
+    },
+    {
+     "who": "A",
+     "state": "confused",
+     "say": "That is… not wrong, somehow.",
+     "look": "camera",
+     "react": {
+      "B": "shake"
+     }
+    },
+    {
+     "who": "B",
+     "state": "skeptical",
+     "say": "France does have excellent bread.",
+     "to": "D",
+     "react": {
+      "D": "excited"
+     }
+    },
+    {
+     "who": "C",
+     "state": "love",
+     "say": "Point for everyone?",
+     "to": "A",
+     "react": {
+      "D": "excited"
+     }
+    },
+    {
+     "who": "A",
+     "state": "happy",
+     "say": "Very well. Everyone wins. Again.",
+     "look": "camera",
+     "react": {
+      "B": "sigh",
+      "C": "excited",
+      "D": "happy"
+     }
+    },
+    {
+     "who": "B",
+     "state": "happy",
+     "say": "Fine. Next time I'm saying snacks.",
+     "to": "C",
+     "react": {
+      "C": "love"
+     }
+    },
+    {
+     "who": "*",
+     "state": "excited",
+     "gesture": "bounce",
+     "look": "each other",
+     "ms": 2200
+    }
+   ]
+  },
+  {
+   "id": "movie_night",
+   "title": "Movie night",
+   "blurb": "One wants explosions, one wants kittens, and one has the remote.",
+   "parts": {
+    "A": {
+     "label": "The action fan",
+     "character": "tactical_visor"
+    },
+    "B": {
+     "label": "The cute fan",
+     "character": "kawaii_pet"
+    },
+    "C": {
+     "label": "The one with the remote",
+     "character": "stoic_veteran"
+    }
+   },
+   "lines": [
+    {
+     "who": "C",
+     "state": "neutral",
+     "say": "I have the remote. Pick a film.",
+     "look": "camera",
+     "react": {
+      "A": "focused",
+      "B": "excited"
+     }
+    },
+    {
+     "who": "A",
+     "state": "focused",
+     "say": "Explosions. Lots. Then more.",
+     "to": "C"
+    },
+    {
+     "who": "B",
+     "state": "excited",
+     "say": "Kittens! Kittens that hug!",
+     "gesture": "bounce",
+     "to": "C",
+     "react": {
+      "A": "skeptical"
+     }
+    },
+    {
+     "who": "A",
+     "state": "skeptical",
+     "say": "Kittens… with explosions?",
+     "to": "B"
+    },
+    {
+     "who": "B",
+     "state": "thinking",
+     "say": "Tiny, fluffy, safe explosions?",
+     "to": "A",
+     "react": {
+      "A": "curious"
+     }
+    },
+    {
+     "who": "A",
+     "state": "happy",
+     "say": "…I would watch that.",
+     "gesture": "nod",
+     "to": "B",
+     "react": {
+      "B": "love"
+     }
+    },
+    {
+     "who": "C",
+     "state": "sleepy",
+     "say": "Fine. Starting it now.",
+     "look": "camera",
+     "react": {
+      "A": "happy",
+      "B": "happy"
+     }
+    },
+    {
+     "who": "C",
+     "state": "sleeping",
+     "ms": 2500,
+     "react": {
+      "A": "surprised",
+      "B": "curious"
+     }
+    },
+    {
+     "who": "B",
+     "state": "embarrassed",
+     "say": "He's asleep. It's the opening credits.",
+     "to": "A"
+    },
+    {
+     "who": "A",
+     "state": "smug",
+     "say": "Classic. Same as last week.",
+     "to": "B",
+     "react": {
+      "B": "happy"
+     }
+    },
+    {
+     "who": "A",
+     "state": "sleepy",
+     "say": "…Is it warm in here?",
+     "gesture": "sigh",
+     "look": "camera",
+     "react": {
+      "B": "sleepy"
+     }
+    },
+    {
+     "who": "*",
+     "state": "sleeping",
+     "ms": 3000
+    }
+   ]
+  },
+  {
+   "id": "nicknames",
+   "title": "Nicknames",
+   "blurb": "Three buddies give each other nicknames. One of them is very short.",
+   "parts": {
+    "A": {
+     "label": "The namer",
+     "character": "pixel_pal"
+    },
+    "B": {
+     "label": "The cyclops",
+     "character": "cyclops"
+    },
+    "C": {
+     "label": "The huntsman",
+     "character": "huntsman"
+    }
+   },
+   "lines": [
+    {
+     "who": "A",
+     "state": "excited",
+     "say": "Let's give each other nicknames!",
+     "look": "camera",
+     "react": {
+      "B": "curious",
+      "C": "happy"
+     }
+    },
+    {
+     "who": "A",
+     "state": "thinking",
+     "say": "Cyclops… you're 'Captain Focus'.",
+     "to": "B"
+    },
+    {
+     "who": "B",
+     "state": "smug",
+     "say": "I accept. I focus on one thing.",
+     "to": "A"
+    },
+    {
+     "who": "B",
+     "state": "curious",
+     "say": "And Pixel Pal is… 'Square Eyes'.",
+     "to": "A",
+     "react": {
+      "A": "surprised"
+     }
+    },
+    {
+     "who": "A",
+     "state": "embarrassed",
+     "say": "Fair. Very fair. Ouch.",
+     "gesture": "blink",
+     "to": "B",
+     "react": {
+      "C": "happy"
+     }
+    },
+    {
+     "who": "C",
+     "state": "excited",
+     "say": "Do me! Do me! Something heroic!",
+     "gesture": "bounce",
+     "to": "A"
+    },
+    {
+     "who": "B",
+     "state": "thinking",
+     "say": "'Nose.'",
+     "to": "C",
+     "ms": 1500,
+     "react": {
+      "A": "smug"
+     }
+    },
+    {
+     "who": "C",
+     "state": "surprised",
+     "say": "Just… 'Nose'?",
+     "gesture": "startle",
+     "to": "B"
+    },
+    {
+     "who": "A",
+     "state": "happy",
+     "say": "It's a great nose.",
+     "to": "C",
+     "react": {
+      "B": "nod"
+     }
+    },
+    {
+     "who": "C",
+     "state": "love",
+     "say": "…It IS a great nose.",
+     "look": "camera",
+     "react": {
+      "A": "excited",
+      "B": "happy"
+     }
+    },
+    {
+     "who": "*",
+     "state": "happy",
+     "gesture": "bounce",
+     "look": "each other",
+     "ms": 2200
+    }
+   ]
+  },
+  {
+   "id": "compliments",
+   "title": "The compliment contest",
+   "blurb": "Who can say the nicest thing? The cat would rather not take part.",
+   "parts": {
+    "A": {
+     "label": "The cheerleader",
+     "character": "energetic_sidekick"
+    },
+    "B": {
+     "label": "The sweetheart",
+     "character": "friendly_companion"
+    },
+    "C": {
+     "label": "The cool one",
+     "character": "alley_cat"
+    }
+   },
+   "lines": [
+    {
+     "who": "A",
+     "state": "excited",
+     "say": "Compliment contest! Go!",
+     "look": "camera",
+     "react": {
+      "B": "happy",
+      "C": "bored"
+     }
+    },
+    {
+     "who": "A",
+     "state": "happy",
+     "say": "Companion, your eyes are so warm!",
+     "to": "B",
+     "react": {
+      "B": "love"
+     }
+    },
+    {
+     "who": "B",
+     "state": "love",
+     "say": "And you have the best bounce!",
+     "to": "A",
+     "react": {
+      "A": "excited"
+     }
+    },
+    {
+     "who": "A",
+     "state": "excited",
+     "say": "THANK YOU.",
+     "gesture": "bounce",
+     "to": "B"
+    },
+    {
+     "who": "B",
+     "state": "happy",
+     "say": "Cat? Your turn to say something nice.",
+     "to": "C",
+     "react": {
+      "A": "curious"
+     }
+    },
+    {
+     "who": "C",
+     "state": "bored",
+     "say": "Pass.",
+     "to": "B",
+     "ms": 1400,
+     "react": {
+      "A": "sad",
+      "B": "sad"
+     }
+    },
+    {
+     "who": "C",
+     "state": "skeptical",
+     "gesture": "glance_left",
+     "ms": 1500,
+     "react": {
+      "A": "sad"
+     }
+    },
+    {
+     "who": "C",
+     "state": "embarrassed",
+     "say": "…Fine. You're both… tolerable.",
+     "to": "A",
+     "react": {
+      "A": "excited",
+      "B": "love"
+     }
+    },
+    {
+     "who": "A",
+     "state": "excited",
+     "say": "Tolerable! That's cat for love!",
+     "look": "camera",
+     "react": {
+      "C": "embarrassed"
+     }
+    },
+    {
+     "who": "C",
+     "state": "embarrassed",
+     "say": "Tell anyone and you're both toast.",
+     "look": "camera",
+     "react": {
+      "B": "happy"
+     }
+    },
+    {
+     "who": "B",
+     "state": "happy",
+     "say": "Group hug!",
+     "gesture": "bounce",
+     "react": {
+      "C": "surprised"
+     }
+    },
+    {
+     "who": "*",
+     "state": "love",
+     "look": "each other",
+     "ms": 2200
+    }
+   ]
   }
  ]
 }
