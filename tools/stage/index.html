@@ -1,0 +1,10 @@
+<!doctype html>
+<!-- Stand-in buddies for tools/stage.mjs: one drawn face per tile, driven like a board's /api/express. -->
+<html><head><meta charset="utf-8"><title>Buddies</title>
+<style>
+@font-face{font-family:"Chakra Petch";src:url(/web/fonts/ChakraPetch-Bold.ttf);font-weight:700}
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+#row{display:flex;gap:4vw;align-items:center;justify-content:center;height:100%}
+canvas{width:min(40vh,calc(90vw / var(--n,1)));aspect-ratio:1;border-radius:6%}
+</style></head>
+<body><div id="row"></div><script type="module" src="stage.js"></script></body></html>

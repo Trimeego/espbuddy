@@ -5,6 +5,12 @@ scenes, uploads of the owner's own (`/api/scenes`, in place of an editor for now
 two-buddy scenes played on the original and the 4B. Left: the gaze rule tuned on real boards (step 3), an editor in the
 app, and the open questions below. `node tools/play_scene.mjs <scene id>` plays one without the app.
 
+2026-12-12: six more scenes for three and four, all good-natured teasing that ends with everyone friends
+(`group_photo`, `birthday_bot`, `trivia_night`, `movie_night`, `nicknames`, `compliments`): 18 in all, 5 for two,
+7 for three, 6 for four. `node tools/stage.mjs [scene ids]` plays them on the boards on the network plus drawn
+buddies, faces in a Chrome window drawn by the Lab's code, so a scene for four can be filmed with fewer boards. It
+and the app share one timeline (`cues` in web/talk.js).
+
 Two to four buddies on the same network act out a canned conversation, looking at whoever is speaking, so it can be
 filmed. The app conducts it; the buddies only show faces. Decided with the owner:
 
