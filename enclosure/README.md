@@ -19,7 +19,7 @@
 | `wizard_boots.3mf` | Left and right traveller's boots | 1 brown, 2 black |
 | `hat_bike_helmet.3mf` | Helmet with vents and a visor, its pin | 1 red, 2 black |
 | `bike_shoes.3mf` | Left and right, straps and dial | 1 white, 2 black, 3 red |
-| `hat_hunter_cap.3mf` | Buffalo-check hunting cap with fleecy earflaps down (lying on its flat back, bill up), its pin | 1 red, 2 maroon, 3 black, 4 cream |
+| `hat_hunter_cap.3mf` | Red tartan hunting cap (black bars with a blue line down each) with fleecy earflaps down (lying on its flat back, bill up), its pin | 1 red, 2 blue, 3 black, 4 white |
 
 Open in Snapmaker Orca and print in the pose given. No supports, except for the crest: turn on supports on the build plate only, for a few feather tips. The slicer owns the print settings.
 
