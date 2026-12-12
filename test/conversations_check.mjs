@@ -1,7 +1,7 @@
 // Checks every scene in web/conversations.json against the vocabulary, by the same rules the app applies to an
 // uploaded file (checkScenes in web/talk.js).
 import {readFileSync} from 'node:fs';
-import {checkScenes} from '../web/talk.js';
+import {castParts, checkScenes, cues} from '../web/talk.js';
 const root = new URL('..', import.meta.url);
 const vocab = JSON.parse(readFileSync(new URL('vocabulary/vocabulary.json', root)));
 const data = JSON.parse(readFileSync(new URL('web/conversations.json', root)));
@@ -21,5 +21,16 @@ const caught = checkScenes(bad, known).join(' | ');
 for (const want of ['id must be', 'parts must be', 'no character nobody', 'feeling grumpy', 'over 40 characters', 'react A', 'neither a feeling nor a gesture', 'for a line for everyone', 'who Z', 'needs ms'])
   if (!caught.includes(want)) problems.push(want), console.log(`FAIL the rules miss: ${want}`);
 if (checkScenes({}, known).length !== 1 || checkScenes({scenes: []}, known).length) problems.push('shape'), console.log('FAIL the file shape');
+// Casting: a board stays the character it is. A part goes to the board already its character, the rest to the other
+// boards left to right, then to drawn buddies; and no message to a board puts another character on it.
+const dnd = data.scenes.find(s => s.id === 'dnd');  // wizard, huntsman, alley_cat, kawaii_pet
+const castCheck = (buddies, want, what) => { const got = JSON.stringify(castParts(dnd, buddies)); if (got !== JSON.stringify(want)) problems.push(what), console.log(`FAIL casting ${what}: ${got}`); };
+castCheck([{character: 'buddy_duck'}, {character: 'huntsman'}, {character: 'wizard'}, {character: 'buddy_duck'}], {A: 2, B: 1, C: 0, D: 3}, 'by character first');
+castCheck([{character: 'buddy_duck'}, {drawn: true}, {character: 'buddy_duck'}, {character: 'buddy_duck'}], {A: 0, B: 2, C: 3, D: 1}, 'boards before drawn');
+castCheck([{character: 'wizard'}, {character: 'buddy_duck'}], null, 'too few');
+const slot = castParts(dnd, [{character: 'buddy_duck'}, {character: 'buddy_duck'}, {drawn: true}, {drawn: true}]);
+const dressed = [...cues(dnd, slot, () => false, p => slot[p] >= 2 ? dnd.parts[p].character : null)].flatMap(c => Object.entries(c.send));
+if (dressed.some(([p, m]) => slot[p] < 2 && m.character)) problems.push('dressed'), console.log('FAIL a board was sent a character');
+if (!dressed.some(([p, m]) => slot[p] >= 2 && m.character === dnd.parts[p].character)) problems.push('drawn'), console.log("FAIL a drawn buddy didn't wear its part");
 console.log(`conversations: ${data.scenes.length} scenes (${count(2)} for two, ${count(3)} for three, ${count(4)} for four), ${problems.length} failures`);
 process.exit(problems.length ? 1 : 0);

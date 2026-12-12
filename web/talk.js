@@ -9,7 +9,6 @@ export function start(given) {
   Object.assign(app.DO, {
     talkfind: () => loadTalk(true),
     talkmove: (v, el) => { const i = +v, j = i + +el.dataset.d, l = talk.buddies; [l[i], l[j]] = [l[j], l[i]]; render(); },
-    talkchars: (v, el) => { talk.chars = el.checked; },
     talkplay: id => { const s = talk.scenes.find(x => x.id === id); if (s) playTalk(s); },
     talkstop: () => { talk.stop = true; },
     talkupload: (v, el) => { const f = el.files?.[0]; el.value = ''; if (f) upload(f); },
@@ -63,7 +62,7 @@ export function checkScenes(data, known) {
   return problems;
 }
 
-const talk = {buddies: null, scenes: null, built: null, mine: [], chars: true, playing: null, line: 0, missed: {}, stop: false};
+const talk = {buddies: null, scenes: null, built: null, mine: [], playing: null, line: 0, missed: {}, stop: false};
 const talkUrl = b => b.self ? '' : `http://${b.address || b.name + '.local'}`;
 async function loadTalk(fresh) {
   talk.loading = true;
@@ -111,7 +110,8 @@ const page = () => {
   const here = (talk.buddies ?? []).filter(b => !b.off), n = here.length;
   const who = b => b.state ? esc(S.chars[b.state.character]?.name ?? b.state.character) : '';
   const scenes = (talk.scenes ?? []).filter(s => Object.keys(s.parts).length <= Math.max(n, 1));
-  const cast = s => Object.entries(s.parts).map(([k, p], i) => `${esc(p.label)} → <b>${here[i] ? esc(here[i].name) : '?'}</b>`).join(' · ');
+  const cast = s => { const got = castParts(s, here.map(b => ({character: b.state?.character})));
+    return Object.entries(s.parts).map(([k, p]) => `${esc(p.label)} → <b>${got ? esc(here[got[k]].name) : '?'}</b>`).join(' · '); };
   return `<div class="stack">${back('play', 'Play')}<div class="tight"><h1>Conversations</h1><p class="mute">Buddies on this network act out a scene, looking at whoever is talking. Place them as the camera sees them, left to right, then press play.</p></div>
   <section class="card"><h2>On stage, left to right</h2>
    ${!talk.buddies ? '<p class="mute">Looking for buddies…</p>' : talk.buddies.map((b, i) => `<div class="row" style="align-items:center"><span style="min-width:10em"><b>${esc(b.name)}</b>${b.self ? ' <span class="pill">This one</span>' : ''}<br><small class="mute">${b.off ? "Can't reach it" : who(b)}</small></span>
@@ -119,7 +119,6 @@ const page = () => {
    ${talk.buddies && n < 2 ? '<p class="mute">Only one buddy here. Others on the same Wi-Fi show up by themselves; they need firmware from December 2026 or later.</p>' : ''}
    <div class="row"><button data-do="talkfind" ${talk.loading || talk.playing ? 'disabled' : ''}>Look again</button></div></section>
   <section class="card"><h2>Scenes</h2>
-   <label class="switch"><span>Use the scene's characters<small>Each buddy wears its part's character, then goes back to its own.</small></span><input type="checkbox" data-do="talkchars" ${talk.chars ? 'checked' : ''}></label>
    ${talk.playing ? `<p><b>Playing ${esc(talk.playing.title)}</b>, line ${talk.line} of ${talk.playing.lines.length}</p><div class="row"><button class="danger" data-do="talkstop">Stop</button></div>` : ''}
    ${scenes.map(s => `<div class="stack tight" style="padding:.5em 0;border-top:1px solid var(--line, #ddd)"><b>${esc(s.title)}${s.mine ? ' <span class="pill">Yours</span>' : ''}</b><span class="mute">${esc(s.blurb)}</span><small>${cast(s)}</small>
     <div class="row"><button class="primary" data-do="talkplay" data-v="${esc(s.id)}" ${talk.playing || n < Object.keys(s.parts).length ? 'disabled' : ''}>Play</button>${s.mine ? `<button class="quiet" data-do="talkremove" data-v="${esc(s.id)}">Remove</button>` : ''}</div></div>`).join('') || '<p class="mute">Loading…</p>'}
@@ -129,18 +128,35 @@ const page = () => {
    ${talk.problems ? `<div class="stack tight"><b>Nothing was added. Fix these and upload again:</b><ul>${talk.problems.slice(0, 12).map(p => `<li>${esc(p)}</li>`).join('')}</ul>${talk.problems.length > 12 ? `<small class="mute">and ${talk.problems.length - 12} more</small>` : ''}</div>` : ''}
    ${Object.keys(talk.missed).length ? `<p class="mute">Missed lines: ${Object.entries(talk.missed).map(([k, v]) => `${esc(k)} ${v}`).join(', ')}. Is it asleep, in focus time or off the network?</p>` : ''}</section></div>`;
 };
+// Which buddy plays each part: {part: index into `buddies`}, or null if there are too few. `buddies` are left to right
+// as placed, each {character, drawn}. A board always stays the character it is, since a buddy may be dressed for it (a
+// wizard's hat, a hunter's cap): a part goes first to a board already that part's character, then the rest to the
+// other boards left to right, then to drawn buddies, which wear their part's character.
+export function castParts(scene, buddies) {
+  const parts = Object.keys(scene.parts), got = {}, free = buddies.map((b, i) => i);
+  const take = i => free.splice(free.indexOf(i), 1)[0];
+  for (const p of parts) {
+    const c = scene.parts[p].character, i = free.find(i => !buddies[i].drawn && c && buddies[i].character === c);
+    if (i !== undefined) got[p] = take(i);
+  }
+  const rest = free.filter(i => !buddies[i].drawn).concat(free.filter(i => buddies[i].drawn));
+  for (const p of parts) if (!(p in got)) { if (!rest.length) return null; got[p] = rest.shift(); }
+  return got;
+}
+
 // A scene as timed cues, for the app and tools/stage.mjs alike: {ms, line, send: {part: express message}}, a countdown
-// first, then one per line. `n` buddies stand in the parts' order, left to right; `gesture(f)` says whether a reaction
-// is a gesture; `chars` puts each buddy in its part's character.
-export function* cues(scene, n, gesture, chars = true) {
-  const parts = Object.keys(scene.parts);
-  const at = Object.fromEntries(parts.map((p, i) => [p, n < 2 ? 0 : -1 + 2 * i / (n - 1)]));
+// first, then one per line. `slot` is where each part's buddy stands, as castParts gives it: the parts are spread
+// left to right in that order. `gesture(f)` says whether a reaction is a gesture; `wear(part)` is the character a
+// part's buddy should put on, or none to stay as it is.
+export function* cues(scene, slot, gesture, wear = () => null) {
+  const parts = Object.keys(scene.parts), n = parts.length, order = [...parts].sort((a, b) => slot[a] - slot[b]);
+  const at = Object.fromEntries(order.map((p, i) => [p, n < 2 ? 0 : -1 + 2 * i / (n - 1)]));
   const toward = (from, to) => ({x: Math.max(-1, Math.min(1, (at[to] - at[from]) * .9)), y: 0});
   // "each other", on a line for everyone: each looks toward the middle of the others.
   const others = p => ({x: Math.max(-1, Math.min(1, (parts.filter(q => q !== p).reduce((t, q) => t + at[q], 0) / (n - 1) - at[p]) * .9)), y: 0});
-  const feel = Object.fromEntries(parts.map(p => [p, 'neutral'])), wear = p => chars && scene.parts[p].character ? {character: scene.parts[p].character} : {};
+  const feel = Object.fromEntries(parts.map(p => [p, 'neutral'])), dress = p => wear(p) ? {character: wear(p)} : {};
   for (const count of ['3', '2', '1'])  // the camera is rolling before anyone speaks
-    yield {ms: 1000, line: 0, send: Object.fromEntries(parts.map(p => [p, {state: 'neutral', caption: count, gaze: {x: 0, y: 0}, ...wear(p)}]))};
+    yield {ms: 1000, line: 0, send: Object.fromEntries(parts.map(p => [p, {state: 'neutral', caption: count, gaze: {x: 0, y: 0}, ...dress(p)}]))};
   let last = null;
   for (const [i, line] of scene.lines.entries()) {
     const ms = line.ms ?? Math.max(1200, (line.say?.length ?? 0) * 60 + 700), all = line.who === '*', speakers = all ? parts : [line.who];
@@ -149,21 +165,22 @@ export function* cues(scene, n, gesture, chars = true) {
     for (const [p, f] of Object.entries(line.react ?? {})) if (gesture(f)) nudge[p] = f; else feel[p] = f;
     const target = all || line.look === 'camera' || line.look === 'each other' ? null : line.to ?? line.look ?? (last && last !== line.who ? last : null);
     yield {ms, line: i + 1, send: Object.fromEntries(parts.map(p => [p, speakers.includes(p)
-      ? {state: feel[p], ...(line.say && {caption: line.say, speak: {mode: 'babble', duration_ms: ms - 250}}), ...(line.gesture && {gesture: line.gesture}), gaze: all && line.look === 'each other' && n > 1 ? others(p) : target && target !== p ? toward(p, target) : {x: 0, y: 0}, ...wear(p)}
-      : {state: feel[p], gaze: toward(p, all ? p : line.who), ...(nudge[p] && {gesture: nudge[p]}), ...wear(p)}]))};
+      ? {state: feel[p], ...(line.say && {caption: line.say, speak: {mode: 'babble', duration_ms: ms - 250}}), ...(line.gesture && {gesture: line.gesture}), gaze: all && line.look === 'each other' && n > 1 ? others(p) : target && target !== p ? toward(p, target) : {x: 0, y: 0}, ...dress(p)}
+      : {state: feel[p], gaze: toward(p, all ? p : line.who), ...(nudge[p] && {gesture: nudge[p]}), ...dress(p)}]))};
     if (!all) last = line.who;
   }
 }
 
 async function playTalk(scene) {
-  const parts = Object.keys(scene.parts), cast = talk.buddies.filter(b => !b.off).slice(0, parts.length);
+  const parts = Object.keys(scene.parts), here = talk.buddies.filter(b => !b.off);
+  const got = castParts(scene, here.map(b => ({character: b.state?.character}))), cast = parts.map(p => here[got[p]]);
   const send = (p, msg) => { const b = cast[parts.indexOf(p)];
     return fetch(talkUrl(b) + '/api/express', {method: 'POST', headers: {'Content-Type': 'application/json'}, signal: AbortSignal.timeout(3000), body: JSON.stringify({...msg, caller: 'Conversation'})})
       .then(r => { if (!r.ok) throw 0; }).catch(() => { talk.missed[b.name] = (talk.missed[b.name] ?? 0) + 1; }); };
   const before = cast.map(b => b.state);
   talk.playing = scene; talk.line = 0; talk.missed = {}; talk.stop = false; render();
   try {
-    for (const cue of cues(scene, cast.length, f => !!S.catalog.gestures[f], talk.chars)) {
+    for (const cue of cues(scene, got, f => !!S.catalog.gestures[f])) {
       if (cue.line) { talk.line = cue.line; render(); }
       const started = Date.now();
       await Promise.all(Object.entries(cue.send).map(([p, msg]) => send(p, msg)));
