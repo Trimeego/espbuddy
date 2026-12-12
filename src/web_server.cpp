@@ -199,6 +199,7 @@ esp_err_t get_info(httpd_req_t *request) {
     body["last_doze"]["seconds"] = static_cast<int>(d.seconds);
     body["last_doze"]["asleep_percent"] = static_cast<int>(100 * d.asleep_seconds / d.seconds);
     body["last_doze"]["light_sleeps"] = d.sleeps;
+    body["last_doze"]["nudges"] = d.nudges;
   }
   return send(request, "200 OK", body);
 }

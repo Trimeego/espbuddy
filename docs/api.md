@@ -550,7 +550,7 @@ curl http://espbuddy.local/api/info
 
 `board` says what Buddy runs on: its `id` (`s3-4848s040` for the ESP32-S3-4848S040) and `name`. `features` says what the board can do: `touch` is true once the touchscreen answers, and `sound`, `microphone`, `motion`, `clock`, `battery` and `power_key` are true on boards that have them. Programs should look here before offering something that needs one.
 
-`address` is the device's IP address on your Wi-Fi. `mcp` gives the MCP server's `path` and its `instructions` to agents. `first_run` is true while the duck is walking someone through setup. After a doze, `last_doze` says how long it lasted in `seconds`, and how much of it the chip spent in light sleep, as `asleep_percent` over `light_sleeps` naps.
+`address` is the device's IP address on your Wi-Fi. `mcp` gives the MCP server's `path` and its `instructions` to agents. `first_run` is true while the duck is walking someone through setup. After a doze, `last_doze` says how long it lasted in `seconds`, and how much of it the chip spent in light sleep, as `asleep_percent` over `light_sleeps` naps. `nudges` counts the moments it worked hard on purpose, every 8 seconds, so that a USB battery doesn't take the light load for nothing and switch itself off.
 
 Programs can find devices through the mDNS service `_espbuddy._tcp`.
 
