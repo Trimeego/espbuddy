@@ -13,7 +13,7 @@
 | `hat_propeller_cap.3mf` | Cap, propeller, retainer, its pin | 1 red, 2 yellow, 3 blue |
 | `hat_crown.3mf` | Crown, its pin | 1 yellow, 2 red |
 | `hat_baseball_cap.3mf` | Cap, ribbed core, its pin | 1 white, 2 blue |
-| `hat_cat_ears.3mf` | Ears on a headband with a bow (lying on its front), its pin | 1 black, 2 pink |
+| `hat_cat_ears.3mf` | Ears on a solid headband (lying on its front), its pin | 1 black, 2 pink |
 | `cat_paws.3mf` | Left and right forelegs lying with the paws out front, pink beans underneath | 1 white, 2 pink |
 | `hat_wizard_hat.3mf` | Grey wizard's hat with a sagging point, its pin | 1 grey, 2 black |
 | `wizard_boots.3mf` | Left and right traveller's boots | 1 brown, 2 black |

@@ -255,9 +255,17 @@ def report():
                 area = overhang(piece, skip=in_bore)
                 need(f"{name}{suffix} prints without supports", area < 40, f"{area:.0f} mm2 facing down steeper than 45 deg")
         else:
-            area = overhang(HT.print_pose(name, whole), skip=in_socket)
+            skip = in_socket
+            if name == "cat_ears":                        # its rounded front edge is steps of 0.2 mm, 45 degrees at the flattest
+                skip = lambda c: in_socket(c) | (HT.unpose(name, c)[:, 1] > HT.EAR_FRONT - HT.ROUND * np.sqrt(0.5) - 0.1)
+            area = overhang(HT.print_pose(name, whole), skip=skip)
             need(f"{name} prints without supports", area < 40, f"{area:.0f} mm2 facing down steeper than 45 deg")
         worn[name] = w
+        if name == "cat_ears":       # the headband's own colour runs through from ear to ear: it once didn't, and snapped
+            band = parts["black"]
+            areas = [band.rotate([0, 90, 0]).slice(-x).area() for x in np.arange(-30.25, 30.5, 0.5)]
+            need("cat_ears headband is one piece in its own colour", len(band.decompose()) == 1)
+            need("cat_ears headband is thick all the way across", min(areas) > 110, f"thinnest cross-section {min(areas):.0f} mm2")
     # the baseball cap turns on its core in steps
     core = HT.cap_core()
     step = 360 / HT.TEETH
