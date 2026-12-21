@@ -1,6 +1,6 @@
 # ESPBuddy body
 
-![Buddy in each hat, on duck feet and sneakers; below, the three outfits from the front and the side](preview.png)
+![Buddy in each hat, on duck feet and sneakers; below, the four outfits from the front and the side](preview.png)
 
 | File in `print/` | Parts | Filament slots |
 |---|---|---|
@@ -20,6 +20,7 @@
 | `hat_bike_helmet.3mf` | Helmet with vents and a visor, its pin | 1 red, 2 black |
 | `bike_shoes.3mf` | Left and right, straps and dial | 1 white, 2 black, 3 red |
 | `hat_hunter_cap.3mf` | Buffalo-check hunting cap with fleecy earflaps down (lying on its flat back, bill up), its pin | 1 red, 2 maroon, 3 black, 4 cream |
+| `hat_hard_hat.3mf` | Ridged hard hat with a lightning-bolt badge, its pin. Goes with the traveller's boots | 1 yellow, 2 black |
 
 Open in Snapmaker Orca and print in the pose given. No supports, except for the crest: turn on supports on the build plate only, for a few feather tips. The slicer owns the print settings.
 

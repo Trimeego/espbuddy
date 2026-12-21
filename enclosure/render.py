@@ -149,8 +149,8 @@ if __name__ == "__main__":
     looks = [("tuft", "duck"), ("party_hat", "sneaker"), ("top_hat", "duck"), ("propeller_cap", "sneaker"), ("crown", "duck"),
              ("baseball_cap", "sneaker"), ("hunter_cap", "duck")]
     img = row([picture([(c, view(m, 20, 8)) for c, m in buddy(h, s)], px=3, pad=3) for h, s in looks], 10)
-    # and the three outfits, each from the front and the side
-    outfits = [("cat_ears", "cat_paw"), ("wizard_hat", "wizard_boot"), ("bike_helmet", "bike_shoe")]
+    # and the four outfits, each from the front and the side
+    outfits = [("cat_ears", "cat_paw"), ("wizard_hat", "wizard_boot"), ("bike_helmet", "bike_shoe"), ("hard_hat", "wizard_boot")]
     more = row([picture([(c, view(m, yaw, 8)) for c, m in buddy(h, s)], px=3, pad=3) for h, s in outfits for yaw in (20, -60)], 10)
     w = max(img.shape[1], more.shape[1])
     pad = lambda i: np.pad(i, ((0, 0), (0, w - i.shape[1]), (0, 0)), constant_values=255)

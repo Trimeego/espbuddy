@@ -582,9 +582,44 @@ def hunter_cap():
     return {"red": clean(red), "maroon": clean(maroon), "black": clean(black), "cream": cream}
 
 
+# ---------------------------------------------------------------- hard hat
+HARD = (18.5, 21.0, 18.5)        # shell radii: across, front to back, up
+HARD_HY = 2.0                    # the shell's centre, in front of the pin
+PEAK = (17.0, 13.5)              # the brim's peak: half width, and how far it reaches past the shell
+
+
+def hard_hat():
+    """A builder's hard hat: three ridges from front to back, a brim all the way round with a peak in front, and a badge
+    with a lightning bolt. Printed upright, brim on the bed. The badge is drawn straight back onto the front, so it
+    reads true from there."""
+    rx, ry, rz = HARD
+    at = (0, HARD_HY, SIT)
+    dome = above(ellipsoid_m(at, HARD))
+    ridges = []
+    for x, half, up in ((0, 2.8, 1.7), (9.0, 1.5, 1.3), (-9.0, 1.5, 1.3)):
+        tall = above(ellipsoid_m(at, (rx + up, ry + 0.8, rz + up)))
+        ridges.append(tall ^ box(x - half, x + half, -99, 99, SIT, 99))
+    rim = CrossSection.circle(1, 160).scale((rx + 2.8, ry + 2.8)).translate([0, HARD_HY])
+    peak = CrossSection.circle(1, 160).scale((PEAK[0], PEAK[1] + 8)).translate([0, HARD_HY + ry - 8])
+    plan = (rim + peak).offset(6, JoinType.Round).offset(-6, JoinType.Round)       # the corners where they meet filled
+    brim = plan.extrude(1.4).translate([0, 0, SIT])
+    brim += plan.offset(-0.6, JoinType.Round).extrude(0.6).translate([0, 0, SIT + 1.4])   # a softer top edge
+    shell = dome + Manifold.batch_boolean(ridges, OpType.Add) + brim
+    # the badge: 0.8 mm proud of the middle ridge, keyed into the shell, the bolt flush in its face
+    front = above(ellipsoid_m(at, (rx + 2.4, ry + 1.6, rz + 2.4)))
+    core = above(ellipsoid_m(at, (rx - 1.0, ry - 1.0, rz - 1.0)))
+    z = SIT + 8.0
+    toward = lambda cs: cs.extrude(40).rotate([90, 0, 0]).translate([0, HARD_HY + 40, 0])
+    disc2 = CrossSection.circle(5.2, 96).translate([0, z])
+    bolt = CrossSection([[(0.9, 3.9), (-2.4, -0.6), (-0.3, -0.6), (-0.9, -3.9), (2.4, 0.6), (0.3, 0.6)]]).translate([0, z])
+    badge = (front - core) ^ toward(disc2 - bolt)
+    mark = (front - core) ^ toward(bolt)
+    return {"yellow": tidy((shell - badge) + mark - glued_socket()), "black": tidy(badge - glued_socket())}
+
+
 HATS = {"tuft": tuft, "party_hat": party_hat, "top_hat": top_hat, "propeller_cap": propeller_cap, "crown": crown,
         "baseball_cap": baseball_cap_worn, "cat_ears": cat_ears, "wizard_hat": wizard_hat, "bike_helmet": bike_helmet,
-        "hunter_cap": hunter_cap}
+        "hunter_cap": hunter_cap, "hard_hat": hard_hat}
 TWO_PIECE = {"baseball_cap"}     # printed as a separate core and cap
 UPSIDE_DOWN = {"top_hat"}
 LYING = {"cat_ears"}             # printed on its front
