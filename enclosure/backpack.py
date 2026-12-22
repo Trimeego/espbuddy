@@ -9,8 +9,12 @@ about the elbow. The claw is fixed for now.
 Parts, right arm shown (the left is its mirror image):
     drill_guide  locates the four heat-set inserts on an assembled Buddy
     mount_plate  screws to the inserts; a dovetail slot, open at the top, and two magnets
-    pack         dovetail rail on its front; servo pockets; battery and XIAO ESP32-C3 bays; open at the back
-    lid          closes the back of the pack, four M2 screws
+    pack         dovetail rail on its front; servo pockets; a slide-in holder for the controller board; open at the back
+    lid          closes the back of the pack, four M2 screws; the battery bay inside, and a post that keeps the board down
+
+The controller board is a 38.5 x 51 perf board standing in the pack, USB-C end down through the bottom wall, parts
+toward the lid: a XIAO ESP32-S3 at its lower end, and male headers for the four servo plugs in the last six lanes on
+each side (rows 12 to 17). Its solder side faces Buddy with CLEAR of empty space under it for the pin tails.
     upper_arm, crank, forearm, pushrod
 """
 import numpy as np
@@ -25,10 +29,15 @@ TAB = (-10.8, 21.4, -6.6, -4.1)      # tabs: x from, x to; z from, z to
 TAB_HOLES = (-8.45, 19.05)           # tab screw holes, x
 BOSS = ((0, 5.9), (8.0, 3.2), 4.0)   # the raised gear housing on top: (x, r) of two circles, hulled; its height
 HORN = (3.9, 2.2, 15.0, 6.6, 8.2)    # single-arm horn: hub r, tip r, hub to tip, arm from z, to z (top)
-XIAO = (17.8, 21.0, 1.2)             # Seeed XIAO ESP32-C3: width, length (USB-C end down), board thickness
 BATTERY = (50, 34, 6)                # 1S LiPo bay, e.g. a 503450 (1000 mAh): x, y, thickness
 MAGNET = (6.0, 3.0)                  # neodymium disc magnets: diameter, thickness
 INSERT_HOLE = 4.0                    # bore for an M3 heat-set insert (check the insert's own data)
+PERF = (38.5, 51.0, 1.6)             # the controller perf board: width (X), length (Y, USB-C end down), thickness
+ROW17 = 4.76                         # from the board's top edge to its row 17 of holes (photo, scaled by the 2.54 pitch)
+PINS = 4.8                           # pin tails and solder below the board (side photo)
+XIAO_UP = 7.4                        # the XIAO on its header spacers: board top to the top of its USB-C (side photo)
+USB_UP, USB_X = 5.6, -1.4            # USB-C centre: above the board top; across, from the board's centreline (photo)
+PLUG_UP = 17.0                       # straight male header (2.5 plastic) with a servo plug on it (14.5), above the board
 
 # ---- fits --------------------------------------------------------------------
 GAP = 0.3                            # per side, servo case in its pocket
@@ -43,7 +52,7 @@ OLD_SCREWS = [(sx * 48.8, sy * 31.0) for sx in (-1, 1) for sy in (-1, 1)]  # the
 PLATE_T = 6.0
 PACK_FRONT = BACK - PLATE_T          # -54
 BASE_T = 3.0
-PACK_BACK = -88.0
+PACK_BACK = -92.0                    # 4 mm deeper than first drawn: room for the servo wires to bend over the battery
 WALL = 2.5
 PACK_X, PACK_Y = 56.5, (-36.0, 52.0)  # half width; bottom and top
 CASE_TOP_X = 53.0                    # where each servo's case top sits, both sides
@@ -166,10 +175,15 @@ def drill_guide():
 
 
 # ---------------------------------------------------------------- pack
-LID_SCREWS = [(sx * 30.0, 47.0) for sx in (-1, 1)] + [(sx * 50.0, -31.0) for sx in (-1, 1)]
-BAT_POS = (0.0, 5.0)                 # battery centre, X and Y
-XIAO_Y0 = PACK_Y[0] + WALL           # the board's USB end rests on the bottom wall
-XIAO_Z = PACK_FRONT - BASE_T - 3.0   # board face nearer the front
+LID_SCREWS = [(sx * 52.0, 46.0) for sx in (-1, 1)] + [(sx * 50.0, -31.0) for sx in (-1, 1)]   # the top two in the servo
+# blocks' corners, so no post crosses the screwdriver's path to the servos' top tab screws
+CLEAR = 5.5                          # empty space under the board, for the pin tails (at least 5)
+BOARD_Y0 = PACK_Y[0] + WALL          # the board's bottom edge rests on the bottom wall
+BOARD_U = PACK_FRONT - BASE_T - CLEAR  # the board's solder face (toward Buddy)
+BOARD_T = BOARD_U - PERF[2]          # its parts face (toward the lid)
+BOARD_FIT, BOARD_GRIP = 0.4, 1.5     # rails: clearance at each board edge; how far the grooves take the board's edges
+RAIL_TOP = PACK_Y[1] - WALL - PERF[1] - 3.0  # rails stop here, so the board drops in above them, then slides down
+BAT_C = (0.0, BOARD_Y0 + 0.3 + BATTERY[1] / 2)  # battery on the lid, behind the XIAO: centre X, Y. The bottom wall stops it
 
 
 def pack_outline(inset=0.0):
@@ -182,39 +196,49 @@ def side_block():
     return box(CASE_TOP_X + TAB[3], PACK_X - 0.5, 6.0, PACK_Y[1] - 1, PACK_BACK + 1, PACK_FRONT - 1)
 
 
+def board_rails():
+    """Two grooved rails on the inside of the front, one at each long edge of the board. Short, so the board can be
+    lowered in from the open back above them and slid down until it stands on the bottom wall."""
+    w = PERF[0] / 2
+    y0, y1 = BOARD_Y0 - 0.01, RAIL_TOP
+    z_front = PACK_FRONT - BASE_T + 0.01
+    m = None
+    for sx in (-1, 1):
+        x_in, x_out = sx * (w - BOARD_GRIP), sx * (w + BOARD_FIT + 2.0)
+        r = box(*sorted((x_in, x_out)), y0, y1, BOARD_T - 1.6, z_front)
+        g0, g1 = BOARD_U + 0.2, BOARD_T - 0.2               # groove, 0.2 clear of each face
+        groove = box(*sorted((x_in - sx, sx * (w + BOARD_FIT))), y0 - 1, y1 + 1, g1, g0)
+        # lead-in: the groove opens 1 mm wider each way over its top 3 mm
+        flare = CrossSection([[(g0, y1 - 3), (g0 + 1, y1 + 0.01), (g1 - 1, y1 + 0.01), (g1, y1 - 3)]])
+        if flare.area() < 0:
+            flare = CrossSection([[(g0, y1 - 3), (g1, y1 - 3), (g1 - 1, y1 + 0.01), (g0 + 1, y1 + 0.01)]])
+        lo, hi = sorted((x_in - sx, sx * (w + BOARD_FIT)))
+        groove += flare.extrude(hi - lo).transform(np.array([[0, 0, 1, lo], [0, 1, 0, 0], [1, 0, 0, 0]], float))
+        r -= groove
+        m = r if m is None else m + r
+    return m
+
+
 def pack():
     m = prism(pack_outline(), PACK_BACK, PACK_FRONT) - prism(pack_outline(WALL), PACK_BACK - 1, PACK_FRONT - BASE_T)
     # rail on the front, toward Buddy; root narrower than the tip
     w0, w1, d = SLOT
     m += dovetail(w0 - 2 * RAIL_GAP, w0 + 2 * (d - 0.3) - 2 * RAIL_GAP, PACK_FRONT - 0.01, PACK_FRONT + d - 0.3, *RAIL_Y)
-    blocks = side_block() + mirror_x(side_block())
+    blocks = (side_block() + mirror_x(side_block())) ^ prism(pack_outline(), PACK_BACK - 1, PACK_FRONT)   # inside the rounded corners
     m += blocks
     for x, y in MAGNETS:
         m += Manifold.cylinder(2.5, 5.0, 5.0, 48).translate([x, y, PACK_FRONT - BASE_T - 2.4])
     for x, y in LID_SCREWS:
-        m += Manifold.cylinder(PACK_FRONT - PACK_BACK - 1, 3.5, 3.5, 32).translate([x, y, PACK_BACK])
-    # battery: four L-shaped corner stops on the inside of the front
-    bw, bh, bt = BATTERY
-    z0, z1 = PACK_FRONT - BASE_T - bt, PACK_FRONT - BASE_T + 0.01
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            cx, cy = BAT_POS[0] + sx * (bw / 2 + 0.3), BAT_POS[1] + sy * (bh / 2 + 0.3)
-            m += box(*sorted((cx, cx + sx * 1.6)), *sorted((cy + sy * 1.6, cy - sy * 6)), z0, z1)
-            m += box(*sorted((cx + sx * 1.6, cx - sx * 6)), *sorted((cy, cy + sy * 1.6)), z0, z1)
-    # XIAO: two grooved rails; the board slides down them until its USB-C end meets the bottom wall
-    xw, xl, xt = XIAO
-    for sx in (-1, 1):
-        rail = box(*sorted((sx * (xw / 2 - 1.0), sx * (xw / 2 + 2.0))), XIAO_Y0 - 0.01, XIAO_Y0 + xl - 2,
-                   XIAO_Z - xt - 2.5, PACK_FRONT - BASE_T + 0.01)
-        rail -= box(*sorted((sx * (xw / 2 - 1.5), sx * (xw / 2 + 0.25))), XIAO_Y0 - 1, XIAO_Y0 + xl + 1, XIAO_Z - xt - 0.1, XIAO_Z + 0.1)
-        m += rail
+        m += Manifold.cylinder(PACK_FRONT - PACK_BACK - 1, 3.5, 3.5, 32).translate([x, y, PACK_BACK]) ^ prism(pack_outline(), PACK_BACK, PACK_FRONT)
+    m += board_rails()
     # holes
     for x, y in MAGNETS:
         m -= Manifold.cylinder(MAGNET[1] + 0.2, MAGNET[0] / 2 + 0.1, MAGNET[0] / 2 + 0.1, 48).translate([x, y, PACK_FRONT - MAGNET[1] - 0.19])
     for x, y in LID_SCREWS:
         m -= Manifold.cylinder(10, PIN_TAP, PIN_TAP, 16).translate([x, y, PACK_BACK - 0.01])
-    usb_z = XIAO_Z - xt - 1.6
-    m -= box(-5.0, 5.0, PACK_Y[0] - 1, XIAO_Y0 + 1, usb_z - 2.25, usb_z + 2.25)
+    # USB-C through the bottom wall, big enough for a plug's moulding
+    usb = prism(rrect(14.0, 8.0, 2.0), 0, WALL + 2).transform(np.array([[1, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 0]], float))
+    m -= usb.translate([USB_X, PACK_Y[0] - 1, BOARD_T - USB_UP])
     # the servos: right side, then the mirror
     cut = shoulder_pose(servo_pocket()) + elbow_pose(servo_pocket())
     # printed standing on its bottom: +Y is up. Shoulder servo +x points down, elbow drive +x up
@@ -229,10 +253,46 @@ def lid():
     for x, y in LID_SCREWS:
         m -= Manifold.cylinder(t + 2, PIN_FREE, PIN_FREE, 16).translate([x, y, PACK_BACK - t - 1])
         m -= Manifold.cylinder(1.2, 2.2, PIN_FREE, 24).translate([x, y, PACK_BACK - t - 0.01])
-    # vents in a Power Loader grille
-    for i in range(6):
-        m -= prism(rrect(56, 4, 1.9), PACK_BACK - t - 1, PACK_BACK + 1).translate([0, -22 + i * 9, 0])
+    # vents in a Power Loader grille, behind the servo headers and above them
+    for y in (9.0, 27.0, 34.0, 41.0):
+        m -= prism(rrect(56, 4, 1.9), PACK_BACK - t - 1, PACK_BACK + 1).translate([0, y, 0])
+    # battery: L-shaped stops at its two top corners and along its sides; the pack's bottom wall stops its lower edge.
+    # A strip of double-sided foam tape holds it to the lid
+    bw, bh, _ = BATTERY
+    z0, z1 = PACK_BACK - 0.01, PACK_BACK + 4.0
+    for sx in (-1, 1):
+        cx, top = BAT_C[0] + sx * (bw / 2 + 0.3), BAT_C[1] + bh / 2 + 0.3
+        m += box(*sorted((cx, cx + sx * 1.6)), BAT_C[1] - bh / 2 + 4, top + 1.6, z0, z1)       # side
+        m += box(*sorted((cx + sx * 1.6, cx - sx * 8)), top, top + 1.6, z0, z1)               # top corner
+    # a post that comes down to just above the board's top edge, so the board can't ride up out of its rails
+    yb = BOARD_Y0 + PERF[1]
+    m += Manifold.cylinder(BOARD_U + 1.0 - PACK_BACK, 4.0, 2.2, 32).translate([0, yb + 0.5 + 2.2, PACK_BACK - 0.01])   # tapered, so it won't snap
     return m
+
+
+# ---------------------------------------------------------------- markings
+STRIPE = (8.0, 4.0, 0.8)             # hazard stripes: pitch, black width, inlay depth (a second filament, flush)
+
+
+def hazard(w, h, pitch=STRIPE[0], black=STRIPE[1]):
+    """Black 45 degree stripes filling a w x h rectangle centred on the origin."""
+    bands = [CrossSection([[(x, -h), (x + black, -h), (x + black + 2 * h, h), (x + 2 * h, h)]])
+             for x in np.arange(-w / 2 - 2 * h, w / 2 + pitch, pitch)]
+    return CrossSection.batch_boolean(bands, OpType.Add) ^ CrossSection.square([w, h], center=True)
+
+
+def pack_marks():
+    """Stripe panels low on each side wall, below the servos: (u, v) = (Z, Y) on the wall's outer face."""
+    cs = hazard(30.0, 28.0).translate([(PACK_BACK + PACK_FRONT) / 2 - 1.0, -15.0])
+    M = np.array([[0, 0, -1, PACK_X + 0.01], [0, 1, 0, 0], [1, 0, 0, 0]], float)   # extruded depth goes inward
+    m = cs.extrude(STRIPE[2] + 0.01).transform(M)
+    return (m + mirror_x(m)) ^ pack()
+
+
+def lid_marks():
+    """A stripe band across the bottom of the lid's outer face, between its two lower screws."""
+    z0 = PACK_BACK - 2.5
+    return prism(hazard(90.0, 13.0).translate([0, -27.0]), z0 - 0.01, z0 + STRIPE[2]) ^ lid()
 
 
 # ---------------------------------------------------------------- arm parts, built flat in (p along the part, q across)
@@ -390,3 +450,110 @@ def assembly(a_upper=NEUTRAL[0], a_fore=NEUTRAL[1]):
         parts[k + "_r"] = v
         parts[k + "_l"] = mirror_x(v)
     return parts
+
+
+# ---------------------------------------------------------------- controller board, for checks
+WIRE_BEND = 4.0                      # room over each servo plug for its wires to turn
+
+
+def board_ghosts(dy=0.0, dz=0.0):
+    """The controller board and what it carries, seated (moved by dy, dz along the insertion path). Lane columns are
+    taken as the full width of each side's five holes; rows 12 to 17 carry the servo plugs."""
+    w, L, t = PERF
+    y0 = BOARD_Y0 + dy
+    def b(x0, x1, ya, yb, za, zb):
+        return box(x0, x1, ya, yb, za, zb).translate([0, 0, dz])
+    row = lambda n: y0 + L - ROW17 - (17 - n) * 2.54
+    g = {"board": b(-w / 2, w / 2, y0, y0 + L, BOARD_T, BOARD_U),
+         "pins": b(-w / 2 + BOARD_GRIP + 0.5, w / 2 - BOARD_GRIP - 0.5, y0 + 1, y0 + L - 1, BOARD_U, BOARD_U + PINS),
+         "xiao": b(USB_X - 8.9, USB_X + 8.9, y0 + 2.0, y0 + 23.0, BOARD_T - XIAO_UP + 3.2, BOARD_T),
+         "usb": b(USB_X - 4.5, USB_X + 4.5, y0 - 2.5, y0 + 6.0, BOARD_T - USB_UP - 1.65, BOARD_T - USB_UP + 1.65)}
+    plugs = None
+    for sx in (-1, 1):
+        x0, x1 = sorted((sx * 3.5, sx * 15.5))
+        p = b(x0, x1, row(12) - 1.3, row(17) + 1.3, BOARD_T - PLUG_UP - WIRE_BEND, BOARD_T)
+        plugs = p if plugs is None else plugs + p
+    g["plugs"] = plugs
+    return g
+
+
+def battery_ghost():
+    bw, bh, bt = BATTERY
+    return box(BAT_C[0] - bw / 2, BAT_C[0] + bw / 2, BAT_C[1] - bh / 2, BAT_C[1] + bh / 2, PACK_BACK, PACK_BACK + bt)
+
+
+def check():
+    """Fit of the controller board, the battery and the lid. Prints what it measures; asserts what must hold."""
+    P, Lid = pack(), lid()
+    tiny = 1e-3
+    ok = True
+    def need(cond, msg):
+        nonlocal ok
+        print(("  ok  " if cond else "  FAIL ") + msg); ok &= bool(cond)
+    g = board_ghosts()
+    for k, m in g.items():
+        need((m ^ P).volume() < tiny, f"seated {k} clear of the pack ({(m ^ P).volume():.3f} mm3)")
+        need((m ^ Lid).volume() < tiny, f"seated {k} clear of the lid ({(m ^ Lid).volume():.3f} mm3)")
+    bat = battery_ghost()
+    need((bat ^ Lid).volume() < tiny and (bat ^ P).volume() < tiny, "battery clear of the lid's stops and the pack")
+    for k, m in g.items():
+        need((m ^ bat).volume() < tiny, f"battery clear of the board's {k}")
+    # empty space under the board: from its solder face to the nearest solid, inside the grooves
+    w, L, _ = PERF
+    probe = box(-w / 2 + BOARD_GRIP + 0.01, w / 2 - BOARD_GRIP - 0.01, BOARD_Y0 + 0.01, BOARD_Y0 + L, BOARD_U, PACK_FRONT)
+    hit = (probe ^ P).bounding_box()
+    need(hit[2] - BOARD_U >= 5.0, f"under the board: {hit[2] - BOARD_U:.2f} mm to the front wall (at least 5; pin tails {PINS})")
+    # held: the grooves take each edge, the post stops it riding up
+    grip = box(-w / 2, w / 2, BOARD_Y0, RAIL_TOP, BOARD_T - 0.19, BOARD_U + 0.19) ^ P
+    need(grip.volume() < tiny, "grooves clear the board's faces by 0.2")
+    side = box(-w / 2 - BOARD_FIT - 0.01, w / 2 + BOARD_FIT + 0.01, BOARD_Y0, RAIL_TOP - 3, BOARD_T, BOARD_U) ^ P
+    need(side.volume() > 0, f"grooves {BOARD_FIT} beyond each edge; board held over {RAIL_TOP - BOARD_Y0:.1f} mm of its length")
+    up = box(-1, 1, BOARD_Y0 + L, BOARD_Y0 + L + 1.0, BOARD_T, BOARD_U) ^ Lid
+    need(up.volume() > 0, "lid post within 0.5 mm of the board's top edge")
+    # USB: the opening clears the connector and a plug's moulding (12.5 x 7) from outside
+    mould = box(USB_X - 6.25, USB_X + 6.25, PACK_Y[0] - 5, BOARD_Y0 + 0.01, BOARD_T - USB_UP - 3.5, BOARD_T - USB_UP + 3.5)
+    need((mould ^ P).volume() < tiny, "a USB-C plug's moulding (12.5 x 7) passes right through the bottom wall")
+    need((Lid ^ P).volume() < tiny, f"lid's stops and post clear of the pack ({(Lid ^ P).volume():.3f} mm3)")
+    need((Lid ^ servos()).volume() < tiny, "lid clear of the servos")
+    # insertion: lowered in from the open back with its bottom edge above the rails, then slid down
+    top = RAIL_TOP + 0.2 - BOARD_Y0
+    for dz in np.linspace(PACK_BACK - BOARD_U - PLUG_UP, 0, 12):
+        for k in ("board", "xiao", "usb", "plugs", "pins"):
+            m = board_ghosts(top, dz)[k]
+            if (m ^ P).volume() > tiny:
+                need(False, f"lowering in: {k} hits the pack {dz:.1f} mm back"); break
+    print("  ok  lowering in from the open back: board, XIAO, plugs and pins clear of the pack (12 steps)")
+    for dy in np.linspace(top, 0, 16):
+        hits = [k for k, m in board_ghosts(dy).items() if k != "board" and (m ^ P).volume() > tiny]
+        b = (board_ghosts(dy)["board"] ^ P).volume()
+        if hits or b > tiny:
+            need(False, f"sliding down: {hits or 'board'} hit the pack {dy:.1f} mm up"); break
+    else:
+        print(f"  ok  sliding down {top:.1f} mm to the bottom wall: clear (16 steps)")
+    need(PACK_Y[1] - WALL - (BOARD_Y0 + top + L) >= 0.5, f"board fits above the rails: {PACK_Y[1] - WALL - (BOARD_Y0 + top + L):.1f} mm to spare")
+    # the lid goes on along Z: nothing it carries may sweep through the seated board
+    for dz in np.linspace(0, -30, 7):
+        s = Lid.translate([0, 0, dz])
+        if any((m ^ s).volume() > tiny for m in g.values()):
+            need(False, f"closing the lid: hits the board {-dz:.0f} mm out"); break
+    else:
+        print("  ok  closing the lid: its stops and post sweep clear of the seated board")
+    for side_ in (servos(),):
+        need(all((m ^ side_).volume() < tiny for m in g.values()), "board, XIAO and plugs clear of the servos")
+        need((bat ^ side_).volume() < tiny, "battery clear of the servos")
+    print("pack", round(P.volume(), 1), "mm3, lid", round(Lid.volume(), 1), "mm3; pack depth", PACK_FRONT - PACK_BACK, "mm")
+    return ok
+
+
+if __name__ == "__main__":
+    import sys
+    if "export" in sys.argv:
+        import export as X
+        X.ONLY = set()
+        pm, lm = pack_marks(), lid_marks()
+        X.write("backpack_pack", [("pack", [("pack", "body", (pack() - pm).rotate([90, 0, 0])),
+                                            ("pack stripes", "black", pm.rotate([90, 0, 0]))], (125, 60)),
+                                  ("lid", [("lid", "body", lid() - lm), ("lid stripes", "black", lm)], (125, 160))],
+                slot={"body": 1, "black": 2})
+    else:
+        sys.exit(0 if check() else 1)
