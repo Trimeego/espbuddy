@@ -1,6 +1,6 @@
 # The Power Loader backpack's firmware
 
-status: in progress (phases 1 and 2 done, 2026-12-24)
+status: in progress (phases 1 to 3 done, 2026-12-24)
 
 The backpack (`enclosure/backpack.py`) carries two arms, each with a shoulder servo and an elbow servo that drives the
 forearm through a crank and pushrod. A XIAO ESP32-S3 on a perf board in the pack drives the four servos, wired as in
@@ -73,6 +73,20 @@ and program that already sends Buddy a face then moves the arms too, with nothin
       dropped while joining. With it, −23 to −54 dBm.
     - A Mac asks for the name's IPv6 address and waits 5 s without one. IPv6 is on, so mDNS gives both.
     - Arduino's WebServer throws away a body that `curl -d` labels as a form. ESP-IDF's server keeps it whole.
+
+- **Phase 3 done, 2026-12-24 (version 0.3.0).**
+  - `lib/follow` holds the feeling-to-move table and when to move, with host tests (23 in all).
+    - The first look at Buddy only takes note, so nothing moves at power-on.
+    - Only a change of feeling moves the arms.
+    - Asleep, or unanswered for 10 s, the arms rest once.
+    - A pose sent to the backpack wins for 30 s.
+  - `src/main.cpp` reads Buddy's `/api/state` every 500 ms on a task of its own, found by mDNS (`_espbuddy._tcp`).
+    - `buddy` on the console shows or picks the buddy, and `/api/state` gives `following`.
+  - **On the owner's Buddy:**
+    - happy cheers, sad droops, confused shrugs and focused goes to ready;
+    - a direct pose held off a happy face;
+    - closing Buddy's eyes rested the arms, and opening them took the feeling up again.
+  - **Not yet tried:** a real doze (Buddy off Wi-Fi), and more than one buddy on the network.
 
 ## Phase 1: Motion and calibration
 

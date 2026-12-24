@@ -1,5 +1,6 @@
 // The Power Loader backpack's controller (plans/backpack-plan.md). Phase 1: calibrate the four servos and play poses
 // and gestures from a console over USB; type help. Phase 2: the same over Wi-Fi, at http://powerloader.local/api.
+// Phase 3: the arms act out Buddy's feelings, read from its /api/state twice a second.
 //
 // Safety: no servo gets a pulse at power-on. A servo can't say where it is, so its first pulse moves it there at full
 // speed: the first move starts from the rest pose, and the arms go back to rest before the servos are let go, so that
@@ -10,12 +11,14 @@
 #include <esp_http_server.h>
 
 #include <mutex>
+#include <HTTPClient.h>
 #include <WiFi.h>
 
 #include <string>
 
 #include "api.h"
 #include "arm.h"
+#include "follow.h"
 
 using namespace arm;
 
@@ -130,6 +133,15 @@ void play(std::vector<Step> steps) {
   const std::string why = start(std::move(steps));
   if (!why.empty()) Serial.println(why.c_str());
 }
+
+uint32_t direct_ms = 0;  // when a pose was last sent to the backpack itself: Buddy's feelings wait a while after
+
+void play_direct(std::vector<Step> steps) {
+  direct_ms = millis() | 1;
+  play(std::move(steps));
+}
+
+void following(JsonObject out);
 
 void stop_all() {
   queue.clear();
@@ -273,6 +285,7 @@ esp_err_t state_reply(httpd_req_t *r) {
   {
     std::lock_guard<std::recursive_mutex> hold(arms_lock);
     api::state(doc.to<JsonObject>(), now, moving || !queue.empty(), driven());
+    following(doc["following"].to<JsonObject>());
   }
   return reply(r, 200, doc);
 }
@@ -311,6 +324,7 @@ esp_err_t on_pose(httpd_req_t *r) {
     const api::Parsed p = api::parse_pose(body, queue.empty() ? (moving ? move.target() : now) : queue.back().arms);
     if (!p.request) return fail(r, 400, p.error);
     why = start(p.request->steps, p.request->speed.value_or(0));
+    if (why.empty()) direct_ms = millis() | 1;
   }
   if (!why.empty()) return fail(r, 409, why);
   return state_reply(r);
@@ -334,6 +348,134 @@ void serve() {
   httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, on_missing);
   MDNS.begin(api::kHostname);
   MDNS.addService("powerloader", "tcp", 80);
+}
+
+// ---- following Buddy ----
+// A task of its own reads Buddy's state, so a slow answer never stalls the servos' frames. The loop decides what to do.
+
+std::mutex seen_lock;
+std::string buddy_name;            // the buddy to follow, as named on the console; "" for the one found
+bool follow_on = true;
+std::string buddy_host, buddy_ip;  // the one being read
+std::optional<follow::Seen> seen;  // its state from the last poll, or nothing if that poll failed
+uint32_t seen_count = 0;           // polls so far
+follow::Follower follower;
+
+void find_buddy() {
+  std::string want;
+  {
+    std::lock_guard<std::mutex> hold(seen_lock);
+    want = buddy_name;
+  }
+  const int n = MDNS.queryService("espbuddy", "tcp");
+  std::string host, ip;
+  for (int i = 0; i < n; i++) {
+    const std::string h = MDNS.hostname(i).c_str();
+    if (want.empty() || strcasecmp(h.c_str(), want.c_str()) == 0) {
+      host = h;
+      ip = MDNS.address(i).toString().c_str();
+      break;
+    }
+  }
+  std::lock_guard<std::mutex> hold(seen_lock);
+  if (host != buddy_host) {
+    if (!host.empty()) Serial.printf("Following %s (%s)\n", host.c_str(), ip.c_str());
+    std::string others;  // a buddy may answer more than once: name each other one once
+    for (int i = 0; i < n; i++) {
+      const std::string h = MDNS.hostname(i).c_str();
+      if (h != host && (" " + others + " ").find(" " + h + " ") == std::string::npos) others += (others.empty() ? "" : " ") + h;
+    }
+    if (!host.empty() && want.empty() && !others.empty())
+      Serial.printf("  Other buddies here: %s. To follow one, type buddy <name>\n", others.c_str());
+    else if (!want.empty()) Serial.printf("No buddy called %s found\n", want.c_str());
+  }
+  buddy_host = host;
+  buddy_ip = ip;
+}
+
+void watch(void *) {
+  int fails = 0;
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(500));
+    if (!follow_on || WiFi.status() != WL_CONNECTED) continue;
+    std::string ip;
+    {
+      std::lock_guard<std::mutex> hold(seen_lock);
+      ip = buddy_ip;
+    }
+    if (ip.empty() || fails >= 6) {  // not found yet, or gone quiet: look again, every few seconds
+      find_buddy();
+      fails = 0;
+      std::lock_guard<std::mutex> hold(seen_lock);
+      if (buddy_ip.empty()) {
+        seen.reset();
+        seen_count++;
+        continue;  // mDNS took its own time over the query
+      }
+      ip = buddy_ip;
+    }
+    HTTPClient http;
+    http.setTimeout(1500);
+    http.setConnectTimeout(1500);
+    std::optional<follow::Seen> got;
+    if (http.begin(("http://" + ip + "/api/state").c_str()) && http.GET() == 200)
+      got = follow::parse_state(http.getString().c_str());
+    http.end();
+    fails = got ? 0 : fails + 1;
+    std::lock_guard<std::mutex> hold(seen_lock);
+    seen = got;
+    seen_count++;
+  }
+}
+
+void follow_step(uint32_t ms) {
+  static uint32_t done = 0;
+  std::optional<follow::Seen> s;
+  {
+    std::lock_guard<std::mutex> hold(seen_lock);
+    if (seen_count == done) return;
+    done = seen_count;
+    s = seen;
+  }
+  if (!follow_on || calibrating >= 0 || !calibrated()) return;
+  const auto r = follower.update(s, ms, direct_ms);
+  if (!r) return;
+  std::vector<Step> steps;
+  if (r->gesture) steps = arm::find_gesture(r->gesture)->steps;
+  if (r->pose) steps = {{arm::find_pose(r->pose)->arms, 0}};
+  const std::string why = start(steps, r->speed);
+  Serial.printf("Buddy: %s%s -> %s%s%s\n", follower.away() ? "away" : follower.state().c_str(),
+                s && s->asleep ? " (asleep)" : "", r->gesture ? r->gesture : r->pose, why.empty() ? "" : ": ",
+                why.c_str());
+}
+
+void following(JsonObject out) {
+  std::lock_guard<std::mutex> hold(seen_lock);
+  out["on"] = follow_on;
+  if (buddy_host.empty()) out["buddy"] = nullptr; else out["buddy"] = buddy_host;
+  if (follower.state().empty()) out["state"] = nullptr; else out["state"] = follower.state();
+  out["away"] = follower.away();
+}
+
+void buddy_command(const std::vector<std::string> &w) {
+  if (w.size() > 1) {
+    store.begin("backpack", false);
+    std::lock_guard<std::mutex> hold(seen_lock);
+    if (w[1] == "off" || w[1] == "on") {
+      follow_on = w[1] == "on";
+      store.putBool("follow", follow_on);
+    } else {
+      buddy_name = w[1] == "any" ? "" : w[1];
+      store.putString("buddy", buddy_name.c_str());
+      buddy_ip.clear();  // look again
+      buddy_host.clear();
+    }
+    store.end();
+  }
+  std::lock_guard<std::mutex> hold(seen_lock);
+  Serial.printf("Following Buddy: %s. Buddy: %s%s. Its feeling: %s%s\n", follow_on ? "on" : "off",
+                buddy_host.empty() ? "not found yet" : buddy_host.c_str(), buddy_name.empty() ? " (the first found)" : "",
+                follower.state().empty() ? "not seen yet" : follower.state().c_str(), follower.away() ? ", away" : "");
 }
 
 void network() {
@@ -413,6 +555,8 @@ void help() {
   show                 calibration, pose and pulses
   off                  let all servos go at once (they go limp where they are)
   wifi "<name>" <password>   join a Wi-Fi network, saved; quotes if the name has spaces
+  buddy                which buddy it follows and what it feels;  buddy <name>  follow that one (its host name,
+                       such as espbuddy);  buddy any  the first found;  buddy off / on  stop or start following
   wifi                 the network and address now;  wifi forget  to leave it
 Calibrating, one servo at a time, shoulders first (rs, ls, then re, le):
   cal <rs|re|ls|le>    drive that servo alone, from its saved pulse or 1500 us. The first pulse moves it there fast,
@@ -532,6 +676,8 @@ void command(std::string line) {
     store.putFloat("speed", speed);
     store.end();
     Serial.printf("Speed %.0f degrees a second\n", speed);
+  } else if (cmd == "buddy") {
+    buddy_command(w);
   } else if (cmd == "wifi") {
     wifi_command(w);
   } else if (cmd == "cal") {
@@ -559,13 +705,13 @@ void command(std::string line) {
     if (arg == "left" || arg == "both") a.left = p;
     if (arg != "right" && arg != "left" && arg != "both") return (void)Serial.println("go right|left|both <upper> <fore>");
     if (!reachable(a)) return (void)Serial.printf("The arm can't go to %.0f / %.0f safely\n", p.upper, p.fore);
-    play({{a, 0}});
+    play_direct({{a, 0}});
   } else if (cmd == "set" || cmd == "test" || cmd == "flip" || cmd == "done" || cmd[0] == '+' || cmd[0] == '-') {
     Serial.println("That is for calibrating: start with cal rs, cal ls, cal re or cal le");
   } else if (const Named *p = find_pose(cmd)) {
-    play({{p->arms, 0}});
+    play_direct({{p->arms, 0}});
   } else if (const Gesture *g = find_gesture(cmd)) {
-    play(g->steps);
+    play_direct(g->steps);
   } else {
     Serial.printf("Unknown: %s. Type help\n", cmd.c_str());
   }
@@ -586,6 +732,11 @@ void setup() {
   Serial.printf("\r\nPower Loader backpack %s, after %s. Type help and press Enter\n", BACKPACK_VERSION,
                 restart_reason());
   if (!calibrated()) Serial.println("Not calibrated yet: start with cal rs");
+  store.begin("backpack", false);
+  follow_on = store.isKey("follow") ? store.getBool("follow", true) : true;
+  buddy_name = store.isKey("buddy") ? store.getString("buddy").c_str() : "";
+  store.end();
+  xTaskCreatePinnedToCore(watch, "watch buddy", 8192, nullptr, 1, nullptr, 0);
   join();
 }
 
@@ -617,6 +768,7 @@ void loop() {
   if (static_cast<int32_t>(ms - next) >= 0) {
     next = ms + kFrameMs;
     std::lock_guard<std::recursive_mutex> hold(arms_lock);
+    follow_step(ms);
     frame(ms);
   }
 }
