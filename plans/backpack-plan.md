@@ -1,6 +1,6 @@
 # The Power Loader backpack's firmware
 
-status: in progress (phases 1 to 3 done, 2026-12-24)
+status: phases 1 to 4 done (2026-12-24)
 
 The backpack (`enclosure/backpack.py`) carries two arms, each with a shoulder servo and an elbow servo that drives the
 forearm through a crank and pushrod. A XIAO ESP32-S3 on a perf board in the pack drives the four servos, wired as in
@@ -87,6 +87,24 @@ and program that already sends Buddy a face then moves the arms too, with nothin
     - a direct pose held off a happy face;
     - closing Buddy's eyes rested the arms, and opening them took the feeling up again.
   - **Not yet tried:** a real doze (Buddy off Wi-Fi), and more than one buddy on the network.
+
+- **Phase 4 done, 2026-12-24 (version 0.4.0).**
+  - `lib/mcp` is the backpack's MCP server, with the same transport as Buddy's: one JSON-RPC message per POST to
+    `/mcp`, no sessions. Tested on the computer (28 tests in all).
+  - Its tools are `gesture`, `pose`, `move` and `get_state`. They go through the same checks as `POST /api/pose`, and a
+    refusal comes back as a tool error, "Nothing moved".
+  - Its instructions tell an agent that the arms already follow Buddy's face. The tools are for physical moments only.
+  - Added to Claude Code with
+    `claude mcp add --transport http --scope user powerloader http://powerloader.local/mcp`. A wave sent through it
+    played and ended at rest.
+  - **Lesson:** the httpd stack stays at its default. 8 KB wasn't needed for the tool list (20 lists in a row, no
+    restart) and may have cost a little packet loss.
+  - **Open problem: joining Wi-Fi is intermittent.**
+    - After a restart it has taken anywhere from 5 s to over 150 s, with the mesh refusing it (reasons 2 and 4).
+    - Some runs dropped 12–70% of pings while Buddy, on the same network, dropped none.
+    - The same firmware has done both, so no one change is the cause. The next step is logging the BSSID and channel
+      it joins, and every disconnect, in `/api/info`.
+    - Opening the USB port restarts the board even with DTR held low, so tests over USB restart it.
 
 ## Phase 1: Motion and calibration
 

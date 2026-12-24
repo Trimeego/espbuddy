@@ -1,6 +1,7 @@
 // The Power Loader backpack's controller (plans/backpack-plan.md). Phase 1: calibrate the four servos and play poses
 // and gestures from a console over USB; type help. Phase 2: the same over Wi-Fi, at http://powerloader.local/api.
-// Phase 3: the arms act out Buddy's feelings, read from its /api/state twice a second.
+// Phase 3: the arms act out Buddy's feelings, read from its /api/state twice a second. Phase 4: agents move the arms
+// as MCP tools, at http://powerloader.local/mcp.
 //
 // Safety: no servo gets a pulse at power-on. A servo can't say where it is, so its first pulse moves it there at full
 // speed: the first move starts from the rest pose, and the arms go back to rest before the servos are let go, so that
@@ -19,6 +20,7 @@
 #include "api.h"
 #include "arm.h"
 #include "follow.h"
+#include "mcp.h"
 
 using namespace arm;
 
@@ -223,6 +225,10 @@ void join() {
   WiFi.setHostname(api::kHostname);
   WiFi.setAutoReconnect(true);
   WiFi.setSleep(false);  // power saving lets some routers drop it as inactive (reason 4)
+  // A mesh network has several nodes under one name: scan every channel and join the strongest, as Buddy does, not
+  // the first heard, which may be a far node that drops it while it joins.
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
   // A Mac asks for the name's IPv6 address too, and waits 5 s for an answer that never comes unless the backpack has
   // one: with IPv6 on, it has a link-local address and mDNS gives both. The web server listens on both already.
   WiFi.enableIPv6();
@@ -308,30 +314,81 @@ esp_err_t on_state(httpd_req_t *r) {
   return state_reply(r);
 }
 
-esp_err_t on_pose(httpd_req_t *r) {
-  if (!check(r)) return fail(r, 403, kForbidden);
-  if (r->content_len > 1024) return fail(r, 400, "the body is too long");
-  std::string body(r->content_len, '\0');
+// Reads the request's body, up to 2 KB. Returns false if it couldn't.
+bool read_body(httpd_req_t *r, std::string &body) {
+  if (r->content_len > 2048) return false;
+  body.assign(r->content_len, '\0');
   for (size_t got = 0; got < body.size();) {
     const int n = httpd_req_recv(r, body.data() + got, body.size() - got);
     if (n == HTTPD_SOCK_ERR_TIMEOUT) continue;
-    if (n <= 0) return ESP_FAIL;
+    if (n <= 0) return false;
     got += n;
   }
-  std::string why;
-  {
-    std::lock_guard<std::recursive_mutex> hold(arms_lock);
-    const api::Parsed p = api::parse_pose(body, queue.empty() ? (moving ? move.target() : now) : queue.back().arms);
-    if (!p.request) return fail(r, 400, p.error);
-    why = start(p.request->steps, p.request->speed.value_or(0));
-    if (why.empty()) direct_ms = millis() | 1;
+  return true;
+}
+
+// Plays what a POST /api/pose body asks for, from the HTTP API or an agent's tool call. Returns why not, with the
+// status for HTTP (400 a bad request, 409 the arms can't move now), or "" once started.
+std::string pose_request(const std::string &body, int &status) {
+  std::lock_guard<std::recursive_mutex> hold(arms_lock);
+  const api::Parsed p = api::parse_pose(body, queue.empty() ? (moving ? move.target() : now) : queue.back().arms);
+  if (!p.request) {
+    status = 400;
+    return p.error;
   }
-  if (!why.empty()) return fail(r, 409, why);
+  const std::string why = start(p.request->steps, p.request->speed.value_or(0));
+  if (!why.empty()) {
+    status = 409;
+    return why;
+  }
+  direct_ms = millis() | 1;
+  status = 200;
+  return "";
+}
+
+esp_err_t on_pose(httpd_req_t *r) {
+  if (!check(r)) return fail(r, 403, kForbidden);
+  std::string body;
+  if (!read_body(r, body)) return fail(r, 400, "the body didn't arrive, or is too long");
+  int status = 200;
+  const std::string why = pose_request(body, status);
+  if (!why.empty()) return fail(r, status, why);
   return state_reply(r);
 }
 
+esp_err_t on_mcp(httpd_req_t *r) {
+  if (!check(r)) return fail(r, 403, kForbidden);
+  std::string body;
+  if (!read_body(r, body)) return fail(r, 400, "the body didn't arrive, or is too long");
+  mcp::Tools tools;
+  tools.pose = [](const std::string &b) {
+    int status = 0;
+    return pose_request(b, status);
+  };
+  tools.state = [](JsonObject out) {
+    std::lock_guard<std::recursive_mutex> hold(arms_lock);
+    api::state(out, now, moving || !queue.empty(), driven());
+    following(out["following"].to<JsonObject>());
+  };
+  tools.version = BACKPACK_VERSION;
+  const mcp::Reply m = mcp::handle(body, tools);
+  if (m.status == 202) {
+    httpd_resp_set_status(r, "202 Accepted");
+    return httpd_resp_send(r, nullptr, 0);
+  }
+  httpd_resp_set_status(r, m.status == 400 ? "400 Bad Request" : "200 OK");
+  httpd_resp_set_type(r, "application/json");
+  return httpd_resp_send(r, m.body.data(), m.body.size());
+}
+
+esp_err_t on_mcp_get(httpd_req_t *r) {  // no event stream
+  httpd_resp_set_status(r, "405 Method Not Allowed");
+  httpd_resp_set_hdr(r, "Allow", "POST");
+  return httpd_resp_send(r, nullptr, 0);
+}
+
 esp_err_t on_missing(httpd_req_t *r, httpd_err_code_t) {
-  return fail(r, 404, "try GET /api/info, GET /api/state or POST /api/pose");
+  return fail(r, 404, "try GET /api/info, GET /api/state, POST /api/pose or POST /mcp");
 }
 
 void serve() {
@@ -343,7 +400,9 @@ void serve() {
   }
   const httpd_uri_t routes[] = {{"/api/info", HTTP_GET, on_info, nullptr},
                                 {"/api/state", HTTP_GET, on_state, nullptr},
-                                {"/api/pose", HTTP_POST, on_pose, nullptr}};
+                                {"/api/pose", HTTP_POST, on_pose, nullptr},
+                                {"/mcp", HTTP_POST, on_mcp, nullptr},
+                                {"/mcp", HTTP_GET, on_mcp_get, nullptr}};
   for (const auto &u : routes) httpd_register_uri_handler(server, &u);
   httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, on_missing);
   MDNS.begin(api::kHostname);
