@@ -21,7 +21,7 @@ There is nothing to log in to. The lists below match the firmware this guide cam
 
 ## Characters
 
-![The fifteen built-in characters](guide/characters.webp)
+![The sixteen built-in characters](guide/characters.webp)
 
 | Id | Name | Looks like | Mouth | Expressiveness |
 |---|---|---|---|---|
@@ -40,8 +40,9 @@ There is nothing to log in to. The lists below match the firmware this guide cam
 | `classic_bot_weather` | Classic Bot Weather | Classic Bot under a pixel sky, with the temperature in the corner. | none | 1 |
 | `wizard` | Wizard | A long gray beard, bushy brows, blue eyes, runes floating about him and stars circling his head. | `arc` | 1.05 |
 | `huntsman` | Huntsman | A big round nose, wide eyes, and a jumpy, cheerful look. Wears the plaid hunting cap. | `arc` | 1.1 |
+| `loader_pilot` | Loader Pilot | A long jaw, a longer nose, grease on one cheek, and gritted teeth for the smallest job. Sweats with the effort. | `grit` | 1.1 |
 
-The last two show the [weather](#weather).
+The two that end in `_weather` show the [weather](#weather).
 
 Leave out `character` to keep whoever is showing. To let your users choose, show them the pictures: `GET /api/characters/<id>/image` returns a PNG and does not change the display. Add `?state=happy` for another expression.
 
@@ -185,19 +186,21 @@ Values: `none`, `flat_bar`, `arched_thin`, `thick_block`, `tapered_blade`, `chev
 
 ![Every mouth value](guide/mouth.webp)
 
-Values: `none`, `line`, `arc`, `open`, `tiny`, `cat`, `grille`, `teeth`, `fang`, `wave`, `pixel`, `equalizer`, `ring`, `beak`
+Values: `none`, `line`, `arc`, `open`, `tiny`, `cat`, `grille`, `teeth`, `fang`, `wave`, `pixel`, `equalizer`, `ring`, `beak`, `grit`
 
-**`cheeks`**: `blush` and `lines` come and go with the expression; the others are always visible
+`grit` is a set line that bares its teeth when the brows bear down, as when `focused` or `angry`, and talks through them.
+
+**`cheeks`**: `blush` and `lines` come and go with the expression; the others are always visible. `smudge` is `blush`, with grease on one cheek
 
 ![Every cheeks value](guide/cheeks.webp)
 
-Values: `none`, `blush`, `lines`, `dots`, `rings`, `stripes`, `whiskers`
+Values: `none`, `blush`, `lines`, `dots`, `rings`, `stripes`, `whiskers`, `smudge`
 
-**`plate`**: a shape behind the face
+**`plate`**: a shape behind the face. `loader` is a whole head, turned a little to the right, with curls in the `hair` color, inside a cargo loader's cage in the `fx` color. A `sigh` blows its stray curl off the forehead. It suits `mouthX` near 36 and `spacing` near 62, as on the Loader Pilot
 
 ![Every plate value](guide/plate.webp)
 
-Values: `none`, `round`, `visor`
+Values: `none`, `round`, `visor`, `loader`
 
 **`highlight`**: `on` or `off`, the shine on the pupils
 
@@ -209,10 +212,11 @@ Values: `none`, `round`, `visor`
 - `orbit`: five stars circling above the head. From 0.4 they speed up when `excited`, `happy` or in `love`, scatter when `surprised` or `scared`, spiral when `dizzy` or `confused`, and dim and slow when `sad`, `bored`, `sleepy` or `sleeping`
 - `runes`: four symbols floating beside the face, glowing softly. From 0.4 they brighten and pulse when `thinking`, `focused`, `listening` or `curious`, flare when `surprised` or `excited`, turn red when `angry` or in `error`, and fade when `sad`, `bored`, `sleepy` or `sleeping`
 - `arcane`: `runes` and `orbit` together
+- `sweat`: dry at rest. From 0.4, beads on the brow when `listening`, `happy`, `excited`, `curious`, `surprised` or `confused`; those and a drop that hangs off the nose when `thinking`, `focused`, `skeptical` or `bored`; and streams when `scared`, `angry`, `embarrassed`, `dizzy` or in `error`, or when the weather is hot
 
 ![Each flair in a feeling that sets it off](guide/flair.webp)
 
-Values: `none`, `feathers`, `antenna`, `steam`, `fireworks`, `orbit`, `runes`, `arcane`
+Values: `none`, `feathers`, `antenna`, `steam`, `fireworks`, `orbit`, `runes`, `arcane`, `sweat`
 
 **`beard`**: facial hair around the mouth, in the `hair` color. Beards sit behind the mouth and mustaches over it, so the mouth peeks out; a small `mouthScale` peeks out least. `full` and `wizard` come with a mustache, and the wizard's beard is long and its mustache droops
 
@@ -220,11 +224,11 @@ Values: `none`, `feathers`, `antenna`, `steam`, `fireworks`, `orbit`, `runes`, `
 
 Values: `none`, `mustache`, `handlebar`, `goatee`, `full`, `wizard`
 
-**`nose`**: between the eyes and the mouth, in the `nose` color, over a mustache. `bulb` is big and round with a shine, `snout` has nostrils
+**`nose`**: between the eyes and the mouth, in the `nose` color, over a mustache. `bulb` is big and round with a shine, `snout` has nostrils, and `profile` is long and straight, turned to the right
 
 ![Every nose value](guide/nose.webp)
 
-Values: `none`, `button`, `bulb`, `pointed`, `snout`
+Values: `none`, `button`, `bulb`, `pointed`, `snout`, `profile`
 
 The weather parts are drawn only under a sky (see [Weather](#weather)). Each is `none` by default.
 
@@ -324,7 +328,7 @@ Positions are in pixels on the 480 × 480 display. Eyes and mouth are measured f
 | `hl` | `#ffffff` | Highlight |
 | `feature` | `#3ee6c4` | Brows / mouth |
 | `beak` | `#ffa62b` | Beak |
-| `hair` | `#6b4a32` | Beard / mustache |
+| `hair` | `#6b4a32` | Hair and beard |
 | `nose` | `#e8907e` | Nose |
 | `blush` | `#ff6b8a` | Blush |
 | `fx` | `#ffd166` | Effects |

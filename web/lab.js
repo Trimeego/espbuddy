@@ -371,7 +371,7 @@ function frame(nowMs){const t=nowMs/1000,dt=Math.min(.05,Math.max(0,t-last));las
  const mood=weatherMood(),T=mood?targetsFor(mood.state,mood.intensity,rec):tgt,look=ui.gaze||mood?.gaze;
  const pers=rec.personality,a=1-Math.exp(-dt*(3+pers.snappiness*16)),S=ST[mood?mood.state:ui.state];
  for(const k in NEUTRAL){let g=T[k];if(look&&(k==='gazeX'||k==='gazeY'))g=k==='gazeX'?look.x:look.y;cur[k]+=(g-cur[k])*a}
- const P={...cur,_glyph:T._glyph,_fx:mood?.fx||T._fx,blink:0,winkL:0};
+ const P={...cur,_glyph:T._glyph,_fx:mood?.fx||T._fx,_sweat:T._sweat,blink:0,winkL:0};
  applyMotion(P,S.m,T._eff,pers.energy,t);
  for(const m of mood?.motions??[])applyMotion(P,weatherMotion(m),T._eff,pers.energy,t);
  if(ui.alive){

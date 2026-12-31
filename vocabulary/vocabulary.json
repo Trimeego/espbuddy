@@ -36,7 +36,8 @@
       "targets": {"eyeSY": 1.06, "browY": -9, "pupilScale": 1.08, "mouthCurve": 0.25, "headRot": 6},
       "motion": {"type": "bob", "amplitude": 2, "hz": 0.6},
       "antenna": "pulse",
-      "runes": "bright"
+      "runes": "bright",
+      "sweat": "beads"
     },
     "happy": {
       "group": "Positive",
@@ -45,7 +46,8 @@
       "motion": {"type": "bounce", "amplitude": 6, "hz": 1.2},
       "effect": {"type": "sparkle", "from": 0.85},
       "fireworks": 0.95,
-      "orbit": "fast"
+      "orbit": "fast",
+      "sweat": "beads"
     },
     "excited": {
       "group": "Positive",
@@ -57,7 +59,8 @@
       "fireworks": 0.8,
       "antenna": "spark",
       "orbit": "fast",
-      "runes": "flare"
+      "runes": "flare",
+      "sweat": "beads"
     },
     "love": {
       "group": "Positive",
@@ -79,7 +82,8 @@
       "aliases": {"interested": null, "intrigued": null, "hmm": null, "wonder": null, "ooh": null},
       "targets": {"browAsym": 14, "eyeSY": 1.06, "pupilScale": 1.15, "gazeX": -0.35, "mouthCurve": 0.1, "mouthOpen": 0.1, "mouthWidth": 0.7, "headRot": 8},
       "motion": {"type": "sway", "amplitude": 2, "hz": 0.3},
-      "runes": "bright"
+      "runes": "bright",
+      "sweat": "beads"
     },
     "thinking": {
       "group": "Engaged",
@@ -88,7 +92,8 @@
       "motion": {"type": "bob", "amplitude": 2, "hz": 0.3},
       "effect": {"type": "dots", "from": 0.3},
       "antenna": "pulse",
-      "runes": "bright"
+      "runes": "bright",
+      "sweat": "drip"
     },
     "focused": {
       "group": "Engaged",
@@ -96,7 +101,8 @@
       "targets": {"lidTop": 0.24, "browTilt": 10, "browY": 8, "pupilScale": 0.9, "mouthCurve": 0, "mouthWidth": 0.75},
       "motion": {"type": "scan", "amplitude": 0.65, "hz": 0.9},
       "antenna": "pulse",
-      "runes": "bright"
+      "runes": "bright",
+      "sweat": "drip"
     },
     "surprised": {
       "group": "Reactive",
@@ -106,7 +112,8 @@
       "effect": {"type": "exclaim", "from": 0.6},
       "antenna": "spark",
       "orbit": "scatter",
-      "runes": "flare"
+      "runes": "flare",
+      "sweat": "beads"
     },
     "confused": {
       "group": "Reactive",
@@ -114,20 +121,23 @@
       "targets": {"browAsym": 18, "lidAsym": 0.15, "gazeY": -0.2, "gazeX": 0.3, "mouthSkew": 0.6, "mouthCurve": -0.15, "headRot": -6},
       "motion": {"type": "sway", "amplitude": 3, "hz": 0.4},
       "effect": {"type": "question", "from": 0.5},
-      "orbit": "spiral"
+      "orbit": "spiral",
+      "sweat": "beads"
     },
     "skeptical": {
       "group": "Reactive",
       "aliases": {"doubtful": null, "suspicious": null, "unimpressed": null, "unconvinced": null, "side_eye": null},
       "targets": {"lidTop": 0.3, "lidAsym": 0.25, "browAsym": -18, "browTilt": 8, "mouthSkew": -0.6, "mouthCurve": -0.25, "mouthWidth": 0.75, "gazeX": -0.4},
-      "motion": {"type": "sway", "amplitude": 1, "hz": 0.3}
+      "motion": {"type": "sway", "amplitude": 1, "hz": 0.3},
+      "sweat": "drip"
     },
     "embarrassed": {
       "group": "Reactive",
       "aliases": {"shy": null, "bashful": null, "flustered": null, "awkward": null},
       "targets": {"lowArc": 0.3, "lidBot": 0.25, "gazeX": -0.5, "gazeY": 0.4, "browTilt": -12, "blush": 1, "mouthCurve": 0.3, "mouthWidth": 0.6, "mouthSkew": -0.3},
       "motion": {"type": "sway", "amplitude": 2, "hz": 0.5},
-      "effect": {"type": "sweat", "from": 0.7}
+      "effect": {"type": "sweat", "from": 0.7},
+      "sweat": "run"
     },
     "sad": {
       "group": "Negative",
@@ -146,7 +156,8 @@
       "motion": {"type": "tremble", "amplitude": 2, "hz": 9},
       "effect": {"type": "anger", "from": 0.75},
       "steam": 0.5,
-      "runes": "red"
+      "runes": "red",
+      "sweat": "run"
     },
     "scared": {
       "group": "Negative",
@@ -155,7 +166,8 @@
       "motion": {"type": "tremble", "amplitude": 3, "hz": 14},
       "effect": {"type": "sweat", "from": 0.5},
       "feathers": 0.5,
-      "orbit": "scatter"
+      "orbit": "scatter",
+      "sweat": "run"
     },
     "bored": {
       "group": "Low energy",
@@ -164,7 +176,8 @@
       "motion": {"type": "sway", "amplitude": 1, "hz": 0.25},
       "antenna": "droop",
       "orbit": "dim",
-      "runes": "faint"
+      "runes": "faint",
+      "sweat": "drip"
     },
     "sleepy": {
       "group": "Low energy",
@@ -193,7 +206,8 @@
       "targets": {"mouthSkew": 0.5, "mouthOpen": 0.3, "mouthCurve": -0.2, "browAsym": 10},
       "motion": {"type": "spin", "amplitude": 8, "hz": 0.8},
       "glyph": {"type": "spiral", "from": 0.5},
-      "orbit": "spiral"
+      "orbit": "spiral",
+      "sweat": "run"
     },
     "error": {
       "group": "System",
@@ -202,7 +216,8 @@
       "motion": {"type": "glitch", "amplitude": 6, "hz": 6},
       "glyph": {"type": "x", "from": 0.4},
       "antenna": "spark",
-      "runes": "red"
+      "runes": "red",
+      "sweat": "run"
     }
   },
   "gestures": {"nod": 900, "shake": 900, "bounce": 700, "wink": 450, "blink": 220, "startle": 800, "glance_left": 1100, "glance_right": 1100, "eyeroll": 1300, "sigh": 1400, "glitch": 700},
@@ -233,24 +248,24 @@
       "values": ["none", "flat_bar", "arched_thin", "thick_block", "tapered_blade", "chevron", "pill", "brush", "maro", "dotted"]
     },
     "mouth": {
-      "note": "Optional. Reads open, curve, width, skew; speech drives open",
-      "values": ["none", "line", "arc", "open", "tiny", "cat", "grille", "teeth", "fang", "wave", "pixel", "equalizer", "ring", "beak"]
+      "note": "Optional. Reads open, curve, width, skew; speech drives open; grit bares its teeth when the brows bear down",
+      "values": ["none", "line", "arc", "open", "tiny", "cat", "grille", "teeth", "fang", "wave", "pixel", "equalizer", "ring", "beak", "grit"]
     },
     "cheeks": {
-      "note": "Optional. Blush and lines appear with the blush param; markings stay on and glow with it",
-      "values": ["none", "blush", "lines", "dots", "rings", "stripes", "whiskers"]
+      "note": "Optional. Blush and lines appear with the blush param; markings stay on and glow with it; smudge is blush, and grease on one cheek",
+      "values": ["none", "blush", "lines", "dots", "rings", "stripes", "whiskers", "smudge"]
     },
     "plate": {
-      "note": "Optional backing shape; lids take its colour",
-      "values": ["none", "round", "visor"]
+      "note": "Optional backing shape; lids take its colour; loader is a head in three-quarter view, with curls, in a cargo loader's cage",
+      "values": ["none", "round", "visor", "loader"]
     },
     "highlight": {
       "note": "Specular dots on the pupil",
       "values": ["on", "off"]
     },
     "flair": {
-      "note": "Optional. Feathers fly off in a fright, an antenna reacts, steam rises in anger, fireworks burst in delight, stars orbit, runes float; arcane is runes and orbit together",
-      "values": ["none", "feathers", "antenna", "steam", "fireworks", "orbit", "runes", "arcane"]
+      "note": "Optional. Feathers fly off in a fright, an antenna reacts, steam rises in anger, fireworks burst in delight, stars orbit, runes float; arcane is runes and orbit together; sweat beads, hangs off the nose or runs with the effort",
+      "values": ["none", "feathers", "antenna", "steam", "fireworks", "orbit", "runes", "arcane", "sweat"]
     },
     "beard": {
       "note": "Optional. Facial hair around the mouth; the mouth peeks out under a mustache",
@@ -258,7 +273,7 @@
     },
     "nose": {
       "note": "Optional. Between the eyes and the mouth, over a mustache",
-      "values": ["none", "button", "bulb", "pointed", "snout"]
+      "values": ["none", "button", "bulb", "pointed", "snout", "profile"]
     },
     "sun": {
       "note": "Weather. Crosses the sky from sunrise to sunset",
@@ -365,7 +380,7 @@
       }
     }
   ],
-  "palette": {"bg": "Background", "plate": "Plate", "eye": "Eye", "pupil": "Pupil", "iris": "Iris", "hl": "Highlight", "feature": "Brows / mouth", "beak": "Beak", "hair": "Beard / mustache", "nose": "Nose", "blush": "Blush", "fx": "Effects", "sun": "Sun", "moon": "Moon", "cloud": "Clouds", "weather": "Wind, fog, rain, snow"},
+  "palette": {"bg": "Background", "plate": "Plate", "eye": "Eye", "pupil": "Pupil", "iris": "Iris", "hl": "Highlight", "feature": "Brows / mouth", "beak": "Beak", "hair": "Hair and beard", "nose": "Nose", "blush": "Blush", "fx": "Effects", "sun": "Sun", "moon": "Moon", "cloud": "Clouds", "weather": "Wind, fog, rain, snow"},
   "personality": {
     "snappiness": {"label": "How fast it changes", "min": 0, "max": 1},
     "energy": {"label": "Motion amplitude", "min": 0, "max": 1.5},
@@ -578,6 +593,16 @@
       "palette": {"bg": "#24331f", "plate": "#f1c6a3", "eye": "#ffffff", "pupil": "#1b1410", "feature": "#5b3a28", "nose": "#ee8c78", "blush": "#f28b85"},
       "personality": {"snappiness": 0.55, "energy": 0.55, "expressiveness": 1.1, "restless": 0.65},
       "sound": {"pitch": 1.1, "timbre": 0.35, "speed": 1.6, "wobble": 0.1},
+      "weather": {}
+    },
+    "loader_pilot": {
+      "name": "Loader Pilot",
+      "blurb": "A long jaw, a longer nose, grease on one cheek, and gritted teeth for the smallest job. Sweats with the effort.",
+      "parts": {"eye": "almond", "pupil": "iris", "mouth": "grit", "cheeks": "smudge", "plate": "loader", "highlight": "on", "flair": "sweat", "nose": "profile"},
+      "layout": {"spacing": 62, "eyeX": 4, "eyeY": -40, "eyeScale": 0.7, "browGap": 15, "browX": 2, "mouthX": 36, "mouthY": 118, "mouthScale": 0.88, "cheekY": 8, "cheekScale": 0.85},
+      "palette": {"bg": "#1d2a33", "plate": "#e9b48e", "eye": "#fff8ee", "pupil": "#1c1512", "iris": "#5c8a5a", "feature": "#4a2a1e", "hair": "#9a4a26", "nose": "#e3a27c", "blush": "#e8705f", "fx": "#f5b82e"},
+      "personality": {"energy": 0.6, "expressiveness": 1.1, "blinkRate": 0.8, "restless": 0.35},
+      "sound": {"pitch": 0.9, "timbre": 0.4, "speed": 0.9, "wobble": 0.05},
       "weather": {}
     }
   }

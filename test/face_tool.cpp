@@ -17,9 +17,9 @@ namespace {
 void print(const std::string &label, const Pose &p) {
   std::printf("%s", label.c_str());
   for (const auto &f : kParamsFields) std::printf(" %.5f", static_cast<double>(p.*f.field));
-  std::printf(" %.5f %.5f %.5f %s %s %d\n", static_cast<double>(p.blink), static_cast<double>(p.wink_l),
+  std::printf(" %.5f %.5f %.5f %.5f %s %s %s %d\n", static_cast<double>(p.blink), static_cast<double>(p.wink_l), static_cast<double>(p.puff),
               static_cast<double>(p.effort), kGlyphNames[static_cast<int>(p.glyph)], kFxNames[static_cast<int>(p.fx)],
-              p.glitch != 0);
+              kSweatNames[static_cast<int>(p.sweat)], p.glitch != 0);
 }
 
 // Every state's pose, motion and gestures. Intensities and times come from the command line.
@@ -96,6 +96,7 @@ int picture(int count, char **args) {
     for (const auto &f : kLayoutFields)
       if (key == f.name) character.layout.*f.field = n, used = true;
     if (key == "blink") pose.blink = n, used = true;
+    if (key == "puff") pose.puff = n, used = true;
     if (key == "turns") turns = std::atoi(value.c_str()), used = true;
     if (key == "glitch") pose.glitch = static_cast<uint32_t>(std::atoi(value.c_str())), used = true;
     if (key == "caption") caption = value, used = true;

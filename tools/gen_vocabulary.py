@@ -70,7 +70,7 @@ for k, values in parts.items():
 # Flair that replaces a state's effect has an effect of its own name.
 flair_fx = ["feathers", "steam", "fireworks"]
 out += enum("Glyph", used("glyph")) + enum("Fx", [*used("effect"), *flair_fx]) + enum("Motion", used("motion")[1:])
-for mood in ["antenna", "orbit", "runes"]:
+for mood in ["antenna", "orbit", "runes", "sweat"]:
     out += enum(title(mood), ["none", *dict.fromkeys(s[mood] for s in states.values() if mood in s)])
 out += ("// The effect each flair shows in place of the state's own, or none.\ninline constexpr Fx kFlairFx[] = {"
         + ", ".join(f"Fx::{f if f in flair_fx else 'none'}" for f in parts["flair"]) + "};\n\n")
@@ -146,6 +146,7 @@ struct StateInfo {
   Antenna antenna;  // what an antenna does, from intensity 0.4
   Orbit orbit;  // what orbiting stars do, from intensity 0.4
   Runes runes;  // what floating runes do, from intensity 0.4
+  Sweat sweat;  // how a character with sweat sweats, from intensity 0.4
 };
 """
 for k, s in states.items():
@@ -158,7 +159,7 @@ for k, s in states.items():
     out += (f"    {{{f'k_{k}' if s['targets'] else 'nullptr'}, {len(s['targets'])}, Motion::{m['type']}, {number(m['amplitude'])}, "
             f"{number(m['hz'])}, Fx::{fx['type']}, {number(fx['from'])}, Glyph::{gl['type']}, {number(gl['from'])}, "
             f"{str(s.get('blinks', True)).lower()}, {{{', '.join(number(s.get(f, 2) if f in flair_fx else 2) for f in parts['flair'])}}}, "
-            f"Antenna::{s.get('antenna', 'none')}, Orbit::{s.get('orbit', 'none')}, Runes::{s.get('runes', 'none')}}},\n")
+            f"Antenna::{s.get('antenna', 'none')}, Orbit::{s.get('orbit', 'none')}, Runes::{s.get('runes', 'none')}, Sweat::{s.get('sweat', 'none')}}},\n")
 out += "};\n\n"
 
 names = {}

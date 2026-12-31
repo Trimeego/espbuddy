@@ -23,7 +23,7 @@ const random = `(seed => { let s = seed; return () => { s ^= s << 13; s ^= s >>>
 const seeded = eval(random);
 // Every intensity where an effect starts, and values just around the middle.
 const numbers = [...new Set(Object.values(lab.ST).flatMap(s => [s.fx?.[1], s.gl?.[1]]).filter(Boolean).concat(.05, .1, .25, .35, .9, 1))].sort();
-const line = (label, P) => [label, ...Object.keys(lab.RANGE).map(k => P[k]), P.blink ?? 0, P.winkL ?? 0, P._eff, P._glyph ?? 'none', P._fx ?? 'none', P._glitch ? 1 : 0];
+const line = (label, P) => [label, ...Object.keys(lab.RANGE).map(k => P[k]), P.blink ?? 0, P.winkL ?? 0, P.puff ?? 0, P._eff, P._glyph ?? 'none', P._fx ?? 'none', P._sweat ?? 'none', P._glitch ? 1 : 0];
 const want = [];
 for (const [word, a] of Object.entries(lab.ALIAS)) want.push(['word', word, a.state, a.intensity ?? -1]);
 for (const [id, r] of Object.entries(lab.PRESETS)) for (const state in lab.ST) for (const n of numbers) {
@@ -70,8 +70,12 @@ for (const beard of lab.PARTS.beard) for (const id of ['friendly_companion', 'cy
 // Every nose, over a mustache and on one eye.
 for (const nose of lab.PARTS.nose) for (const [id, more] of [['friendly_companion', {beard: 'mustache'}], ['cyclops', {}]]) pictures.push([id, 'happy', .6, 1.3, {nose, ...more}]);
 // Each flair in the states that set it off, on a character with two eyes and on one with one.
-for (const [flair, states] of [['antenna', ['neutral', 'thinking', 'excited', 'sad']], ['steam', ['angry']], ['fireworks', ['excited', 'happy']], ['feathers', ['scared']], ['orbit', ['neutral', 'excited', 'surprised', 'dizzy', 'sleepy']], ['runes', ['neutral', 'thinking', 'surprised', 'angry', 'sad']], ['arcane', ['happy']]])
+for (const [flair, states] of [['antenna', ['neutral', 'thinking', 'excited', 'sad']], ['steam', ['angry']], ['fireworks', ['excited', 'happy']], ['feathers', ['scared']], ['orbit', ['neutral', 'excited', 'surprised', 'dizzy', 'sleepy']], ['runes', ['neutral', 'thinking', 'surprised', 'angry', 'sad']], ['arcane', ['happy']], ['sweat', ['happy', 'focused', 'scared']]])
   for (const state of states) for (const [id, t] of [['classic_bot', 1.3], ['cyclops', 2.45]]) pictures.push([id, state, 1, t, {flair}]);
+// Gritted teeth closed, talking and lopsided, and a stray curl on its way up. Then the busiest the loader plate gets, with a long caption.
+for (const [browTilt, mouthOpen] of [[5, 0], [12, 0], [12, .7], [0, .7]]) pictures.push(['loader_pilot', 'neutral', 1, 2.1, {browTilt, mouthOpen, mouthCurve: -.4, mouthSkew: .5}]);
+for (const puff of [.2, .6, 1]) pictures.push(['loader_pilot', 'bored', 1, 3.7, {puff}]);
+for (const state of ['dizzy', 'angry', 'excited']) pictures.push(['loader_pilot', state, 1, 1.3, {puff: .5, mouthOpen: .8, caption: 'Please hold the crate & question: how exactly does this go up? 88'}]);
 for (const id in lab.PRESETS) {
   pictures.push([id, 'angry', .6, 3.7, {rotation: 30, faceScale: .8, faceX: 20, headRot: -10, blink: .5}]);
   pictures.push([id, 'sad', .8, 5.2, {faceScale: 1.3, blink: .96, gazeX: -.8}]);

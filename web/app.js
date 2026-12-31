@@ -165,7 +165,7 @@ function animate(cv, get) {
       const state = ST[v.state] ? v.state : 'neutral', T = targetsFor(state, v.intensity ?? .7, R), p = R.personality, ease = 1 - Math.exp(-dt * (3 + p.snappiness * 16));
       cur ??= {...NEUTRAL};
       for (const k in NEUTRAL) cur[k] += (T[k] - cur[k]) * ease;
-      const P = {...cur, _glyph: T._glyph, _fx: T._fx, blink: 0, winkL: 0};
+      const P = {...cur, _glyph: T._glyph, _fx: T._fx, _sweat: T._sweat, blink: 0, winkL: 0};
       applyMotion(P, ST[state].m, T._eff, p.energy, t);
       P.headY += Math.sin(t * .35 * TAU) * 2.5;
       if (!ST[state].noBlink && p.blinkRate > 0) {
