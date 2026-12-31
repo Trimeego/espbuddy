@@ -13,7 +13,7 @@
 namespace face {
 namespace {
 
-constexpr Color kSteam = {0xDF, 0xE5, 0xEC};
+constexpr Color kSteam = {0xDF, 0xE5, 0xEC}, kLamp = {0xFF, 0x9A, 0x1F}, kGrease = {0x3B, 0x34, 0x33};
 constexpr Color kWater = {0x6C, 0xC4, 0xFF}, kAnger = {0xFF, 0x4D, 0x4D}, kThroat = {0x6B, 0x1F, 0x2A}, kTongue = {0xFF, 0x7F, 0x86};
 
 float radians(float degrees) { return degrees * (kPi / 180); }
@@ -542,6 +542,120 @@ void draw_sky(Canvas &c, const Character &ch, const Sky &sky, double t) {
   draw_text(c, text, x - 18 * s - text_width(text, 24), y + h * .5f + 9, 24, ink_on(pal.bg));
 }
 
+// ---- the loader plate ----
+
+// A cargo loader's cage around the display: hazard-striped posts, a bar overhead and a work light that blinks once a second.
+// It stays put while the head moves.
+void draw_cage(Canvas &c, const Palette &pal, double t) {
+  const Color dark = shade(pal.bg, .5f);
+  for (const float s : {-1.0f, 1.0f}) {
+    c.fill_rect(s < 0 ? -240 : 210, -240, 30, 480, pal.fx);
+    c.begin_path();
+    for (int i = 0; i < 8; i++) {
+      const float y = -216 + static_cast<float>(i) * 60;
+      c.move_to(s * 210, y);
+      c.line_to(s * 240, y - 26);
+      c.line_to(s * 240, y);
+      c.line_to(s * 210, y + 26);
+      c.close_path();
+    }
+    c.fill(dark);
+  }
+  c.fill_rect(-240, -240, 480, 22, pal.fx);
+  c.fill_rect(-240, -218, 480, 4, dark);
+  const bool on = cycle(t, 1) < .5f;
+  c.begin_path();
+  c.move_to(-188, -214);
+  c.cubic_to(-188, -178, -156, -178, -156, -214);
+  c.close_path();
+  c.fill(on ? kLamp : shade(kLamp, .5f));
+}
+
+// As cubic_to from the current point `p`, in `steps` lines: under a pixel off on short curves, for a fraction of the edges.
+void coarse_to(Canvas &c, Point p, Point a, Point b, Point q, int steps) {
+  for (int i = 1; i <= steps; i++) {
+    const float t = static_cast<float>(i) / static_cast<float>(steps), u = 1 - t;
+    const float w0 = u * u * u, w1 = 3 * u * u * t, w2 = 3 * u * t * t, w3 = t * t * t;
+    c.line_to(w0 * p.x + w1 * a.x + w2 * b.x + w3 * q.x, w0 * p.y + w1 * a.y + w2 * b.y + w3 * q.y);
+  }
+}
+
+// A head turned a little to the right: the far side is a profile of brow, cheekbone and jaw. Curls all round, and a stray
+// one on the forehead that a sigh blows up. It takes about 500 of the canvas's edges, which leaves room for a long caption.
+void draw_operator(Canvas &c, const Character &ch, const Pose &p) {
+  const auto &l = ch.layout;
+  const Palette &pal = ch.palette;
+  const float x = l.eye_x, y = l.eye_y, m = l.mouth_y;
+  const Color hair = pal.hair, lock = shade(hair, .72f), line = shade(pal.plate, .74f);
+  const auto curls = [&](std::initializer_list<Point> at) {  // through the points clockwise, bulging out between them
+    Point a = *at.begin();
+    c.move_to(x + a.x, y + a.y);
+    for (const Point b : at) {
+      if (a.x == b.x && a.y == b.y) continue;  // the first
+      const float ox = (b.y - a.y) * .7f, oy = (a.x - b.x) * .7f;  // the top of the bulge, from the middle
+      for (int i = 1; i <= 5; i++) {
+        const float t = static_cast<float>(i) / 5, k = 2 * t * (1 - t);
+        c.line_to(x + a.x + (b.x - a.x) * t + ox * k, y + a.y + (b.y - a.y) * t + oy * k);
+      }
+      a = b;
+    }
+    c.close_path();
+  };
+  c.begin_path();
+  curls({{-60, 226}, {-106, 226}, {-144, 196}, {-160, 152}, {-168, 104}, {-166, 54}, {-154, 6}, {-116, -40}});
+  curls({{66, 150}, {104, 136}, {124, 168}, {124, 208}, {104, 238}, {56, 246}});
+  c.fill(hair);
+  // The neck, long enough to reach the bottom when the face is drawn smaller.
+  c.begin_path();
+  c.move_to(x - 70, m - 10);
+  c.line_to(x + 52, m + 40);
+  c.line_to(x + 66, 420);
+  c.line_to(x - 86, 420);
+  c.close_path();
+  c.fill(line);
+  c.begin_path();  // the head, from the top of the forehead down the far side
+  Point at = {x - 20, y - 128};
+  c.move_to(at.x, at.y);
+  for (const auto &[a, b, q] : {std::array<Point, 3>{{{x + 60, y - 132}, {x + 114, y - 104}, {x + 120, y - 50}}},
+                                {{{x + 122, y - 30}, {x + 108, y - 16}, {x + 109, y + 4}}},
+                                {{{x + 110, y + 22}, {x + 134, y + 34}, {x + 128, y + 60}}},
+                                {{{x + 124, y + 84}, {x + 102, m - 36}, {x + 100, m - 4}}},
+                                {{{x + 99, m + 24}, {x + 94, m + 46}, {x + 80, m + 64}}},
+                                {{{x + 64, m + 82}, {x + 20, m + 82}, {x, m + 70}}},
+                                {{{x, m + 70}, {x - 86, m + 16}, {x - 86, m + 16}}},
+                                {{{x - 108, m - 6}, {x - 114, y + 70}, {x - 116, y + 20}}},
+                                {{{x - 122, y - 70}, {x - 90, y - 126}, {x - 20, y - 128}}}}) {
+    coarse_to(c, at, a, b, q, a.x == at.x && a.y == at.y ? 1 : 8);
+    at = q;
+  }
+  c.close_path();
+  c.fill(pal.plate);
+  // The hollow under the cheekbone, and the dent in the chin.
+  c.begin_path();
+  c.move_to(x - 96, m - 50);
+  c.quad_to(x - 74, m - 34, x - 62, m + 4);
+  c.move_to(x + 44, m + 56);
+  c.line_to(x + 43, m + 66);
+  c.stroke(line, 6);
+  c.begin_path();
+  curls({{-108, 34}, {-136, 2}, {-146, -42}, {-128, -86}, {-92, -120}, {-46, -138}, {2, -142}, {48, -134}, {90, -112}, {120, -76}, {116, -48}, {94, -84}, {58, -100}, {16, -104}, {-28, -102}, {-66, -92}, {-94, -58}, {-104, -12}, {-108, 34}});
+  c.fill(hair);
+  c.begin_path();  // coils in the hair
+  for (const Point d : {Point{-126, -36}, {-142, 44}, {-138, 122}, {-24, -118}}) {
+    c.move_to(x + d.x + 15, y + d.y);
+    const auto by = [&](float dx, float dy) { return Point{x + d.x + dx, y + d.y + dy}; };
+    coarse_to(c, by(15, 0), by(10, 24), by(-28, 14), by(-6, -14), 7);
+  }
+  c.stroke(lock, 5);
+  // The stray one, down between the brows.
+  const float k = p.puff, ex = 20 + 110 * k, ey = -52 - 84 * k;
+  c.begin_path();
+  c.move_to(x + 10, y - 104);
+  coarse_to(c, {x + 10, y - 104}, {x - 14 + 50 * k, y - 76 - 84 * k}, {x + ex - 14 - 16 * k, y + ey + 8 - 6 * k}, {x + ex, y + ey}, 8);
+  coarse_to(c, {x + ex, y + ey}, {x + ex + 13, y + ey - 9}, {x + ex + 10, y + ey - 24}, {x + ex - 1, y + ey - 19}, 5);
+  c.stroke(mix(hair, lock, std::min(1.0f, k * 2)), 10);
+}
+
 void draw_beak(Canvas &c, const Pose &p, Color color) {
   const Color dark = shade(color, .78f);
   const float w = 72 * (.55f + .45f * p.mouth_width), open = std::clamp(p.mouth_open, 0.0f, 1.0f);
@@ -612,6 +726,51 @@ void draw_mouth(Canvas &c, const Character &ch, const Pose &p, Color behind, dou
       c.fill(color);
       for (int i = 1; i < 6; i++)
         c.fill_rect(-ww / 2 + static_cast<float>(i) * ww / 6 - 2.5f, -hh / 2 + 4, 5, hh - 8, behind);
+      break;
+    }
+    case Mouth::grit: {
+      // A set line that bares its teeth when the brows bear down, and talks through them.
+      const float clench = std::clamp((p.brow_tilt - 3.5f) / 3, 0.0f, 1.0f);
+      const Color lips = mix(color, ch.palette.blush, .45f);
+      const float hh = clench * 30 + std::max(0.0f, op - .25f * clench) * 66;
+      if (hh < 5) {
+        c.begin_path();
+        c.move_to(-w / 2, ly);
+        c.quad_to(cx, up * .8f, w / 2, ry);
+        c.stroke(lips, 12);
+        break;
+      }
+      const float mid = up * .8f;
+      const auto band = [&](float a, float b) {  // from `a` to `b` below the middle of the mouth, thinner at the corners
+        c.begin_path();
+        c.move_to(-w / 2, ly + a * .7f);
+        c.quad_to(cx, mid + a * 1.3f, w / 2, ry + a * .7f);
+        c.line_to(w / 2, ry + b * .7f);
+        c.quad_to(cx, mid + b * 1.3f, -w / 2, ly + b * .7f);
+        c.close_path();
+      };
+      const float top = std::min(hh / 2 - 1.5f, 9 + 5 * clench), low = std::min(hh / 2 - 1.5f, 14 * clench);
+      band(-hh / 2, hh / 2);
+      c.fill(kThroat);
+      band(-hh / 2, -hh / 2 + top);
+      c.fill(hl);
+      if (low > 1) {
+        band(hh / 2 - low, hh / 2);
+        c.fill(hl);
+      }
+      if (clench > .3f)
+        for (const bool upper : {true, false}) {
+          c.begin_path();
+          for (int i = -2; i <= 2; i++) {
+            const float u = .5f + static_cast<float>(i) / 6, b = 2 * u * (1 - u), k = .7f + .6f * b;
+            const float yy = (1 - u) * (1 - u) * ly + b * mid + u * u * ry, xx = -w / 2 * (1 - u) * (1 - u) + b * cx + w / 2 * u * u;
+            const float from = yy + (upper ? -hh / 2 : hh / 2 - low) * k, to = yy + (upper ? -hh / 2 + top : hh / 2) * k;
+            c.rect(xx - 1.25f, from, 2.5f, to - from);
+          }
+          c.fill(shade(hl, .6f));
+        }
+      band(-hh / 2, hh / 2);
+      c.stroke(lips, 9);
       break;
     }
     case Mouth::cat: {
@@ -707,9 +866,9 @@ void draw_cheeks(Canvas &c, const Character &ch, const Pose &p) {
   if (type == Cheeks::none) return;
   const auto &l = ch.layout;
   const Color color = ch.palette.blush;
-  const bool marking = type != Cheeks::blush && type != Cheeks::lines;
+  const bool marking = type != Cheeks::blush && type != Cheeks::lines && type != Cheeks::smudge;
   const float a = std::clamp(marking ? .55f + p.blush * .45f + l.blush_base * .2f : p.blush + l.blush_base, 0.0f, 1.0f);
-  if (a < .02f) return;
+  if (a < .02f && type != Cheeks::smudge) return;
   const float h = eye_dims(ch, Params()).h, k = l.cheek_scale;
   for (const float s : {-1.0f, 1.0f}) {
     c.set_alpha(a * .85f);
@@ -722,6 +881,24 @@ void draw_cheeks(Canvas &c, const Character &ch, const Pose &p) {
         c.begin_path();
         c.ellipse(0, 0, 30, 15, 0, kTau);
         c.fill(color);
+        break;
+      case Cheeks::smudge:  // blush on both, and grease wiped across the near one
+        if (a >= .02f) {
+          c.begin_path();
+          c.ellipse(0, 0, 30, 15, 0, kTau);
+          c.fill(color);
+        }
+        if (s > 0) break;
+        c.set_alpha(.7f);
+        c.begin_path();
+        c.move_to(-24, 2);
+        c.cubic_to(-22, -14, 4, -16, 30, -12);
+        c.line_to(12, -5);
+        c.line_to(32, 1);
+        c.line_to(10, 4);
+        c.line_to(22, 12);
+        c.cubic_to(2, 14, -22, 16, -24, 2);
+        c.fill(kGrease);
         break;
       case Cheeks::lines:
         for (const float x : {-14.0f, 0.0f, 14.0f}) {
@@ -876,11 +1053,19 @@ void draw_nose(Canvas &c, const Character &ch) {
   const auto &l = ch.layout;
   const float h = eye_dims(ch, Params()).h, x = l.mouth_x, y = (l.eye_y + h / 2 + l.mouth_y - 10) / 2 + l.nose_y, s = l.nose_scale;
   const Color col = ch.palette.nose;
+  const auto by = [&](float dx, float dy) { return Point{x + dx * s, y + dy * s}; };
   c.begin_path();
   if (type == Nose::button) {
     c.ellipse(x, y, 13 * s, 10 * s, 0, kTau);
   } else if (type == Nose::bulb) {
     c.ellipse(x, y, 40 * s, 32 * s, 0, kTau);
+  } else if (type == Nose::profile) {  // long and straight, turned to the right
+    c.move_to(x - 28 * s, y - 80 * s);
+    c.line_to(x - 12 * s, y - 80 * s);
+    c.line_to(x + 34 * s, y + 6 * s);
+    coarse_to(c, by(34, 6), by(40, 18), by(28, 25), by(14, 22), 5);
+    coarse_to(c, by(14, 22), by(2, 30), by(-24, 28), by(-22, 8), 6);
+    c.close_path();
   } else if (type == Nose::snout) {
     c.ellipse(x, y, 30 * s, 21 * s, 0, kTau);
   } else {
@@ -890,6 +1075,15 @@ void draw_nose(Canvas &c, const Character &ch) {
     c.quad_to(x - 4 * s, y + 16 * s, x - 16 * s, y - 10 * s);
   }
   c.fill(col);
+  if (type == Nose::profile) {  // the ridge, the tip and the near nostril
+    c.begin_path();
+    c.move_to(x - 12 * s, y - 80 * s);
+    c.line_to(x + 34 * s, y + 6 * s);
+    coarse_to(c, by(34, 6), by(40, 18), by(28, 25), by(14, 22), 5);
+    c.move_to(x - 22 * s, y + 8 * s);
+    coarse_to(c, by(-22, 8), by(-24, 24), by(-10, 27), by(0, 24), 4);
+    c.stroke(shade(col, .68f), 5 * s);
+  }
   if (type == Nose::bulb) {
     c.stroke(shade(col, .8f), 3 * s);
     c.set_alpha(.55f);
@@ -970,6 +1164,43 @@ void draw_beard(Canvas &c, const Character &ch, bool over) {
   }
 }
 
+// Where a drop would hang from the nose.
+Point nose_end(const Character &ch) {
+  const auto &l = ch.layout;
+  const float h = eye_dims(ch, Params()).h, y = (l.eye_y + h / 2 + l.mouth_y - 10) / 2 + l.nose_y, s = l.nose_scale;
+  return ch.parts.nose == Nose::profile ? Point{l.mouth_x + 27 * s, y + 22 * s} : Point{l.mouth_x, y + 16 * s};
+}
+
+// Sweat: beads on the brow, a drop that hangs off the nose while thinking hard, or streams of it. In whole pixels, so little
+// is redrawn. Hot weather's sweat, and a state's own, make it run.
+void draw_sweat(Canvas &c, const Character &ch, const Pose &p, double t) {
+  const Sweat type = p.fx == Fx::sweat ? Sweat::run : p.sweat;
+  if (type == Sweat::none) return;
+  const auto &l = ch.layout;
+  const float side = l.mono ? 95 : l.spacing + 48, h = eye_dims(ch, Params()).h;
+  const Point tip = nose_end(ch);
+  if (type == Sweat::run) {
+    for (int i = 0; i < 4; i++) {
+      const float n = static_cast<float>(i / 2), s = i % 2 ? 1 : -1, q = cycle(t, .75, i * .29);
+      c.set_alpha(std::min({1.0f, q * 8, (1 - q) * 5}));
+      drop(c, l.eye_x + s * side, l.eye_y - h / 2 - 32 + static_cast<float>(rounded(q * (170 + n * 22))), 10 - n, kWater);
+    }
+    c.set_alpha(1);
+  } else {
+    const float slide = static_cast<float>(rounded(cycle(t, .2) * 8));
+    drop(c, l.eye_x - side + 14, l.eye_y - h / 2 - 24 + slide, 10, kWater);
+    drop(c, l.eye_x - side + 6, l.eye_y + h / 2 + 26, 8, kWater);
+    drop(c, l.eye_x + side - 14, l.eye_y - h / 2 - 32, 9, kWater);
+  }
+  if (type == Sweat::beads) return;
+  // It swells, hangs on far too long, then falls.
+  const float q = cycle(t, type == Sweat::run ? .9 : .25), fall = q < .85f ? 0 : (q - .85f) / .15f;
+  c.set_alpha(1 - fall * .7f);
+  const float r = static_cast<float>(rounded(std::min(1.0f, .3f + q * 2) * 24)) / 2;
+  drop(c, tip.x, tip.y + r + static_cast<float>(rounded(fall * fall * 130)), r, kWater);
+  c.set_alpha(1);
+}
+
 void draw_fx(Canvas &c, const Character &ch, const Pose &p, double t) {
   const auto &l = ch.layout;
   const Color color = ch.palette.fx;
@@ -1033,7 +1264,9 @@ void draw_fx(Canvas &c, const Character &ch, const Pose &p, double t) {
       drop(c, l.eye_x + (l.mono ? -40 : -l.spacing + 16), l.eye_y + h / 2 + 10 + q * 90, 9, kWater);
       break;
     }
-    case Fx::sweat: drop(c, ax + 6, ay + 40 + cycle(t, .4) * 22, 12, kWater); break;
+    case Fx::sweat:
+      if (ch.parts.flair != Flair::sweat) drop(c, ax + 6, ay + 40 + cycle(t, .4) * 22, 12, kWater);
+      break;
     case Fx::anger: {
       const float s = 1 + .12f * sine(t, 8);
       c.save();
@@ -1104,6 +1337,7 @@ void draw(Canvas &c, const Character &ch, const Pose &p, double t, int quarter_t
     draw_sky(c, ch, *sky, t);
     c.restore();
   }
+  if (ch.parts.plate == Plate::loader) draw_cage(c, pal, t);
   c.translate(l.face_x + p.head_x, l.face_y + p.head_y);
   c.rotate(radians(p.head_rot));
   c.scale(l.face_scale, l.face_scale);
@@ -1112,6 +1346,7 @@ void draw(Canvas &c, const Character &ch, const Pose &p, double t, int quarter_t
     c.round_rect(l.eye_x - hw, l.eye_y - 100, 2 * hw, 200, 100);
     c.fill(pal.plate);
   }
+  if (ch.parts.plate == Plate::loader) draw_operator(c, ch, p);
   if (ch.parts.flair == Flair::antenna) draw_antenna(c, ch, p, t);
   if (ch.parts.flair == Flair::runes || ch.parts.flair == Flair::arcane) draw_runes(c, ch, p, t);
   if (ch.parts.flair == Flair::orbit || ch.parts.flair == Flair::arcane) draw_orbit(c, ch, p, t);
@@ -1123,9 +1358,10 @@ void draw(Canvas &c, const Character &ch, const Pose &p, double t, int quarter_t
     draw_eye(c, ch, p, 1, t);
   }
   draw_beard(c, ch, false);
-  draw_mouth(c, ch, p, ch.parts.plate == Plate::round ? pal.plate : pal.bg, t);
+  draw_mouth(c, ch, p, ch.parts.plate == Plate::round || ch.parts.plate == Plate::loader ? pal.plate : pal.bg, t);
   draw_beard(c, ch, true);
   draw_nose(c, ch);
+  if (ch.parts.flair == Flair::sweat) draw_sweat(c, ch, p, t);
   draw_fx(c, ch, p, t);
   c.restore();
   if (p.glitch) {

@@ -1,6 +1,6 @@
 # ESPBuddy body
 
-![Buddy in each hat, on duck feet and sneakers; below, the three outfits from the front and the side](preview.png)
+![Buddy in each hat, on duck feet and sneakers; below, the four outfits from the front and the side](preview.png)
 
 | File in `print/` | Parts | Filament slots |
 |---|---|---|
@@ -13,13 +13,14 @@
 | `hat_propeller_cap.3mf` | Cap, propeller, retainer, its pin | 1 red, 2 yellow, 3 blue |
 | `hat_crown.3mf` | Crown, its pin | 1 yellow, 2 red |
 | `hat_baseball_cap.3mf` | Cap, ribbed core, its pin | 1 white, 2 blue |
-| `hat_cat_ears.3mf` | Ears on a headband with a bow (lying on its front), its pin | 1 black, 2 pink |
+| `hat_cat_ears.3mf` | Ears on a solid headband (lying on its front), its pin | 1 black, 2 pink |
 | `cat_paws.3mf` | Left and right forelegs lying with the paws out front, pink beans underneath | 1 white, 2 pink |
 | `hat_wizard_hat.3mf` | Grey wizard's hat with a sagging point, its pin | 1 grey, 2 black |
 | `wizard_boots.3mf` | Left and right traveller's boots | 1 brown, 2 black |
 | `hat_bike_helmet.3mf` | Helmet with vents and a visor, its pin | 1 red, 2 black |
 | `bike_shoes.3mf` | Left and right, straps and dial | 1 white, 2 black, 3 red |
 | `hat_hunter_cap.3mf` | Buffalo-check hunting cap with fleecy earflaps down (lying on its flat back, bill up), its pin | 1 red, 2 maroon, 3 black, 4 cream |
+| `hat_hard_hat.3mf` | Ridged hard hat with a lightning-bolt badge, its pin. Goes with the traveller's boots | 1 yellow, 2 black |
 
 Open in Snapmaker Orca and print in the pose given. No supports, except for the crest: turn on supports on the build plate only, for a few feather tips. The slicer owns the print settings.
 

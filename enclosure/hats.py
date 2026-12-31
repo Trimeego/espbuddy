@@ -303,38 +303,59 @@ def head_section():
 
 
 # ---------------------------------------------------------------- cat ears
-EAR_FRONT, BAND_DEPTH, EAR_DEPTH = 7.2, 8.0, 4.4
+EAR_FRONT, EAR_DEPTH = 9.2, 8.0
+BAND, BAND_DEPTH = 8.0, 12.0     # the headband: how high it stands off the head at least, and front to back
+ARCH = (14.8, 0.0105)            # its top between the ears: height in the middle, and how fast it falls away (per mm)
+SADDLE = (9.6, -8.6)             # the solid block round the pin: half width, and its back
+ROUND = 3.0                      # radius along the top edges
+
+
+def rounded(cs, clear, y_front, depth, r=ROUND, step=0.2):
+    """from_front() with every edge rounded except along the head (clear): a full quarter round at the back, which is up
+    as it prints; at the front, on the bed, only the part of the round that is no flatter than 45 degrees."""
+    eps = 0.05                                                                  # overlaps the head, so no slit between
+    body = cs.offset(eps, JoinType.Round) + clear                               # with the head in it, that side isn't rounded
+    inset = lambda d: r - np.sqrt(max(r * r - (r - d) ** 2, 0.0)) if d < r else 0.0
+    start = r * (1 - np.sqrt(0.5))                                              # where the front's round begins
+    out, n = [], int(round(depth / step))
+    for i in range(n):
+        t = i * step
+        d = max(inset(t + start), inset(max(depth - t - step / 2, 0.0)))
+        layer = body.offset(-d - eps, JoinType.Round) ^ cs if d > 1e-3 else cs
+        out.append(from_front(layer, y_front - t, step + (0.01 if i < n - 1 else 0)))
+    return Manifold.batch_boolean(out, OpType.Add)
 
 
 def cat_ears():
-    """A headband that follows the head from side to side, with two pointed ears and pink insides. Printed lying on
-    its front, so the band's curve and the ears need no supports and the pink is the smooth first layers."""
+    """A headband that follows the head from side to side, with two pointed ears and pink insides. Printed lying on its
+    front, so the band's curve and the ears need no supports and the pink is the smooth first layers.
+
+    The black is one solid piece from ear to ear and holds the pin by itself. The first one had a bow that went right
+    through the band: the ears were butt joined to it, and both snapped off."""
     head = head_section()
+    clear = head.offset(SIT, JoinType.Round)
+    ends = CrossSection.square([99, 99]).translate([-49.5, -12.8])             # blunt ends, not knife edges
     window = CrossSection.square([74, 40]).translate([-37, -18])
-    band = (head.offset(SIT + 3.2, JoinType.Round) - head.offset(SIT, JoinType.Round)) ^ window
+    x = np.linspace(-26, 26, 105)
+    arch = CrossSection([np.r_[np.c_[x, ARCH[0] - ARCH[1] * x * x], [[26, -8], [-26, -8]]][::-1]])
     ears, insides = [], []
     for s in (-1, 1):
-        pts = [(s * 13, -16), (s * 41, -16), (s * 34, 25)]
+        pts = [(s * 14, -16), (s * 42, -16), (s * 36, 43)]
         tri = CrossSection([pts if s > 0 else pts[::-1]])
-        ear = tri.offset(-2.2, JoinType.Round).offset(2.2, JoinType.Round)
-        ears.append(ear)
+        ears.append(tri.offset(-2.2, JoinType.Round).offset(2.2, JoinType.Round))
         insides.append(tri.offset(-6.0, JoinType.Round).offset(1.5, JoinType.Round))
-    ear2d = CrossSection.batch_boolean(ears, OpType.Add) - head.offset(SIT, JoinType.Round)
-    pink2d = CrossSection.batch_boolean(insides, OpType.Add) - head.offset(SIT + 3.2 + 0.8, JoinType.Round)
-    # a bow over the pin: its knot is the socket's wall, its loops reach out along the band
-    knot = CrossSection.square([14.8 - 6, 17 - 6]).translate([-4.4, -1]).offset(3, JoinType.Round)
-    loops = []
-    for s in (-1, 1):
-        pts = [(s * 4, 7.5), (s * 17, 14.5), (s * 18.5, 2.5)]
-        loops.append(CrossSection([pts if s < 0 else pts[::-1]]).offset(-1.8, JoinType.Round).offset(1.8, JoinType.Round))
-    bow2d = (knot + CrossSection.batch_boolean(loops, OpType.Add)) - head.offset(SIT, JoinType.Round)
-    black = from_front(band, EAR_FRONT, BAND_DEPTH) + from_front(ear2d, EAR_FRONT, EAR_DEPTH)
-    pink = from_front(pink2d, EAR_FRONT, 0.8) + from_front(knot - head.offset(SIT, JoinType.Round), EAR_FRONT, EAR_FRONT + 8.6) \
-        + from_front(bow2d, EAR_FRONT, 6.0)
-    black -= pink
-    on_head = from_crest(pebble()).translate([0, 0, SIT])
-    black = black - on_head - socket_void("cat_ears")
-    return {"black": tidy(black), "pink": tidy(pink - on_head - socket_void("cat_ears"))}
+    band = ((head.offset(SIT + BAND, JoinType.Round) ^ window) + arch) - clear
+    # everything in one outline, the corners where the ears rise filled to a 5 mm radius
+    solid = CrossSection.batch_boolean([band] + [e - clear for e in ears], OpType.Add)
+    solid = ((solid.offset(5, JoinType.Round).offset(-5, JoinType.Round) - clear) ^ ends).simplify(0.02)
+    band = (solid ^ (head.offset(SIT + BAND, JoinType.Round) + arch) ^ window)
+    half, back = SADDLE
+    saddle = band ^ CrossSection.square([2 * half, 60]).translate([-half, -30])
+    black = rounded(solid, clear, EAR_FRONT, EAR_DEPTH) + rounded(band, clear, EAR_FRONT, BAND_DEPTH) \
+        + rounded(saddle, clear, EAR_FRONT, EAR_FRONT - back, 2.0)
+    pink = from_front(CrossSection.batch_boolean(insides, OpType.Add) - head.offset(SIT + BAND + 0.8, JoinType.Round), EAR_FRONT, 0.8)
+    cut = from_crest(pebble()).translate([0, 0, SIT]) + socket_void("cat_ears")
+    return {"black": tidy(black - pink - cut).simplify(0.02), "pink": tidy(pink - cut)}
 
 
 # ---------------------------------------------------------------- wizard hat
@@ -561,9 +582,44 @@ def hunter_cap():
     return {"red": clean(red), "maroon": clean(maroon), "black": clean(black), "cream": cream}
 
 
+# ---------------------------------------------------------------- hard hat
+HARD = (18.5, 21.0, 18.5)        # shell radii: across, front to back, up
+HARD_HY = 2.0                    # the shell's centre, in front of the pin
+PEAK = (17.0, 13.5)              # the brim's peak: half width, and how far it reaches past the shell
+
+
+def hard_hat():
+    """A builder's hard hat: three ridges from front to back, a brim all the way round with a peak in front, and a badge
+    with a lightning bolt. Printed upright, brim on the bed. The badge is drawn straight back onto the front, so it
+    reads true from there."""
+    rx, ry, rz = HARD
+    at = (0, HARD_HY, SIT)
+    dome = above(ellipsoid_m(at, HARD))
+    ridges = []
+    for x, half, up in ((0, 2.8, 1.7), (9.0, 1.5, 1.3), (-9.0, 1.5, 1.3)):
+        tall = above(ellipsoid_m(at, (rx + up, ry + 0.8, rz + up)))
+        ridges.append(tall ^ box(x - half, x + half, -99, 99, SIT, 99))
+    rim = CrossSection.circle(1, 160).scale((rx + 2.8, ry + 2.8)).translate([0, HARD_HY])
+    peak = CrossSection.circle(1, 160).scale((PEAK[0], PEAK[1] + 8)).translate([0, HARD_HY + ry - 8])
+    plan = (rim + peak).offset(6, JoinType.Round).offset(-6, JoinType.Round)       # the corners where they meet filled
+    brim = plan.extrude(1.4).translate([0, 0, SIT])
+    brim += plan.offset(-0.6, JoinType.Round).extrude(0.6).translate([0, 0, SIT + 1.4])   # a softer top edge
+    shell = dome + Manifold.batch_boolean(ridges, OpType.Add) + brim
+    # the badge: 0.8 mm proud of the middle ridge, keyed into the shell, the bolt flush in its face
+    front = above(ellipsoid_m(at, (rx + 2.4, ry + 1.6, rz + 2.4)))
+    core = above(ellipsoid_m(at, (rx - 1.0, ry - 1.0, rz - 1.0)))
+    z = SIT + 8.0
+    toward = lambda cs: cs.extrude(40).rotate([90, 0, 0]).translate([0, HARD_HY + 40, 0])
+    disc2 = CrossSection.circle(5.2, 96).translate([0, z])
+    bolt = CrossSection([[(0.9, 3.9), (-2.4, -0.6), (-0.3, -0.6), (-0.9, -3.9), (2.4, 0.6), (0.3, 0.6)]]).translate([0, z])
+    badge = (front - core) ^ toward(disc2 - bolt)
+    mark = (front - core) ^ toward(bolt)
+    return {"yellow": tidy((shell - badge) + mark - glued_socket()), "black": tidy(badge - glued_socket())}
+
+
 HATS = {"tuft": tuft, "party_hat": party_hat, "top_hat": top_hat, "propeller_cap": propeller_cap, "crown": crown,
         "baseball_cap": baseball_cap_worn, "cat_ears": cat_ears, "wizard_hat": wizard_hat, "bike_helmet": bike_helmet,
-        "hunter_cap": hunter_cap}
+        "hunter_cap": hunter_cap, "hard_hat": hard_hat}
 TWO_PIECE = {"baseball_cap"}     # printed as a separate core and cap
 UPSIDE_DOWN = {"top_hat"}
 LYING = {"cat_ears"}             # printed on its front

@@ -17,6 +17,8 @@ struct Pose : Params {
   Antenna antenna = Antenna::none;  // what an antenna does, if the character has one
   Orbit orbit = Orbit::none;  // what orbiting stars do (none: circle calmly)
   Runes runes = Runes::none;  // what floating runes do (none: glow softly)
+  Sweat sweat = Sweat::none;  // how a hard worker sweats (none: dry)
+  float puff = 0;  // how far a sigh has blown a stray curl off the forehead
   uint32_t glitch = 0;  // random seed for the glitch bars; 0 draws none
 };
 

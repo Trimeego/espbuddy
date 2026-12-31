@@ -35,6 +35,7 @@ Pose pose_for(State state, float intensity, const Character &character) {
     pose.antenna = s.antenna;
     pose.orbit = s.orbit;
     pose.runes = s.runes;
+    pose.sweat = s.sweat;
   }
   return pose;
 }
@@ -115,6 +116,7 @@ void apply_gesture(Pose &p, Gesture gesture, float progress, Random &random) {
       p.head_y += 8 * bell;
       p.mouth_open += .25f * bell;
       p.brow_tilt -= 6 * bell;
+      p.puff = bell;
       break;
     case Gesture::glitch:
       p.head_x += (random.next() - .5f) * 24 * left;

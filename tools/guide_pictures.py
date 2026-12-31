@@ -89,7 +89,7 @@ for part, spec in VOCABULARY["parts"].items():
         cells = [(v, draw(who, state, **{part: v}, **more)) for v in spec["values"]]
         save(part, sheet(wrap(cells, 6), 150))
 # Each flair in a feeling that sets it off.
-FLAIR_STATES = {"feathers": "scared", "antenna": "thinking", "steam": "angry", "fireworks": "excited", "orbit": "excited", "runes": "thinking", "arcane": "happy"}
+FLAIR_STATES = {"feathers": "scared", "antenna": "thinking", "steam": "angry", "fireworks": "excited", "orbit": "excited", "runes": "thinking", "arcane": "happy", "sweat": "focused"}
 save("flair", sheet(wrap([(f"{f}, {s}", draw("classic_bot", s, 1, flair=f)) for f, s in FLAIR_STATES.items()], 4), 180))
 speakers = ["friendly_companion", "alley_cat", "pixel_pal", "classic_bot"]
 movie("speaking", [[(c, tool("animate", c, "happy", 0.5, 45, "speak")) for c in speakers]], 180, 45)
